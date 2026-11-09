@@ -18,7 +18,25 @@ traps already found in the code this project ports.
 §11 step 1 (scaffold, without Docker) is built and verified locally, 2026-11-09. The
 scaffold was committed on `main` as `3bbc69a` (SvelteKit 2), then moved to SvelteKit 3 with
 `npx sv migrate sveltekit-3`. There is no remote. The user confirmed §4 (npm workspaces,
-Node 26), §7 and the AGPL-3.0 licence. Docker is §11 step 8. Next: §11 step 2.
+Node 26), §7 and the AGPL-3.0 licence. Docker is §11 step 8.
+
+§11 step 2 (parser port) is done and committed, 2026-11-09. Ported output matches the
+plugin with 0 differences on all 677 corpus lines. Next: §11 step 3.
+
+- `packages/core/src/parser/` is the plugin's `src/parser/` (d5c46b3). Its tests are in
+  `packages/core/tests/parser/`. `rescaleIngredientLine` came over too
+  (`src/recipe-export/`), because a parser test uses it. Only the settings and types that
+  the parser reads are in `src/settings/` and `src/types.ts`.
+- The locale is required on every parse entry point. `DEFAULT_SETTINGS` has no
+  `recipeLocale`: spread it and add one.
+- `src/frontmatter.ts` reads frontmatter from note text with the `yaml` package (core's
+  only runtime dependency). It replaces Obsidian's metadata cache. `frontmatterTags`
+  removes a leading `#`.
+- `npm run baselines` runs `packages/core/tests/corpus/baselines.test.ts` over
+  `fixtures/corpus/` (gitignored, copied from the scratch vault). Without the folder it
+  skips with a warning. The scratch vault now holds 71 files (26 CRLF), not 67. 70 of
+  them give the 677 lines. The 71st uses `## Ingredientes`, which the plugin harness also
+  skipped. The result matches the plugin: 510 / 376 / 0 cup / 0 q.b. / 364 keys.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
@@ -81,7 +99,7 @@ numbers over 41 files while claiming 67.
 
 - **Silent English.** A parse call without a locale parsed English with no type error. Make
   the locale required in `packages/core`.
-- **CRLF.** 26 of 67 corpus files are CRLF. `.` never matches `\r`, and `$` without `/m`
+- **CRLF.** 26 of 71 corpus files are CRLF. `.` never matches `\r`, and `$` without `/m`
   means end of input. Add a CRLF fixture to every parser and writer test.
 - **`\b` after an accented character** fails under the `u` flag. Use a lookahead.
 - **`lines.map(parseFn)`** passes the array index as the second argument. Always map with an

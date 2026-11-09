@@ -17,6 +17,7 @@
 		"typecheck:tests": "npm run typecheck:tests --workspaces --if-present",
 		"test": "npm run test --workspaces --if-present",
 		"build": "npm run build --workspaces --if-present",
+		"baselines": "npm run baselines -w @dishdown/core",
 		"start": "node apps/web/build"
 	}
 }

@@ -3,7 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"license": "AGPL-3.0-only",
-	"description": "Dishdown domain logic: pure TypeScript, no framework, no runtime dependencies.",
+	"description": "Dishdown domain logic: pure TypeScript, no framework. One runtime dependency: yaml (pure JS).",
 	"type": "module",
 	"sideEffects": false,
 	"exports": {
@@ -15,11 +15,15 @@
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
 		"typecheck:tests": "tsc -p tsconfig.tests.json",
-		"test": "vitest run"
+		"test": "vitest run",
+		"baselines": "vitest run tests/corpus/baselines.test.ts --reporter=verbose"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.0"
+	},
+	"dependencies": {
+		"yaml": "^2.9.1"
 	}
 }

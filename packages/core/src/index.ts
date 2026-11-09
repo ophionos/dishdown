@@ -1,8 +1,8 @@
 /**
  * @dishdown/core: the domain logic shared by every Dishdown app.
  *
- * Placeholder for the repository scaffold (DESIGN.md §11 step 1). The parser
- * port (step 2) replaces this.
+ * The parser is ported from obsidian-recipebox (DESIGN.md §11 step 2). Every
+ * ingredient parse entry point takes the locale as a required argument.
  */
 
 /** Version of the core package. The web app reports it on GET /health. */
@@ -12,3 +12,59 @@ export const CORE_VERSION = '0.0.0';
 export function toLf(text: string): string {
 	return text.replace(/\r\n?/g, '\n');
 }
+
+// Shared types and the parser's settings subset.
+export type * from './types.ts';
+export type { RecipeBoxSettings } from './settings/settings-types.ts';
+export { DEFAULT_SETTINGS } from './settings/settings-defaults.ts';
+export { RECIPE_FRONTMATTER } from './settings/frontmatter-keys.ts';
+
+// Frontmatter from note text (replaces Obsidian's metadata cache).
+export * from './frontmatter.ts';
+
+// Ingredient lines: quantities, units, vocabulary, cleaning, scaling.
+export * from './parser/ingredient-parse.ts';
+export * from './parser/quantity-parse.ts';
+export * from './parser/quantity-format.ts';
+export * from './parser/quantity-fractions.ts';
+// Not getUnitLookup or compileUnitSynonyms: upstream leftovers with no caller,
+// which match against the English table only and take no locale.
+export { UNIT_SYNONYMS, type IngredientUnitOptions, type UnitLookup } from './parser/ingredient-units.ts';
+export * from './parser/ingredient-amount.ts';
+export * from './parser/ingredient-clean.ts';
+export * from './parser/ingredient-qualifiers.ts';
+export * from './parser/vocabulary.ts';
+export * from './parser/phrase-normalise.ts';
+export * from './parser/unit-aliases.ts';
+export * from './parser/decimal-locale.ts';
+export * from './parser/locales/index.ts';
+export { inflect } from './parser/locales/inflect.ts';
+export type { ImportLabels } from './parser/locales/locale-types.ts';
+
+// Recipe bodies: frontmatter strip, headings, RecipeMD, groups, cleanup.
+export * from './parser/recipe-frontmatter-strip.ts';
+export * from './parser/recipe-heading-search.ts';
+export * from './parser/recipemd-sections.ts';
+export * from './parser/code-fence.ts';
+export * from './parser/recipe-ingredient-groups.ts';
+export * from './parser/recipe-instruction-groups.ts';
+export * from './parser/recipe-ingredients.ts';
+export * from './parser/recipe-body-clean.ts';
+
+// Recipe metadata from frontmatter.
+export * from './parser/frontmatter-coerce.ts';
+export * from './parser/frontmatter-lookup.ts';
+export * from './parser/recipe-meta-aliases.ts';
+export * from './parser/recipe-meta-read.ts';
+export * from './parser/recipe-multiplier.ts';
+export * from './parser/recipe-location.ts';
+export * from './parser/resolve-hero-image.ts';
+
+// Food-safety and diabetic-mode lookups.
+export * from './parser/meat-temps.ts';
+export * from './parser/meat-detect.ts';
+export * from './parser/glycemic-dictionary.ts';
+export * from './parser/glycemic-match.ts';
+
+// Line rescaling (from the plugin's src/recipe-export).
+export * from './recipe-export/rescale-ingredient-line.ts';

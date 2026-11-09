@@ -139,7 +139,7 @@ These were each found through a wrong-amount bug. Carry them, and their tests, o
 - **Parse entry points must not silently default to English.** In the plugin they default to
   `{}`, so a call site that forgets the options parses English with no type error. Make the
   locale a required argument in `core`.
-- **CRLF.** 26 of the 67 real recipes are CRLF. Every fixture set needs a CRLF case.
+- **CRLF.** 26 of the 71 real recipes are CRLF (67 when this file was first written). Every fixture set needs a CRLF case.
 
 ## 6. Data model
 
@@ -308,7 +308,7 @@ New in Dishdown:
 
 ## 12. Test data
 
-The real corpus is 67–68 pt-PT recipes. **Use the copy in the plugin's scratch vault:**
+The real corpus is 71 pt-PT recipe files (2026-11-09; 70 of them give ingredient lines). **Use the copy in the plugin's scratch vault:**
 `<scratch-vault>`. Copy it into a local,
 gitignored fixtures folder. **Never point Dishdown at the live vault
 (`<live-vault>`).** It has no git history, so a bad write cannot be undone.
