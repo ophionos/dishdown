@@ -1,0 +1,22 @@
+{
+	"name": "dishdown",
+	"version": "0.0.0",
+	"private": true,
+	"license": "AGPL-3.0-only",
+	"type": "module",
+	"engines": {
+		"node": ">=26 <27"
+	},
+	"workspaces": [
+		"packages/*",
+		"apps/*"
+	],
+	"scripts": {
+		"dev": "npm run dev -w @dishdown/web",
+		"typecheck": "npm run typecheck --workspaces --if-present",
+		"typecheck:tests": "npm run typecheck:tests --workspaces --if-present",
+		"test": "npm run test --workspaces --if-present",
+		"build": "npm run build --workspaces --if-present",
+		"start": "node apps/web/build"
+	}
+}

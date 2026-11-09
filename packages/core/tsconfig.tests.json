@@ -1,0 +1,9 @@
+{
+	// Typechecks tests/ (and the src it imports). Vitest strips types without
+	// checking them, so without this a type error in a test passes a green run.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"types": ["node"]
+	},
+	"include": ["src", "tests", "vitest.config.ts"]
+}

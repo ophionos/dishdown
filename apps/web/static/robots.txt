@@ -1,0 +1,3 @@
+# Dishdown is a private, self-hosted app. Do not index it.
+User-agent: *
+Disallow: /

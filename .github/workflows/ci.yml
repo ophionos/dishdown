@@ -1,0 +1,61 @@
+name: CI
+
+# Checks only. This workflow never publishes anything: no tag trigger, no
+# registry login, no release. The image build comes later (DESIGN.md §11 step 8).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck source
+        run: npm run typecheck
+
+      - name: Typecheck tests
+        run: npm run typecheck:tests
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Smoke test the built server
+        env:
+          PORT: '3000'
+        run: |
+          node apps/web/build > server.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if body=$(curl -sf http://localhost:3000/health); then
+              echo "$body"
+              kill "$SERVER_PID"
+              echo "$body" | grep -q '"status":"ok"'
+              exit $?
+            fi
+            sleep 1
+          done
+          echo "/health did not answer within 30 s"
+          cat server.log
+          kill "$SERVER_PID" || true
+          exit 1

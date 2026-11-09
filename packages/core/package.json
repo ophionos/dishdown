@@ -1,0 +1,25 @@
+{
+	"name": "@dishdown/core",
+	"version": "0.0.0",
+	"private": true,
+	"license": "AGPL-3.0-only",
+	"description": "Dishdown domain logic: pure TypeScript, no framework, no runtime dependencies.",
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"typecheck:tests": "tsc -p tsconfig.tests.json",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.6",
+		"typescript": "^6.0.3",
+		"vitest": "^4.1.8"
+	}
+}

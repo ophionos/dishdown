@@ -1,0 +1,30 @@
+node_modules
+
+# Build output
+.svelte-kit
+build
+dist
+.output
+
+# Runtime data (recipes, images, SQLite). Never commit it.
+/data
+
+# Local copy of the real recipe corpus (DESIGN.md §12). Gitignored on purpose:
+# it is personal data. Copy it from the scratch vault, never from the live vault.
+/fixtures/corpus/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Logs (the CI smoke step writes server.log)
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*

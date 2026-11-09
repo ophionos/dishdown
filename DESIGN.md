@@ -1,0 +1,315 @@
+# Dishdown: Redom Kitchen — design
+
+Status: **nothing built yet.** Written 2026-11-08 at the end of a brainstorm in the
+`obsidian-recipebox` repository. §4, §7 and the licence confirmed by the user 2026-11-09. Sections marked **Open** are not decided. Do not treat a
+proposal in this file as a decision unless it says **Decided**.
+
+## 1. What this is
+
+Dishdown is a self-hosted web app for recipes, weekly meal plans and shopping lists. The
+recipes are plain Markdown files on disk. It is a standalone clone of the feature set of a
+personal fork of the Obsidian plugin Recipe Box (`<plugin-repo>`),
+without Obsidian.
+
+The name: **Dishdown** is dish + Markdown. **Redom Kitchen** is a play on words: *(Re)stos
+de (On)tem*, "yesterday's leftovers", said quickly, sounds like "Redom". Use `dishdown` for
+everything functional (repository, package, image, container, URL, PWA label). Use the full
+"Dishdown: Redom Kitchen" only for display: README title, home page title, about screen.
+
+Name checks, 2026-11-08: GitHub repositories, npm, Docker Hub user and organization, and the
+GitHub account `dishdown` were all free. Domains were not checked.
+
+## 2. Why it exists
+
+Two requirements drove the plugin fork. They carry over unchanged:
+
+1. **A condensed shopping list in Portuguese (pt-PT).** The fork solved this with a
+   rule-based parser and a pt-PT vocabulary. Mealie's parser is an English-only CRF model,
+   and its upstream library has no plans for other languages. Tandoor needs every food and
+   unit alias entered by hand. That parser and vocabulary are the main asset to port.
+2. **Weekly menus that adapt to a per-day lunch schedule.** Each day has a lunch window for
+   a household member, for example `13h30~15h`, or `N/A`. The window decides if lunch happens
+   at home and how much cooking fits. No product models this. The plugin could not either,
+   because its meal plan is weekday-based and not dated. **Dishdown removes that
+   limit**: the meal plan is dated, so a per-day attribute is a normal column.
+
+Do not let parser polishing replace work on requirement 2. Requirement 1 was a
+prerequisite. Requirement 2 is the goal.
+
+No existing self-hosted app has parity (surveyed 2026-11-08): Mealie, Tandoor, KitchenOwl,
+Cooklang + CookCLI, Recipe Machine. Each fails on at least one of these: Markdown as the
+source of truth, pt-PT parsing, or an integrated plan + list + suggestions + history.
+
+## 3. Constraints
+
+- **Decided:** new repository, built from scratch in `<dishdown-repo>`. It is not a
+  fork of the plugin. Code is copied from the plugin and adapted.
+- **Decided:** self-hosted on a Raspberry Pi, in Docker, reached over a Tailscale network.
+- **Decided:** authentication is optional and configurable. No auth is necessary at first.
+  See §7.
+- **Decided:** intended to become a public open-source project. Defaults and docs must work
+  for strangers, not only for this household.
+- **Out of scope for now:** any synchronization with an Obsidian vault.
+- **Goal:** light on server resources, but a modern UI.
+
+## 4. Stack
+
+**Decided** (confirmed by the user 2026-11-09):
+
+- **SvelteKit 2 + Svelte 5 with `adapter-node`.** One Node process serves the UI and the API
+  (`+server.ts` routes and form actions). The user's blog (`<reference-blog>`) already
+  uses SvelteKit 2, Svelte 5 and Vite 8, with `adapter-static`.
+- **Why not htmx:** the domain code is TypeScript and must be reused (§5). The UI has a lot
+  of client-side state: a drag-and-drop planner, recipe scaling, several timers, and a
+  shopping list that must work offline. htmx is a poor fit for these.
+- **Workspace:** `packages/core` (pure TypeScript, no framework) and `apps/web` (SvelteKit).
+  **Decided: npm workspaces.** The user accepted npm, Bun or pnpm, whichever the tooling
+  makes easiest. npm wins because Node is the runtime everywhere (`adapter-node`,
+  `node:sqlite`, the `node:26-slim` image): npm ships with that image and with
+  `actions/setup-node`, so the Dockerfile and CI need no second tool. Bun as the runtime is
+  ruled out because the storage layer depends on `node:sqlite`. The blog also uses npm.
+- **Node version: Decided, Node 26.** Pin it the same way as the blog: `.nvmrc`,
+  `package.json` `engines`, the build image, and `engine-strict=true` in `.npmrc`.
+- **Storage:** see §6. SQLite through the built-in `node:sqlite` module, so the image has no
+  native build. Checked 2026-11-09 on Node v26.8.2 (Windows): it loads without an
+  `ExperimentalWarning` and bundles SQLite 3.53.4. Recheck on the arm64 image in §11 step 8.
+- **Avoid native dependencies.** Native modules are the most common cause of failed arm64
+  builds. Specifically, do not use `sharp` or `better-sqlite3`.
+
+## 5. Porting the domain logic from the plugin
+
+Source: `<plugin-repo>`, branch `merge/upstream-0.3.0`
+(`d5c46b3`, plugin version `0.3.0-develop.1`). 880 tests in 107 files pass there.
+
+Outside `src/ui/`, the coupling to Obsidian is narrow. Count of files that import
+`obsidian`: `src/parser/` 4 of 35, `src/grocery/` 5 of 15, `src/importer/` 4 of 27,
+`src/ui/` 112 of 148. The non-UI code uses these Obsidian APIs:
+
+| Obsidian API | Used for | Replacement |
+| --- | --- | --- |
+| `App`, `TFile`, `TFolder` | File reads and writes | A `RecipeStore` interface, implemented with `node:fs` |
+| `CachedMetadata`, `getAllTags` | Frontmatter and tags | The `yaml` package, results held in the index |
+| `requestUrl` | URL import, image download | Server-side `fetch` (no CORS limits) |
+| `moment` | Dates | `date-fns` or `Temporal` |
+| `stringifyYaml` | Frontmatter writes | The `yaml` package |
+| `MarkdownRenderer` | Rendering body text | `micromark` or `markdown-it`, on the server |
+
+Modules to move into `packages/core`, roughly in this order:
+
+1. `src/parser/` — ingredient parsing, quantities, the vocabulary, the RecipeMD and heading
+   readers. Bring its tests and make them pass before anything else.
+2. `src/grocery/` — consolidation and merge keys. Drop the code that writes the grocery note.
+3. `src/suggester/` — scoring and filter modes.
+4. `src/importer/` — URL and text import, the schema.org JSON and Mealie importers.
+5. `src/recipemd/`, `src/recipe-edit/` (the line-level write logic, not the modal),
+   `src/recipe-history/`.
+
+`src/sharing/` does not need porting. In Dishdown a share is a public read-only route (§8).
+
+The plugin is licensed **GPL-3.0-or-later** upstream (`AdamArcane/obsidian-recipebox`; its
+`LICENSE` and `package.json` agree — an earlier draft of this file wrongly said MIT,
+corrected 2026-11-09). Keep the copyright notice for the copied code. **Decided:** Dishdown
+is licensed under AGPL-3.0 (SPDX `AGPL-3.0-only` unless the user asks for `-or-later`). GPL
+v3 §13 allows GPL-3.0 code to be combined with AGPL-3.0 code in one work. The upstream GPL
+notice is kept in `THIRD_PARTY_NOTICES` and in the headers of the copied files.
+
+### Parser rules that must survive the port
+
+These were each found through a wrong-amount bug. Carry them, and their tests, over:
+
+- **Vocabulary layers, highest precedence first:** user aliases, then the selected locale,
+  then the built-in English table. A locale can suppress a base form. pt-PT suppresses `c`,
+  because a lone `c.` is a *colher*, not a cup.
+- **Size and preparation words are droppable qualifiers** (`média`, `grande`, `picada`,
+  `em cubos`). They move into the note, so `cebola (picada)` and `cebola` merge on the list.
+- **Variety words are identity and never merge** (`roxa`, `preta`, `branco`, `integral`,
+  `doce`). The qualifier list is explicit, never derived from morphology.
+- **Ambiguous words stay out entirely:** `molho` (a bunch or a sauce), `grosso`/`fino`
+  (`sal grosso` and `sal fino` are two products).
+- **Units, qualifiers and numerals are disjoint sets.** `q.b.` in two sets once put salt on
+  the list twice.
+- **A multiplier noun is a unit, never a numeral** (`dúzia`). A plural unit form never
+  multiplies the amount (`2 dúzias` is a quantity of two).
+- **Parse entry points must not silently default to English.** In the plugin they default to
+  `{}`, so a call site that forgets the options parses English with no type error. Make the
+  locale a required argument in `core`.
+- **CRLF.** 26 of the 67 real recipes are CRLF. Every fixture set needs a CRLF case.
+
+## 6. Data model
+
+```
+/data
+  recipes/*.md     source of truth, one recipe per file
+  images/          thumbnails made at import time
+  dishdown.db      SQLite: meal plan, shopping list, settings, shares
+```
+
+One volume (`/data`) is the full backup.
+
+- **Recipes are Markdown files.** Read both formats the plugin reads: RecipeMD (`---`
+  dividers) and heading-based (`## Ingredients` / `## Instructions`). Write RecipeMD.
+- **Cook history stays in the recipe frontmatter**, as a structured array. It belongs to the
+  recipe and stays portable.
+- **Meal plan, shopping list, settings and shares are in SQLite.** One check-off is one small
+  write. Two phones can check off items at the same time without a conflict.
+- **The meal plan is dated.** Each day can carry attributes such as the lunch window and
+  "lunch at home". This is what makes requirement 2 possible.
+- **Optional:** auto-commit `recipes/` to a local git repository after each write, as a free
+  edit history.
+
+### Recipe note shape
+
+The real corpus uses this shape. New notes and imports must produce it:
+
+```
+---
+tags:
+  - Food
+  - Meat          # exactly one of Meat / Fish / Vegan / Pasta / Sides / Dessert
+source: <url>
+image: <url>
+servings: "4"     # quoted string, bare integer
+created: 2026-08-09 23:30
+carbs: / fat: / protein: / calories:   # in this order, omitted when unknown
+---
+# Title
+
+optional description
+
+---
+
+- *200 g* fiambre     # RecipeMD amount emphasis
+- Sal q.b.            # no amount, no emphasis
+
+---
+
+1. Step
+
+## Notas
+```
+
+- `*amount*` emphasis is part of RecipeMD. When writing it, split the leading amount span and
+  keep both halves byte-identical. Do not rebuild the line from the parser output, because
+  the parser canonicalises units.
+- Sub-group headings inside a RecipeMD body are `###`. A level-2 heading ends the method.
+  This is a deliberate divergence from the RecipeMD spec, which has no notes section and
+  treats everything after the second divider as instructions.
+- `\b` after an accented unit fails under the `u` regex flag. Use a lookahead.
+
+## 7. Authentication
+
+**Decided:** optional and configurable, with these modes (confirmed by the user 2026-11-09),
+selected with one environment variable, `DISHDOWN_AUTH`:
+
+| Mode | Behaviour | Typical setup |
+| --- | --- | --- |
+| `none` (default) | No login | Behind Tailscale |
+| `basic` | HTTP basic auth, hashed password from an env var or a secret file | Small public setups |
+| `header` | Trust a user header from a reverse proxy | `tailscale serve` (`Tailscale-User-Login`), Authelia, Authentik |
+| `oidc` | OpenID Connect login | Later, for public users |
+
+How the comparable apps do it (checked 2026-11-08):
+
+- **Mealie:** built-in accounts, plus LDAP (`LDAP_AUTH_ENABLED`) and OIDC
+  (`OIDC_AUTH_ENABLED`, `OIDC_SIGNUP_ENABLED`, groups from `OIDC_GROUPS_CLAIM`).
+- **Tandoor:** built-in accounts, LDAP (`LDAP_AUTH=1`), social and OIDC login through Django
+  Allauth (`SOCIAL_PROVIDERS`, `SOCIALACCOUNT_ONLY` with a fallback local login form), and
+  proxy header auth (`REMOTE_USER_AUTH=1`). Tandoor's docs warn that without correct proxy
+  configuration, anyone can sign in as any user.
+
+Rules for Dishdown:
+
+- **Header mode must not trust a header from any client.** Accept it only when the request
+  comes from a configured trusted proxy address. Otherwise a client can send the header
+  itself. Document this in the README with the same strength as Tandoor's warning.
+- **Basic auth needs HTTPS.** Over Tailscale, `tailscale serve` provides it.
+- **Put all auth in one SvelteKit `hooks.server.ts` handler**, so a new mode is one branch.
+- **Share links (§8) bypass auth by design** and expose only the shared recipe.
+- **Decided:** households. Mealie and Tandoor both have multi-user households. Dishdown
+  starts as one household; multi-household support is deferred. Keep a user id on cook history and check-offs from the
+  start, so the "who checked this" display works in `header` mode.
+
+## 8. Feature set
+
+The plugin's features, and how each one maps to Dishdown:
+
+| Plugin feature | Dishdown |
+| --- | --- |
+| Recipe card: scalable ingredients, steps, nutrition, configurable header badges | Server-rendered recipe page; scaling on the client |
+| Layouts for desktop and mobile, cook mode that keeps the screen awake | Responsive layout; Wake Lock API |
+| Inline timers from duration phrases, several at once, audio alert | Client-side timers, kept across pages |
+| Weekly meal plan with drag and drop, unscheduled queue, custom meals | **Dated** meal plan, per-day attributes, queue |
+| Suggester: named modes, filters, scoring (rating, least recent, never made) | Same, from `core`, against the in-memory index |
+| Grocery list: consolidated, grouped by category, recipe or source; ad-hoc items; export | Same; check-offs synced live to other devices |
+| Structured recipe editor; "Open as Markdown" fallback | Same; CodeMirror 6 for the Markdown fallback |
+| Cook history with date, notes and photo | Same, in frontmatter |
+| Import from URL, pasted text, Mealie, schema.org JSON | Same; server-side fetch |
+| Share link with expiry and revoke | Public read-only route with a random token |
+
+New in Dishdown:
+
+- **Lunch-schedule-aware planning (requirement 2).** Each day carries a lunch window. The
+  planner and the suggester use it, for example short recipes on short-window days and no
+  lunch on `N/A` days.
+- **"Redom" (leftovers).** Mark a planned dinner to make extra, and the next day's lunch is
+  planned as leftovers of it. The grocery list scales that recipe up. This connects the joke
+  in the name to requirement 2.
+- **Per-site import selectors for Portuguese sites.** In the plugin, `recipe-scrapers`
+  resolved 1 of 6 Portuguese domains in the corpus (only `pingodoce.pt` has real Recipe
+  JSON-LD). The others need site selectors: `pescanova.pt` (microdata),
+  `dietaeasyslim.com`, `alimentacaosaudavel.dgs.pt`, `dieta3passos.pt` (Yoast only) and
+  `milaneza.pt` (no structured data). DGS never closes its `<li>` tags, so take only the
+  direct text nodes. Pingo Doce's `HowToStep` has both `name` ("Passo 1") and `text`; use
+  only `text`.
+
+## 9. Efficiency
+
+- **Parse once.** At startup, parse every recipe into an in-memory index. A file watcher
+  reparses only the changed file. 68 recipes take milliseconds.
+- **Render on the server; run only the interactive parts on the client.** The recipe page is
+  mostly static HTML.
+- **Thumbnails are made once, at import.** Resize on the client before upload, or with a
+  pure-WASM resizer on the server. No `sharp`.
+- **PWA with a service worker.** It caches recipes and the current shopping list. Offline
+  check-offs are queued and sent later. A service worker needs HTTPS (`tailscale serve`).
+- **Live updates with Server-Sent Events**, not WebSockets.
+- **Measure early.** Before adding a dependency of real size, measure the container's memory
+  on the Pi. A target to verify: under 100 MiB resident at idle.
+
+## 10. Deployment
+
+- **Image:** built in GitHub Actions with `docker buildx` for `linux/arm64` and
+  `linux/amd64`, pushed to `ghcr.io/ophionos/dishdown`. The Pi only pulls.
+- **Base:** `node:<version>-slim` (Debian, glibc). Not Alpine.
+- **`compose.yaml`:** one service, one `/data` volume, `mem_limit` (for example 256 MiB),
+  Node `--max-old-space-size`, and a health check route.
+- **Network:** bind to localhost or a private Docker network, and publish with
+  `tailscale serve`. This is also what makes `header` auth safe.
+
+## 11. Order of work
+
+1. Repository scaffold: workspace, `packages/core`, `apps/web`, CI that runs typecheck,
+   tests and the build. (**Decided** 2026-11-09: Docker moves to the last step.)
+2. Port `src/parser/` and its tests into `core`. Make them pass. Make the locale a required
+   argument.
+3. Read-only app: recipe index, gallery, recipe page, scaling, timers.
+4. Shopping list: SQLite, consolidation from `core`, offline, SSE.
+5. Dated meal plan with the per-day lunch window, and "Redom" leftovers.
+6. Suggester, import, editing, cook history, sharing.
+7. Auth modes beyond `none`.
+8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
+   `node:sqlite` recheck on arm64.
+
+## 12. Test data
+
+The real corpus is 67–68 pt-PT recipes. **Use the copy in the plugin's scratch vault:**
+`<scratch-vault>`. Copy it into a local,
+gitignored fixtures folder. **Never point Dishdown at the live vault
+(`<live-vault>`).** It has no git history, so a bad write cannot be undone.
+
+Parser baselines on the plugin, over 677 ingredient lines (re-measured 2026-08-09; 364 keys
+after the 0.3.0 merge): 510 quantities parsed, 376 units recognised, 0 lines resolving to
+`cup`, 0 lines resolving to `q.b.` as a unit, 364–365 distinct grocery keys. The ported
+parser must match these over the same corpus before anything else is built on it. Lower key
+counts are better (more spellings merged). Do not chase 100% on quantities or units:
+`q.b.` lines have no amount by design, and `1 cebola` correctly has no unit.
