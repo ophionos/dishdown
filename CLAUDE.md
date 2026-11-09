@@ -260,6 +260,36 @@ and offline against the build.
   `/api/recipes*` it saves `/` and the recipe page again; after a rename it deletes the
   old slug's pages and saves `/list` and `/plan` again.
 
+§11 step 6d (import from a URL and pasted text) is done and committed, 2026-11-09. Checked
+in headless Chrome against `npm run dev:pt` on a temp copy of the data (a real Pingo Doce
+import, image saved), and offline against the build.
+
+- Core: `packages/core/src/importer/` has the plugin's text parser, social meta and
+  platform detection, nutrient and ISO duration parsing, and the new `schema-recipe.ts`
+  (`findSchemaRecipe`, `schemaRecipeToExtracted`). Core has no `URL` global: hosts are
+  read with a pattern.
+- Server: `lib/server/import/`. `safe-fetch.ts` (`fetchPublic`) is the only way import
+  reaches the network: http/https only, a guarded `lookup` that refuses a name when
+  any of its addresses is private, a check of IP-literal hosts (Node skips `lookup` for
+  them), manual redirects (each one checked again), 15 s, and 5 MB after
+  decompression. `html-recipe.ts` reads JSON-LD, then microdata, with `cheerio/slim`
+  (a devDependency, bundled). `import-service.ts` maps and fits the result
+  (`fitExtracted`) and saves the image (`saveImportedImage`).
+- Trap: `BlockList` matches plain IPv4 against an IPv6 rule for `::ffff:0:0/96`. The
+  mapped range is a separate list, checked only for IPv6 text.
+- Trap: `res.pipe(gunzip)` does not pass an abort of `res` on. A stalled gzip body then
+  waits for ever. Use `stream.pipeline`.
+- Specs cannot import from loopback, by design. `startApp({ fetcher })` and the
+  `isBlocked` option of `fetchPublic` replace the network in specs. A real-site import
+  is checked only in the browser check.
+- API: `POST /api/import` (`ImportRequest` in `lib/import-types.ts`) answers
+  `{ recipe, warning }` and writes nothing. `CreateRequest` gained `sourceUrl`, `image`
+  (http(s) only, downloaded at create) and the four nutrition numbers. `create` checks
+  that the name is free before the download.
+- Page: `/new` keeps its fields in one `$state` object (`lib/client/import-form.ts`).
+  `postOp` takes a time limit; import and a create with an image use 45 s, because the
+  server's fetch alone can take 15 s.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

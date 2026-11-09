@@ -39,6 +39,14 @@ export interface CreateRequest {
 	ingredients: ImportedGroup[];
 	steps: ImportedGroup[];
 	notes: string;
+	/** 6d: the page a recipe was imported from (http or https), or "". */
+	sourceUrl: string;
+	/** 6d: an http(s) image URL. The server downloads it into images/; on failure the note keeps the URL. */
+	image: string;
+	calories: number | null;
+	protein: number | null;
+	fat: number | null;
+	carbs: number | null;
 }
 
 /** What a save or a create answers: the recipe's slug (new after a rename). */
@@ -96,6 +104,22 @@ function parseGroups(v: unknown, name: string): Check<ImportedGroup[]> {
 		out.push({ name: gname === null ? null : (gname as string).trim(), items: clean, ...(level !== undefined ? { headingLevel: level as number } : {}) });
 	}
 	return out;
+}
+
+/** "" or an http(s) URL without spaces: it goes into the frontmatter as a plain value. */
+function webUrl(v: unknown, name: string): string | Bad {
+	const text = str(v ?? '', 2000, name);
+	if (text instanceof Bad) return text;
+	const t = text.trim();
+	if (t === '') return '';
+	if (!/^https?:\/\/[^\s]+$/i.test(t)) return new Bad(`${name} must be an http or https address.`);
+	return t;
+}
+
+function nutrientValue(v: unknown): number | null | Bad {
+	if (v === null || v === undefined) return null;
+	if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100_000) return new Bad('A nutrition value is not valid.');
+	return v;
 }
 
 function parseStyle(v: unknown): Check<SectionStyle> {
@@ -201,6 +225,16 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 	if (typeof ingredients === 'string') return ingredients;
 	const steps = parseGroups(body['steps'] ?? [], 'steps');
 	if (typeof steps === 'string') return steps;
+	const sourceUrl = webUrl(body['sourceUrl'], 'The source');
+	if (sourceUrl instanceof Bad) return sourceUrl.message;
+	const image = webUrl(body['image'], 'The image');
+	if (image instanceof Bad) return image.message;
+	const nutrition: Record<string, number | null> = {};
+	for (const key of ['calories', 'protein', 'fat', 'carbs'] as const) {
+		const n = nutrientValue(body[key]);
+		if (n instanceof Bad) return n.message;
+		nutrition[key] = n;
+	}
 	return {
 		title: title.trim(),
 		folder: folder.trim().replace(/^\/+|\/+$/g, ''),
@@ -212,6 +246,12 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 		totalTime: texts['totalTime']!,
 		ingredients,
 		steps,
-		notes: texts['notes']!
+		notes: texts['notes']!,
+		sourceUrl,
+		image,
+		calories: nutrition['calories'] ?? null,
+		protein: nutrition['protein'] ?? null,
+		fat: nutrition['fat'] ?? null,
+		carbs: nutrition['carbs'] ?? null
 	};
 }

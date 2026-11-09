@@ -1,0 +1,174 @@
+import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseImportRequest } from '#lib/import-types.ts';
+import { parseCreateRequest, type CreateRequest } from '#lib/recipe-edit-types.ts';
+import { startApp, type AppState } from '../app-state.ts';
+import { recipePageView } from '../recipe-view.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR } from '../test-helpers.ts';
+import { importFromText, importFromUrl, ImportError, saveImportedImage, type Fetcher } from './import-service.ts';
+import { FetchError, type FetchResult } from './safe-fetch.ts';
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+/** Answers from a table; a missing URL is a FetchError, as from a refused host. Records the URLs asked for. */
+function fakeFetcher(pages: Record<string, Partial<Omit<FetchResult, 'body'>> & { body: string | Buffer }>): Fetcher & { asked: string[] } {
+	const asked: string[] = [];
+	const fn = async (url: string): Promise<FetchResult> => {
+		asked.push(url);
+		const p = pages[url];
+		if (!p) throw new FetchError('Import only reads public web addresses.');
+		return { url: p.url ?? url, contentType: p.contentType ?? 'text/html; charset=utf-8', body: Buffer.isBuffer(p.body) ? p.body : Buffer.from(p.body) };
+	};
+	return Object.assign(fn, { asked });
+}
+
+const RECIPE_PAGE = `<html><head><script type="application/ld+json">
+{"@type":"Recipe","name":"Arroz de pato","image":"/img/pato.jpg","recipeYield":"Serves: 4 #pato",
+ "recipeIngredient":["1 pato","400 g de arroz"],"recipeInstructions":[{"@type":"HowToStep","text":"Coza o pato."}],
+ "nutrition":{"calories":"610 kcal"}}
+</script></head><body></body></html>`;
+
+async function importError(p: Promise<unknown>): Promise<ImportError> {
+	try {
+		await p;
+	} catch (e) {
+		if (e instanceof ImportError) return e;
+		throw e;
+	}
+	throw new Error('expected an ImportError');
+}
+
+describe('importFromUrl', () => {
+	it('reads a recipe page and resolves the image against the final address', async () => {
+		const fetcher = fakeFetcher({ 'https://a.pt/r': { url: 'https://www.a.pt/receitas/r', body: RECIPE_PAGE } });
+		const { recipe, warning } = await importFromUrl(' https://a.pt/r ', 'pt-PT', fetcher);
+		expect(recipe.title).toBe('Arroz de pato');
+		expect(recipe.heroImage).toBe('https://www.a.pt/img/pato.jpg');
+		expect(recipe.sourceUrl).toBe('https://a.pt/r');
+		// A plain frontmatter value: no "key: " and no "#".
+		expect(recipe.servings).toBe('Serves 4 pato');
+		expect(recipe.calories).toBe(610);
+		expect(warning).toBeNull();
+	});
+
+	it('warns when the recipe data has no steps', async () => {
+		const html = '<script type="application/ld+json">{"@type":"Recipe","name":"X","recipeIngredient":["sal"]}</script>';
+		const { warning } = await importFromUrl('https://a.pt/x', 'pt-PT', fakeFetcher({ 'https://a.pt/x': { body: html } }));
+		expect(warning).toBe('No steps were found. Add them before you save.');
+	});
+
+	it('refuses Instagram without a request, and explains a page without recipe data', async () => {
+		const fetcher = fakeFetcher({ 'https://blog.pt/': { body: '<p>Olá</p>' }, 'https://a.pt/foto.jpg': { body: PNG, contentType: 'image/png' } });
+		expect((await importError(importFromUrl('https://www.instagram.com/p/abc/', 'pt-PT', fetcher))).message).toMatch(/^Instagram/);
+		expect(fetcher.asked).toEqual([]);
+		expect((await importError(importFromUrl('https://blog.pt/', 'pt-PT', fetcher))).message).toMatch(/no recipe data/);
+		expect((await importError(importFromUrl('https://a.pt/foto.jpg', 'pt-PT', fetcher))).message).toBe('That address is not a web page.');
+		const refused = await importError(importFromUrl('http://10.0.0.1/', 'pt-PT', fetcher));
+		expect([refused.status, refused.message]).toEqual([422, 'Import only reads public web addresses.']);
+	});
+
+	it('reads a YouTube description with the locale section words', async () => {
+		const description = 'Ingredientes:\n- 2 ovos\n- sal\nPreparação:\n1. Bata os ovos.';
+		const html = `<meta property="og:title" content="Omelete - YouTube"><meta property="og:description" content="${description}">`;
+		const url = 'https://www.youtube.com/watch?v=x';
+		const { recipe } = await importFromUrl(url, 'pt-PT', fakeFetcher({ [url]: { body: html } }));
+		expect(recipe.title).toBe('Omelete');
+		expect(recipe.ingredientGroups[0]!.items).toEqual(['- 2 ovos', '- sal']);
+		expect(recipe.instructionGroups[0]!.items).toEqual(['Bata os ovos.']);
+		expect(recipe.sourceUrl).toBe(url);
+	});
+});
+
+describe('importFromText', () => {
+	it('reads Portuguese section headings and the given title', () => {
+		const { recipe, warning } = importFromText('Ingredientes\n200 g de farinha\nPreparação\nMisture tudo.', 'Bolo', 'pt-PT');
+		expect(recipe.title).toBe('Bolo');
+		expect(recipe.ingredientGroups[0]!.items).toEqual(['200 g de farinha']);
+		expect(recipe.instructionGroups[0]!.items).toEqual(['Misture tudo.']);
+		expect(warning).toBeNull();
+	});
+
+	it('refuses empty text', () => {
+		expect(() => importFromText('  ', '', 'pt-PT')).toThrow('Paste the recipe text first.');
+	});
+});
+
+describe('parseImportRequest', () => {
+	it('checks the kind and the fields', () => {
+		expect(parseImportRequest({ kind: 'url', url: 'https://a.pt' })).toEqual({ kind: 'url', url: 'https://a.pt' });
+		expect(parseImportRequest({ kind: 'text', text: 'x' })).toEqual({ kind: 'text', text: 'x', title: '' });
+		expect(parseImportRequest({ kind: 'text', text: 'x', title: 'a\nb' })).toBe('The title is not valid.');
+		expect(parseImportRequest({ kind: 'file' })).toBe('Unknown import kind.');
+		expect(parseImportRequest(null)).toBe('The body must be an object.');
+	});
+});
+
+describe('saving the image', () => {
+	let dir: string;
+	let app: AppState;
+	let fetcher: ReturnType<typeof fakeFetcher>;
+
+	beforeEach(async () => {
+		dir = await mkdtemp(join(tmpdir(), 'dd-import-'));
+		await cp(EXAMPLES_DATA_DIR, dir, { recursive: true, filter: (src) => !src.endsWith('.db') });
+		fetcher = fakeFetcher({
+			'https://a.pt/pato.png': { body: PNG, contentType: 'image/png' },
+			'https://a.pt/page.html': { body: '<html></html>' }
+		});
+		app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, watch: false, log: capturingLogger(), database: ':memory:', fetcher });
+	});
+
+	afterEach(async () => {
+		app.close();
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	const req = (over: Partial<CreateRequest>): CreateRequest => {
+		const r = parseCreateRequest({ title: 'Arroz de pato', folder: '', recipeMd: true, ingredients: [{ name: null, items: ['1 pato'] }], steps: [], ...over });
+		if (typeof r === 'string') throw new Error(r);
+		return r;
+	};
+
+	it('never overwrites a file, and refuses what is not an image', async () => {
+		expect(await saveImportedImage('https://a.pt/pato.png', 'Arroz: de pato', dir, fetcher)).toBe('images/Arroz de pato.png');
+		expect(await saveImportedImage('https://a.pt/pato.png', 'Arroz de pato', dir, fetcher)).toBe('images/Arroz de pato 2.png');
+		expect(await saveImportedImage('https://a.pt/page.html', 'X', dir, fetcher)).toBeNull();
+		expect(await saveImportedImage('https://gone.pt/x.png', 'X', dir, fetcher)).toBeNull();
+		expect(await readFile(join(dir, 'images', 'Arroz de pato 2.png'))).toEqual(PNG);
+	});
+
+	it('downloads the image at create and the recipe page shows it', async () => {
+		const { slug } = await app.editor.create(
+			req({ image: 'https://a.pt/pato.png', sourceUrl: 'https://a.pt/r', calories: 610, protein: 40.5, fat: null, carbs: null })
+		);
+		const text = await readFile(join(dir, 'recipes', 'Arroz de pato.md'), 'utf8');
+		expect(text).toContain('image: images/Arroz de pato.png\n');
+		expect(text).toContain('source: https://a.pt/r\n');
+		expect(text).toMatch(/\ncalories: 610\n/);
+		expect(text).toMatch(/\nprotein: 40\.5\n/);
+		expect(recipePageView(app.index, slug, 'pt-PT')!.image).toMatch(/^\/images\/.*\.png$/);
+	});
+
+	it('keeps the URL when the download fails, and leaves no file for a name that is taken', async () => {
+		await app.editor.create(req({ image: 'https://gone.pt/x.png' }));
+		expect(await readFile(join(dir, 'recipes', 'Arroz de pato.md'), 'utf8')).toContain('image: https://gone.pt/x.png\n');
+		const before = await readdir(join(dir, 'images'));
+		await expect(app.editor.create(req({ image: 'https://a.pt/pato.png' }))).rejects.toThrow('already exists');
+		expect(await readdir(join(dir, 'images'))).toEqual(before);
+	});
+
+	it('validates the new fields', () => {
+		const base = { title: 'X', folder: '', recipeMd: true };
+		expect(parseCreateRequest({ ...base, image: 'javascript:alert(1)' })).toBe('The image must be an http or https address.');
+		expect(parseCreateRequest({ ...base, sourceUrl: 'https://a.pt/a b' })).toBe('The source must be an http or https address.');
+		expect(parseCreateRequest({ ...base, fat: -1 })).toBe('A nutrition value is not valid.');
+		expect(parseCreateRequest({ ...base, carbs: '12' })).toBe('A nutrition value is not valid.');
+	});
+
+	it('imports through the app with the configured locale', async () => {
+		const result = await app.importer.fromText('Ingredientes\nsal\nPreparação\nMexa.', '');
+		expect(result.recipe.instructionGroups[0]!.items).toEqual(['Mexa.']);
+	});
+});

@@ -26,6 +26,8 @@ import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
 import { PlanStore } from './plan-store.ts';
+import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
+import { fetchPublic } from './import/safe-fetch.ts';
 
 export interface AppState {
 	config: DishdownConfig;
@@ -37,6 +39,11 @@ export interface AppState {
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
 	suggest: SuggestStore;
+	/** 6d: recipe import into the New recipe form (no write). */
+	importer: {
+		fromUrl(url: string): Promise<ImportResult>;
+		fromText(text: string, title: string): ImportResult;
+	};
 	/** Stops the watcher and closes the database. */
 	close(): void;
 }
@@ -48,6 +55,8 @@ export interface StartOptions {
 	log?: Logger;
 	/** SQLite file to open instead of config.dbPath; ":memory:" in tests. */
 	database?: string;
+	/** Replaces the public-host fetch for import; specs serve pages from loopback with it. */
+	fetcher?: Fetcher;
 }
 
 /** Builds and fills an index and, unless `watch` is false, starts the watcher. */
@@ -77,7 +86,10 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const plan = new PlanStore(db, settings, index, grocery);
 	const locks = new NoteLocks();
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
-	const editor = new RecipeEditStore(locks, index, recipeStore, settings, db, grocery);
+	const fetcher = options.fetcher ?? fetchPublic;
+	const editor = new RecipeEditStore(locks, index, recipeStore, settings, db, grocery, undefined, (url, title) =>
+		saveImportedImage(url, title, config.dataDir, fetcher)
+	);
 	const suggest = new SuggestStore(db, settings, index, plan);
 	return {
 		config,
@@ -89,6 +101,10 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		history,
 		editor,
 		suggest,
+		importer: {
+			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
+			fromText: (text, title) => importFromText(text, title, config.locale)
+		},
 		close() {
 			watcher?.close();
 			db.close();

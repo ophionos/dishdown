@@ -376,6 +376,28 @@ New in Dishdown:
      save, so nothing is written. Every recipe write (editor and cook history) runs in
      one per-note queue. The editor pages need a connection: the service worker never
      saves them.
+   - **Decided** (user, 2026-11-09): 6d imports from a URL and from pasted text, into
+     the New recipe form. schema.org JSON files and Mealie exports come in a later
+     commit.
+   - **Decided** (user, 2026-11-09; against the plugin): Dishdown reads recipe pages with
+     its own schema.org Recipe reader (JSON-LD and microdata) on cheerio, not with
+     `recipe-scrapers`, which resolved 1 of 6 Portuguese domains in the corpus.
+   - **Decided** (user, 2026-11-09): the per-site selectors for Portuguese sites are a
+     separate commit after 6d, tested against saved pages of each site.
+   - **Decided** (user, 2026-11-09): the import fetch takes only `http` and `https`, and
+     refuses loopback, private and link-local addresses, also after a redirect. Limits:
+     5 MB and 15 s. The recipe image is saved into `images/` as it is, without resizing.
+   - **Proposed** (built in 6d, 2026-11-09): the import section is at the top of `/new`.
+     An import fills the form and writes nothing; when the form already has text, it
+     asks before it replaces it. The folder and the format stay as chosen. Instagram is
+     refused; a YouTube or TikTok page is read from its meta description with the
+     pasted-text parser (the locale's section words), as in the plugin. Any other page
+     needs schema.org Recipe data (JSON-LD first, then microdata); without it, the page
+     points to "Read text". The image is downloaded when the recipe is created, to
+     `images/<title>.<ext>` (a number is added when the name is taken; the type comes
+     from the file's first bytes; SVG is refused). When the download fails, the note
+     keeps the URL. A name that is taken is checked before the download. The form
+     also has Image, Source and Nutrition fields. Import needs a connection.
    - **Decided** (user, 2026-11-09): when a note has frontmatter cook history, the
      recipe page hides the plugin's generated `## Cook History` body section. The file
      is not changed.

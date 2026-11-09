@@ -1,61 +1,92 @@
 <script lang="ts">
 	import '#lib/styles/recipe-form.css';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { textareaToGroups } from '@dishdown/core';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
-	import { MAX_TITLE, type CreateRequest, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
+	import { MAX_TITLE, type EditResult } from '#lib/recipe-edit-types.ts';
+	import type { ImportRequest, ImportResponse } from '#lib/import-types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	let title = $state('');
-	let folder = $state('');
-	let recipeMd = $state(true);
-	let description = $state('');
-	let servings = $state('');
-	let prepTime = $state('');
-	let cookTime = $state('');
-	let totalTime = $state('');
-	let ingredients = $state('');
-	let steps = $state('');
-	let notes = $state('');
+	/** An import or a create with an image download can take the server's 15 s fetch limit and more. */
+	const SLOW_REQUEST_MS = 45_000;
+	const NUTRIENT_LABELS: Record<(typeof NUTRIENTS)[number], string> = {
+		calories: 'Calories (kcal)',
+		protein: 'Protein (g)',
+		fat: 'Fat (g)',
+		carbs: 'Carbs (g)'
+	};
+
+	let form = $state<NewRecipeForm>(emptyNewRecipeForm());
 	let busy = $state(false);
 	let errorMessage = $state('');
 	let leaving = false;
 	let leaveTo = $state<URL | null>(null);
 
-	const dirty = $derived([title, description, servings, prepTime, cookTime, totalTime, ingredients, steps, notes].some((v) => v.trim() !== ''));
+	let importUrl = $state('');
+	let importText = $state('');
+	let importTitle = $state('');
+	let importing = $state(false);
+	let importError = $state('');
+	let importWarning = $state('');
+	/** An import that waits for "Replace", because the form has content. */
+	let pending = $state<ImportResponse | null>(null);
+
+	const dirty = $derived(hasContent(form));
+
+	function offlineOr(e: unknown, offline: string): string {
+		return e instanceof ListRequestError && e.status === 0 ? offline : e instanceof Error ? e.message : String(e);
+	}
+
+	function applyImport(result: ImportResponse): void {
+		form = formFromImport(form, result.recipe);
+		importWarning = result.warning ?? '';
+		pending = null;
+	}
+
+	async function runImport(req: ImportRequest): Promise<void> {
+		importing = true;
+		importError = '';
+		importWarning = '';
+		pending = null;
+		try {
+			const result = await postOp<ImportResponse>('/api/import', req, fetch, SLOW_REQUEST_MS);
+			if (dirty) pending = result;
+			else applyImport(result);
+		} catch (e) {
+			importError = offlineOr(e, 'You are offline. Import needs a connection.');
+		} finally {
+			importing = false;
+		}
+	}
+
+	function importFromUrl(event: SubmitEvent): void {
+		event.preventDefault();
+		if (importUrl.trim()) void runImport({ kind: 'url', url: importUrl.trim() });
+	}
+
+	function importFromText(): void {
+		if (importText.trim()) void runImport({ kind: 'text', text: importText, title: importTitle });
+	}
 
 	async function create(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (!title.trim()) return;
-		const req: CreateRequest = {
-			title,
-			folder,
-			recipeMd,
-			description,
-			servings,
-			prepTime,
-			cookTime,
-			totalTime,
-			ingredients: textareaToGroups(ingredients),
-			steps: textareaToGroups(steps),
-			notes
-		};
+		if (!form.title.trim()) return;
+		const req = createRequestFromForm(form);
+		if (typeof req === 'string') {
+			errorMessage = req;
+			return;
+		}
 		busy = true;
 		errorMessage = '';
 		try {
-			const result = await postOp<EditResult>('/api/recipes', req);
+			const result = await postOp<EditResult>('/api/recipes', req, fetch, req.image ? SLOW_REQUEST_MS : undefined);
 			leaving = true;
 			await goto(`/recipes/${result.slug}`, { replace: true });
 		} catch (e) {
-			errorMessage =
-				e instanceof ListRequestError && e.status === 0
-					? 'You are offline. The recipe was not created.'
-					: e instanceof Error
-						? e.message
-						: String(e);
+			errorMessage = offlineOr(e, 'You are offline. The recipe was not created.');
 		} finally {
 			busy = false;
 		}
@@ -72,7 +103,7 @@
 	<title>New recipe · Dishdown</title>
 </svelte:head>
 
-<form class="recipe-form" onsubmit={create}>
+<div class="recipe-form">
 	<a class="back" href="/"><Icon name="back" /> All recipes</a>
 	<h1>New recipe</h1>
 
@@ -91,67 +122,154 @@
 		</p>
 	{/if}
 
-	<label class="field">
-		<span class="field-label">Title</span>
-		<input type="text" required maxlength={MAX_TITLE} bind:value={title} />
-		<p class="hint">The title is also the file name.</p>
-	</label>
+	<section class="import" aria-labelledby="import-heading">
+		<h2 id="import-heading">Import</h2>
+		<form class="import-row" onsubmit={importFromUrl}>
+			<label class="visually-hidden" for="import-url">Web address of a recipe</label>
+			<input id="import-url" type="url" inputmode="url" placeholder="https://…" bind:value={importUrl} />
+			<button type="submit" class="btn" disabled={importing || importUrl.trim() === ''}>{importing ? 'Reading…' : 'Import'}</button>
+		</form>
+		<p class="hint">A page with recipe data (most recipe sites), or a YouTube or TikTok video with the recipe in its description.</p>
+		<details>
+			<summary>Paste the recipe text instead</summary>
+			<label class="field">
+				<span class="field-label">Recipe text</span>
+				<textarea rows="8" bind:value={importText}></textarea>
+				<p class="hint">Headings such as "Ingredientes" and "Preparação" divide the text into ingredients and steps.</p>
+			</label>
+			<label class="field">
+				<span class="field-label">Title (optional)</span>
+				<input type="text" maxlength={MAX_TITLE} bind:value={importTitle} />
+			</label>
+			<button type="button" class="btn" disabled={importing || importText.trim() === ''} onclick={importFromText}>Read text</button>
+		</details>
+		{#if importError}<p class="error" role="alert">{importError}</p>{/if}
+		{#if pending}
+			<p class="notice" role="alert">
+				The import replaces what you typed in the form.
+				<button type="button" class="btn small" onclick={() => applyImport(pending!)}>Replace</button>
+				<button type="button" class="btn small" onclick={() => (pending = null)}>Keep my text</button>
+			</p>
+		{/if}
+		{#if importWarning}<p class="notice" role="status">{importWarning}</p>{/if}
+	</section>
 
-	<label class="field">
-		<span class="field-label">Folder</span>
-		<input type="text" list="folders" placeholder="(top folder)" bind:value={folder} />
-		<datalist id="folders">
-			{#each data.folders.filter((f) => f !== '') as f (f)}<option value={f}></option>{/each}
-		</datalist>
-		<p class="hint">A folder below recipes/. Use "/" for a folder inside a folder. A new name makes a new folder.</p>
-	</label>
+	<form onsubmit={create}>
+		<label class="field">
+			<span class="field-label">Title</span>
+			<input type="text" required maxlength={MAX_TITLE} bind:value={form.title} />
+			<p class="hint">The title is also the file name.</p>
+		</label>
 
-	<fieldset>
-		<label class="check"><input type="checkbox" bind:checked={recipeMd} /> RecipeMD format</label>
-		<p class="hint">
-			{recipeMd
-				? 'The note uses RecipeMD: the ingredients and the method are separated by "---" lines.'
-				: 'The note uses "## Ingredients" and "## Instructions" headings.'}
-		</p>
-	</fieldset>
+		<label class="field">
+			<span class="field-label">Folder</span>
+			<input type="text" list="folders" placeholder="(top folder)" bind:value={form.folder} />
+			<datalist id="folders">
+				{#each data.folders.filter((f) => f !== '') as f (f)}<option value={f}></option>{/each}
+			</datalist>
+			<p class="hint">A folder below recipes/. Use "/" for a folder inside a folder. A new name makes a new folder.</p>
+		</label>
 
-	<label class="field">
-		<span class="field-label">Description</span>
-		<textarea rows="3" bind:value={description}></textarea>
-	</label>
+		<fieldset>
+			<label class="check"><input type="checkbox" bind:checked={form.recipeMd} /> RecipeMD format</label>
+			<p class="hint">
+				{form.recipeMd
+					? 'The note uses RecipeMD: the ingredients and the method are separated by "---" lines.'
+					: 'The note uses "## Ingredients" and "## Instructions" headings.'}
+			</p>
+		</fieldset>
 
-	<fieldset>
-		<legend>Times and servings</legend>
-		<div class="grid">
-			<label><span>Prep (min)</span><input type="text" inputmode="numeric" bind:value={prepTime} /></label>
-			<label><span>Cook (min)</span><input type="text" inputmode="numeric" bind:value={cookTime} /></label>
-			<label><span>Total (min)</span><input type="text" inputmode="numeric" bind:value={totalTime} /></label>
-			<label><span>Servings</span><input type="text" bind:value={servings} /></label>
+		<label class="field">
+			<span class="field-label">Description</span>
+			<textarea rows="3" bind:value={form.description}></textarea>
+		</label>
+
+		<fieldset>
+			<legend>Times and servings</legend>
+			<div class="grid">
+				<label><span>Prep (min)</span><input type="text" inputmode="numeric" bind:value={form.prepTime} /></label>
+				<label><span>Cook (min)</span><input type="text" inputmode="numeric" bind:value={form.cookTime} /></label>
+				<label><span>Total (min)</span><input type="text" inputmode="numeric" bind:value={form.totalTime} /></label>
+				<label><span>Servings</span><input type="text" bind:value={form.servings} /></label>
+			</div>
+		</fieldset>
+
+		<label class="field">
+			<span class="field-label">Ingredients</span>
+			<textarea class="list" rows="10" bind:value={form.ingredients} placeholder={'*200 g* flour\n*2* eggs\n## Topping\n*1* lemon'}></textarea>
+			<p class="hint">One item per line. A line that starts with "## " starts a group. Put an amount in *stars* to make it scale.</p>
+		</label>
+
+		<label class="field">
+			<span class="field-label">Steps</span>
+			<textarea class="list" rows="10" bind:value={form.steps}></textarea>
+			<p class="hint">One step per line.</p>
+		</label>
+
+		<label class="field">
+			<span class="field-label">Notes</span>
+			<textarea rows="4" bind:value={form.notes}></textarea>
+			<p class="hint">Markdown.</p>
+		</label>
+
+		<label class="field">
+			<span class="field-label">Image</span>
+			<input type="url" inputmode="url" placeholder="https://…" bind:value={form.image} />
+			<p class="hint">The address of an image. Dishdown saves a copy in images/ when it creates the recipe.</p>
+		</label>
+
+		<label class="field">
+			<span class="field-label">Source</span>
+			<input type="url" inputmode="url" placeholder="https://…" bind:value={form.sourceUrl} />
+		</label>
+
+		<fieldset>
+			<legend>Nutrition</legend>
+			<div class="grid">
+				{#each NUTRIENTS as key (key)}
+					<label><span>{NUTRIENT_LABELS[key]}</span><input type="text" inputmode="decimal" bind:value={form[key]} /></label>
+				{/each}
+			</div>
+		</fieldset>
+
+		{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+
+		<div class="bar">
+			<button type="submit" class="btn primary" disabled={busy || form.title.trim() === ''}>{busy ? 'Creating…' : 'Create recipe'}</button>
+			<a class="btn" href="/">Cancel</a>
 		</div>
-	</fieldset>
+	</form>
+</div>
 
-	<label class="field">
-		<span class="field-label">Ingredients</span>
-		<textarea class="list" rows="10" bind:value={ingredients} placeholder={'*200 g* flour\n*2* eggs\n## Topping\n*1* lemon'}></textarea>
-		<p class="hint">One item per line. A line that starts with "## " starts a group. Put an amount in *stars* to make it scale.</p>
-	</label>
+<style>
+	.import {
+		margin: 0 0 1.75rem;
+		padding: 1rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+	}
 
-	<label class="field">
-		<span class="field-label">Steps</span>
-		<textarea class="list" rows="10" bind:value={steps}></textarea>
-		<p class="hint">One step per line.</p>
-	</label>
+	.import h2 {
+		margin: 0 0 0.6rem;
+		font-size: 1.1rem;
+	}
 
-	<label class="field">
-		<span class="field-label">Notes</span>
-		<textarea rows="4" bind:value={notes}></textarea>
-		<p class="hint">Markdown.</p>
-	</label>
+	.import-row {
+		display: flex;
+		gap: 0.5rem;
+	}
 
-	{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+	.import-row input {
+		flex: 1;
+		min-width: 0;
+	}
 
-	<div class="bar">
-		<button type="submit" class="btn primary" disabled={busy || title.trim() === ''}>{busy ? 'Creating…' : 'Create recipe'}</button>
-		<a class="btn" href="/">Cancel</a>
-	</div>
-</form>
+	.import details {
+		margin: 0.9rem 0 0;
+	}
+
+	.import .error,
+	.import .notice {
+		margin: 0.75rem 0 0;
+	}
+</style>

@@ -77,7 +77,9 @@ export class RecipeEditStore {
 		private readonly settings: RecipeBoxSettings,
 		private readonly db: DatabaseSync,
 		private readonly grocery: GroceryStore,
-		private readonly timeZone?: string
+		private readonly timeZone?: string,
+		/** 6d: downloads an imported image into images/; answers its note path, or null to keep the URL. */
+		private readonly saveImage?: (url: string, title: string) => Promise<string | null>
 	) {}
 
 	/** The form data for the recipe with this slug, read from the file now. */
@@ -156,10 +158,16 @@ export class RecipeEditStore {
 			if (e instanceof RecipePathError) throw new EditError('The folder or the title has characters that a file name cannot have.');
 			throw e;
 		}
+		// Checked before the download, so a bad name leaves no image file behind.
+		await this.locks.serial(path, async () => {
+			if ((await this.store.mtime(path)) !== null) throw new EditError('A recipe with this name already exists in that folder.', 409);
+		});
+		let heroImage: string | null = req.image || null;
+		if (heroImage && this.saveImage) heroImage = (await this.saveImage(heroImage, req.title)) ?? heroImage;
 		const recipe: ExtractedRecipe = {
 			title: titleToFilename(req.title),
 			description: req.description,
-			heroImage: null,
+			heroImage,
 			servings: req.servings || null,
 			prepTime: minutes(req.prepTime),
 			cookTime: minutes(req.cookTime),
@@ -167,11 +175,11 @@ export class RecipeEditStore {
 			ingredientGroups: req.ingredients,
 			instructionGroups: req.steps,
 			notesGroups: [],
-			sourceUrl: '',
-			calories: null,
-			protein: null,
-			fat: null,
-			carbs: null
+			sourceUrl: req.sourceUrl,
+			calories: req.calories,
+			protein: req.protein,
+			fat: req.fat,
+			carbs: req.carbs
 		};
 		let note = buildRecipeNote(recipe, this.settings, { useRecipeMd: req.recipeMd, today: todayPlanDate(new Date(), this.timeZone) });
 		if (req.notes) note = `${note.replace(/\n*$/, '\n')}\n## ${this.settings.notesHeading}\n\n${req.notes}\n`;

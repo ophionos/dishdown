@@ -119,6 +119,12 @@ export * from './importer/note-filename.ts';
 export * from './importer/recipe-group-textarea.ts';
 export * from './importer/note-template-tokens.ts';
 export * from './importer/note-template-render.ts';
+// 6d import: pasted text, social captions and schema.org Recipe data.
+export * from './importer/import-labels.ts';
+export * from './importer/text-recipe-parse.ts';
+export * from './importer/social-meta-extract.ts';
+export * from './importer/social-platform-detect.ts';
+export * from './importer/schema-recipe.ts';
 export * from './parser/nutrition-fields.ts';
 
 // The structured recipe editor (§11 step 6c).

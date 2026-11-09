@@ -57,8 +57,13 @@ These parts work (`DESIGN.md` §11 steps 3 to 6c):
   An optional rename changes the file name and keeps the recipe on the plan and the
   list. Links in other notes are not changed. "New recipe" on the gallery creates a note
   in a folder, in RecipeMD format by default. Editing needs a connection.
+- recipe import: the New recipe form reads a recipe from a web address (pages with
+  schema.org Recipe data, which most recipe sites have, and YouTube or TikTok
+  descriptions) or from pasted text, with the Portuguese section words. The form shows
+  the result to check before the note is created. The image is saved into `images/`.
+  Import reads only public addresses (no local network), with limits of 5 MB and 15 s.
 
-Import, share links and auth come later. `DESIGN.md` is the specification and holds
+Share links and auth come later. `DESIGN.md` is the specification and holds
 the plan of work.
 
 ## Layout

@@ -27,14 +27,14 @@ export async function postListOp(op: ListOp, fetcher: typeof fetch = fetch): Pro
  * ListRequestError: status 0 when the server is not reachable, else the HTTP
  * status with the server's message.
  */
-export async function postOp<T>(url: string, op: unknown, fetcher: typeof fetch = fetch): Promise<T> {
+export async function postOp<T>(url: string, op: unknown, fetcher: typeof fetch = fetch, timeoutMs = LIST_REQUEST_TIMEOUT_MS): Promise<T> {
 	let res: Response;
 	try {
 		res = await fetcher(url, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify(op),
-			signal: AbortSignal.timeout(LIST_REQUEST_TIMEOUT_MS)
+			signal: AbortSignal.timeout(timeoutMs)
 		});
 	} catch {
 		throw new ListRequestError('No connection to the server. The change was not saved.', 0);

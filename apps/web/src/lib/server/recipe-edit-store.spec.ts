@@ -162,6 +162,12 @@ describe('RecipeEditStore: create', () => {
 		ingredients: [{ name: null, items: ['*200 g* de bolacha Maria'] }],
 		steps: [{ name: null, items: ['Molhe a bolacha.', 'Monte o bolo.'] }],
 		notes: 'Fica melhor no dia seguinte.',
+		sourceUrl: '',
+		image: '',
+		calories: null,
+		protein: null,
+		fat: null,
+		carbs: null,
 		...over
 	});
 

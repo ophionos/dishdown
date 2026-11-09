@@ -45,6 +45,7 @@
 }
 
 .recipe-form input[type='text'],
+.recipe-form input[type='url'],
 .recipe-form input:not([type]),
 .recipe-form textarea,
 .recipe-form select {

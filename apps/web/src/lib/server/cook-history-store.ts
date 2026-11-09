@@ -30,6 +30,7 @@ import { COOK_PHOTO_DIR, MAX_PHOTO_BYTES, PHOTO_PATH, PHOTO_TYPES, type CookHist
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import type { RecipeStore } from './recipe-store.ts';
 import type { NoteLocks } from './note-locks.ts';
+import { sniffImage } from './image-sniff.ts';
 
 export class HistoryOpError extends Error {
 	constructor(
@@ -38,15 +39,6 @@ export class HistoryOpError extends Error {
 	) {
 		super(message);
 	}
-}
-
-/** The first bytes of each accepted photo type. */
-function sniffPhoto(bytes: Uint8Array): string | null {
-	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-	if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
-	const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-	if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
-	return null;
 }
 
 /** The history of an indexed recipe, newest first, with photo URLs. */
@@ -130,9 +122,9 @@ export class CookHistoryStore {
 	async savePhoto(bytes: Uint8Array, contentType: string | null): Promise<{ path: string; url: string | null }> {
 		if (bytes.length === 0) throw new HistoryOpError('The photo is empty.');
 		if (bytes.length > MAX_PHOTO_BYTES) throw new HistoryOpError(`The photo is larger than ${MAX_PHOTO_BYTES / 1024} KB.`, 413);
-		const sniffed = sniffPhoto(bytes);
+		const sniffed = sniffImage(bytes);
 		const declared = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
-		if (!sniffed || sniffed !== declared) throw new HistoryOpError('The photo must be a JPEG, WebP or PNG image.', 415);
+		if (!sniffed || sniffed !== declared || !Object.hasOwn(PHOTO_TYPES, sniffed)) throw new HistoryOpError('The photo must be a JPEG, WebP or PNG image.', 415);
 		const name = `${newCookHistoryId()}-${randomBytes(3).toString('hex')}.${PHOTO_TYPES[sniffed]}`;
 		const dir = join(this.dataDir, ...COOK_PHOTO_DIR.split('/'));
 		await mkdir(dir, { recursive: true });
