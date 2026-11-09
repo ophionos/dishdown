@@ -47,6 +47,7 @@
 				<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>Recipes</a></li>
 				<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}>Plan</a></li>
 				<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}>List</a></li>
+				<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>Settings</a></li>
 			</ul>
 		</nav>
 	</div>

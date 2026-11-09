@@ -79,7 +79,8 @@ function evaluateFilter(
 				if (typeof v === "number") return v === (filter.value as number);
 				if (typeof v === "boolean") return v === filter.value;
 				const s = asStr(v);
-				return s !== null && s.toLowerCase() === (filter.value as string).toLowerCase();
+				// Dishdown: String() so a number or boolean filter value never throws.
+				return s !== null && s.toLowerCase() === String(filter.value).toLowerCase();
 			});
 
 		case "gt": return values.some(v => typeof v === "number" && v > (filter.value as number));
@@ -133,11 +134,11 @@ function evaluateFilter(
 		case "contains":
 			return values.some(v => {
 				const s = asStr(v);
-				return s !== null && s.toLowerCase().includes((filter.value as string).toLowerCase());
+				return s !== null && s.toLowerCase().includes(String(filter.value).toLowerCase());
 			});
 
 		case "one-of": {
-			const options = (filter.value as string[]).map(o => o.toLowerCase());
+			const options = (Array.isArray(filter.value) ? filter.value : []).map(o => String(o).toLowerCase());
 			return values.some(v => {
 				const s = asStr(v);
 				return s !== null && options.includes(s.toLowerCase());

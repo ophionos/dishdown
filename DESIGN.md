@@ -349,7 +349,8 @@ New in Dishdown:
      recipes) put the recipe made yesterday first.
    - **Decided** (user, 2026-11-09): a mode editor (add, edit filters and rules,
      reorder, delete and pick the default) on a `/settings` page, as a 6b follow-up
-     commit before 6c.
+     commit before 6c. Built 2026-11-09. A built-in mode can be edited and reset, not
+     deleted.
    - **Decided** (user, 2026-11-09): when a note has frontmatter cook history, the
      recipe page hides the plugin's generated `## Cook History` body section. The file
      is not changed.

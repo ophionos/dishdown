@@ -103,3 +103,11 @@ describe("matchesFilters", () => {
 		expect(matchesFilters({ lastMade: old.toISOString() }, [], filters)).toBe(false);
 	});
 });
+
+describe("matchesFilters with a value of the wrong type (Dishdown)", () => {
+	it("compares as text instead of throwing", () => {
+		expect(matchesFilters({ cuisine: "4" }, [], [{ field: "cuisine", operator: "eq", value: 4 }])).toBe(true);
+		expect(matchesFilters({ cuisine: "italian" }, [], [{ field: "cuisine", operator: "contains", value: 4 }])).toBe(false);
+		expect(matchesFilters({ cuisine: "italian" }, [], [{ field: "cuisine", operator: "one-of", value: "italian" }])).toBe(false);
+	});
+});

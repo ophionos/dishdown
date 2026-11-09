@@ -45,6 +45,8 @@ These parts work (`DESIGN.md` §11 steps 3 to 6b):
   "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
   recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
   the `favorite` field. Recipes longer than that meal's time window are left out.
+  `/settings` edits the modes: add one, change its filters and scoring rules, reorder,
+  delete, or pick the default. A built-in mode can be reset but not deleted.
 
 Editing and auth come later. `DESIGN.md` is the specification and holds
 the plan of work.

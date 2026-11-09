@@ -213,6 +213,12 @@ the data, and offline against the build.
 - Dev trap: after a server module reloads, `instanceof SuggestError` (and
   `PlanOpError`) can fail against the cached app state and answer 500. Restart the
   dev server before you trust an error status.
+- Mode editor (6b follow-up, 2026-11-09): `/settings` (`routes/settings/`) with
+  `lib/components/ModeEditor.svelte`. `GET`/`POST /api/suggest/modes` take a `ModeOp`
+  and answer `ModesData` (`lib/suggest-types.ts`; `parseModeOp` validates the value
+  shape per operator). Draft rows keep input text and become filters only on save
+  (`lib/client/mode-draft.ts`): an empty number box is an error, not 0. Built-in
+  modes can be reset, never deleted. The page calls `depends('dishdown:settings')`.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

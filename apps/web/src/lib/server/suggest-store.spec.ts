@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BUILTIN_MODE_IDS } from '@dishdown/core';
-import { parseSuggestQuery, type SuggestQuery } from '#lib/suggest-types.ts';
+import { parseModeOp, parseSuggestQuery, type ModeOp, type SuggestQuery } from '#lib/suggest-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { SuggestError } from './suggest-store.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
@@ -143,5 +143,107 @@ describe('parseSuggestQuery', () => {
 		expect(parse('limit=51')).toBeTypeOf('string');
 		expect(parse('limit=2.5')).toBeTypeOf('string');
 		expect(parse('mode=')).toBeTypeOf('string');
+	});
+});
+
+describe('mode editor', () => {
+	const apply = (op: ModeOp) => app.suggest.applyMode(op);
+	const ids = () => app.suggest.modes().map((m) => m.id);
+	const status = (fn: () => unknown) => {
+		try {
+			fn();
+			return 0;
+		} catch (e) {
+			return e instanceof SuggestError ? e.status : -1;
+		}
+	};
+
+	it('creates, updates, moves and deletes a mode', () => {
+		apply({ op: 'createMode', name: 'Peixe rápido' });
+		const id = ids().at(-1)!;
+		expect(app.suggest.modes().at(-1)).toMatchObject({ name: 'Peixe rápido', isBuiltin: false, isDefault: false, filters: [], rules: [] });
+		apply({
+			op: 'updateMode',
+			id,
+			name: 'Peixe',
+			isDefault: true,
+			filters: [{ field: '#Fish', operator: 'has', value: null }],
+			rules: [{ field: 'lastMade', direction: 'favor-low' }]
+		});
+		const modes = app.suggest.modes();
+		expect(modes.filter((m) => m.isDefault).map((m) => m.id)).toEqual([id]);
+		expect(modes.at(-1)!.filters).toEqual([{ field: '#Fish', operator: 'has', value: null }]);
+		// The new default is used when no mode is named.
+		expect(app.suggest.suggest(query(), fixed).modeId).toBe(id);
+		apply({ op: 'moveMode', id, offset: -1 });
+		expect(ids().indexOf(id)).toBe(2);
+		apply({ op: 'moveMode', id: ids()[0]!, offset: -1 }); // already first: no change
+		apply({ op: 'deleteMode', id });
+		expect(ids()).not.toContain(id);
+		// No default left: the first mode is used.
+		expect(app.suggest.suggest(query(), fixed).modeId).toBe(ids()[0]);
+	});
+
+	it('keeps built-in modes: they cannot be deleted, and reset restores them', () => {
+		const id = BUILTIN_MODE_IDS.goTo;
+		expect(status(() => apply({ op: 'deleteMode', id }))).toBe(400);
+		apply({ op: 'updateMode', id, name: 'Mine', isDefault: false, filters: [], rules: [] });
+		expect(app.suggest.modes().find((m) => m.id === id)).toMatchObject({ name: 'Mine', rules: [] });
+		apply({ op: 'resetMode', id });
+		expect(app.suggest.modes().find((m) => m.id === id)).toMatchObject({ name: 'My Go-to recipes', isBuiltin: true });
+		expect(app.suggest.modes().find((m) => m.id === id)!.rules.length).toBeGreaterThan(0);
+		expect(status(() => apply({ op: 'resetMode', id: 'nope' }))).toBe(404);
+		apply({ op: 'createMode', name: 'x' });
+		expect(status(() => apply({ op: 'resetMode', id: ids().at(-1)! }))).toBe(400);
+	});
+
+	it('offers the built-in fields, the seen fields with values, and the tags', () => {
+		const data = app.suggest.modesData();
+		const field = (k: string) => data.fields.find((f) => f.key === k);
+		expect(field('lastMade')?.type).toBe('date');
+		expect(field('favorite')?.type).toBe('boolean');
+		expect(field('cookedCount')?.type).toBe('number');
+		expect(field('totalTime')).toMatchObject({ type: 'number' });
+		expect(data.tags).toContain('Food');
+		expect(data.modes).toHaveLength(3);
+	});
+});
+
+describe('parseModeOp', () => {
+	const update = (filters: unknown[], rules: unknown[] = []) =>
+		parseModeOp({ op: 'updateMode', id: 'm', name: 'M', isDefault: false, filters, rules });
+
+	it('accepts each operator with its value shape', () => {
+		const ok = update([
+			{ field: '#Vegan', operator: 'has', value: 'ignored' },
+			{ field: 'cuisine', operator: 'eq', value: ' italian ' },
+			{ field: 'calories', operator: 'lt', value: 500 },
+			{ field: 'calories', operator: 'between', value: [100, 500] },
+			{ field: 'created', operator: 'between', value: ['2026-01-01', '2026-06-30'] },
+			{ field: 'lastMade', operator: 'not-within-last', value: 30 },
+			{ field: 'lastMade', operator: 'before', value: '2026-01-01' },
+			{ field: 'favorite', operator: 'is-true', value: 1 },
+			{ field: 'type', operator: 'one-of', value: ['soup', 'salad'] }
+		], [{ field: 'lastMade', direction: 'favor-none' }]);
+		expect(ok).toMatchObject({ op: 'updateMode', rules: [{ field: 'lastMade', direction: 'favor-none' }] });
+		expect(typeof ok === 'string' ? [] : ok.op === 'updateMode' ? ok.filters.map((f) => f.value) : []).toEqual([
+			null, 'italian', 500, [100, 500], ['2026-01-01', '2026-06-30'], 30, '2026-01-01', null, ['soup', 'salad']
+		]);
+	});
+
+	it('refuses bad shapes with a message', () => {
+		expect(update([{ field: 'calories', operator: 'lt', value: '5' }])).toBeTypeOf('string');
+		expect(update([{ field: 'calories', operator: 'between', value: [1, '2026-01-01'] }])).toBeTypeOf('string');
+		expect(update([{ field: 'cuisine', operator: 'has', value: null }])).toBeTypeOf('string');
+		expect(update([{ field: '#Vegan', operator: 'eq', value: 'x' }])).toBeTypeOf('string');
+		expect(update([{ field: '', operator: 'eq', value: 'x' }])).toBeTypeOf('string');
+		expect(update([{ field: 'x', operator: 'nope', value: 'x' }])).toBeTypeOf('string');
+		expect(update([{ field: 'x', operator: 'one-of', value: [] }])).toBeTypeOf('string');
+		expect(update([{ field: 'x', operator: 'within-last', value: -1 }])).toBeTypeOf('string');
+		expect(update([], [{ field: '#tag', direction: 'favor-high' }])).toBeTypeOf('string');
+		expect(update([], [{ field: 'x', direction: 'up' }])).toBeTypeOf('string');
+		expect(parseModeOp({ op: 'createMode', name: '  ' })).toBeTypeOf('string');
+		expect(parseModeOp({ op: 'moveMode', id: 'm', offset: 2 })).toBeTypeOf('string');
+		expect(parseModeOp({ op: 'nope' })).toBeTypeOf('string');
 	});
 });
