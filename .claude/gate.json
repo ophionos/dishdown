@@ -1,0 +1,35 @@
+{
+  "default": ["typecheck", "typecheck-tests", "test"],
+  "groups": {
+    "parser": ["typecheck", "typecheck-tests", "test", "baselines"],
+    "full": ["typecheck", "typecheck-tests", "test", "baselines", "build"]
+  },
+  "steps": {
+    "typecheck": {
+      "run": "npm run typecheck",
+      "summary": "svelte-check found|COMPLETED \\d+ FILES|error TS\\d+",
+      "errors": "error TS\\d+|\\bERROR\\b|npm error"
+    },
+    "typecheck-tests": {
+      "run": "npm run typecheck:tests",
+      "summary": "error TS\\d+",
+      "errors": "error TS\\d+|npm error"
+    },
+    "test": {
+      "run": "npm test",
+      "summary": "^\\s*(Test Files|Tests)\\s",
+      "errors": "^\\s*(FAIL|×|AssertionError|Error:|TypeError:|ReferenceError:)|^\\s*❯ .*:\\d+:\\d+|npm error",
+      "zeroTests": "No test files found"
+    },
+    "baselines": {
+      "run": "npm run baselines",
+      "summary": "^\\s*(Test Files|Tests)\\s|skip|\\d+ / \\d+",
+      "errors": "^\\s*(FAIL|×|AssertionError|Error:)|npm error"
+    },
+    "build": {
+      "run": "npm run build",
+      "summary": "built in|error during build",
+      "errors": "error|Error"
+    }
+  }
+}

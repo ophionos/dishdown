@@ -360,9 +360,37 @@ When the project has code, report all of these, not only the build:
 - the test run,
 - for parser changes, the baseline numbers in `DESIGN.md` §12 against the corpus.
 
+The gate script runs these: `pwsh ~/.claude/tools/gate.ps1`, as a background command. With no
+arguments it runs `typecheck`, `typecheck-tests` and `test`; `parser` adds `baselines`; `full`
+adds `baselines` and `build`. `.claude/gate.json` holds the commands. The script reports
+whether the baselines ran; the §12 numbers themselves are in the log file it names, and a
+"skip" in the baselines summary means `fixtures/corpus/` is missing, not that they passed.
+
 A measurement harness must call the shipped code, not reimplement it. In the plugin, a
 harness with its own `---` split regex silently skipped all 26 CRLF recipes and reported
 numbers over 41 files while claiming 67.
+
+## Delegation
+
+The general rules are in the user-level `~/.claude/CLAUDE.md` § Delegation. What is specific here:
+
+- **`DESIGN.md` decisions stay in the main session.** An agent builds only what a **Decided**
+  section says. The spec names the section (`DESIGN.md` §n) and tells the agent to stop and
+  report when it needs something that is **Proposed** or **Open**.
+- **Every agent prompt repeats the two path rules**, because an agent does not see this
+  conversation: never read or write `<live-vault>`, and
+  `<plugin-repo>` is read-only.
+- **Stays in the main session:** the parser's locale and vocabulary rules, any writer that
+  rewrites a note in place, the frontmatter format, and anything that changes the §12 baseline
+  numbers. Those need the Traps list below and the corpus numbers in view.
+- **Good work for an `implementer`:** a route or component from a Decided section, a store or
+  endpoint with its spec file, a port of one plugin module with its tests. Give it the traps
+  that apply (CRLF fixtures, explicit arrows in `map`, the locale argument).
+- **A Workflow script sets a model for each agent:** Sonnet for build and port stages, Haiku for
+  stages that only run the gate, the session model for the spec-compliance review. The step 1
+  to 3 scripts set none, so every agent ran on the session model.
+- **`ui-verifier`** uses the browser tools against `npm run dev` (or `dev:pt` for the pt-PT
+  list). Give it the port and tell it not to stop a server it did not start.
 
 ## Traps carried over from the plugin
 
