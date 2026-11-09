@@ -187,6 +187,28 @@ the data, and offline against the build.
 - The recipe page load calls `depends('dishdown:recipe')`. The worker saves the
   recipe page and its `__data.json` again after a history POST.
 
+§11 step 6b (suggester) is done and committed, 2026-11-09. Checked in headless Chrome against
+`npm run dev:pt` on a temp copy of the data, and offline against the build.
+
+- Core: `packages/core/src/suggester/` is the plugin's `src/suggester/` without
+  Obsidian (`suggestRecipes` takes plain candidates; `migrate-mode-fields` did not come
+  over). `discovery/field-discovery.ts` (`discoverFieldTypes`) infers field types from
+  the index's frontmatter.
+- **Dates score as day numbers (later = higher).** The plugin used "days since today",
+  which inverted every date rule. This is **Proposed** in `DESIGN.md` §11 step 6;
+  the user has not confirmed it yet.
+- Rule fields read the raw frontmatter key (`lastMade`, `favorite`, `cookedCount`), as
+  in the plugin. The info tokens resolve aliases; the scores do not.
+- Server: migration 3 (`suggester_mode`, filters and rules as JSON) and
+  `lib/server/suggest-store.ts`, which seeds the built-in modes once
+  (`suggester.modesSeeded`). `GET /api/suggest?date=&mealTypeId=&mode=&limit=`
+  answers `SuggestData` (`lib/suggest-types.ts`). Not cached by the worker.
+- UI: `lib/components/SuggestPanel.svelte`, opened by "Suggest" in the `/plan` add
+  form. The chosen mode is in localStorage `dishdown.suggest.mode.v1`.
+- Dev trap: after a server module reloads, `instanceof SuggestError` (and
+  `PlanOpError`) can fail against the cached app state and answer 500. Restart the
+  dev server before you trust an error status.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

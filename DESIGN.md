@@ -339,6 +339,16 @@ New in Dishdown:
      slot's window.
    - **No git auto-commit of `recipes/` for now.** Writes are atomic (temp file, then
      rename). The `/data` backup is the safety net.
+   - **Proposed** (built in 6b, 2026-11-09): the three built-in modes are seeded once into SQLite
+     (`suggester_mode`, migration 3). The panel opens from a slot's add form, and the
+     mode choice is remembered per device. A recipe without a total time is not hidden
+     by a window. An "away" slot gets no suggestions.
+   - **Proposed** (built in 6b, against the plugin): a date field scores as its day number, so a
+     later date is a higher value. The plugin scored "days since today", which turned
+     the date rules round: "Rediscover" (`lastMade` favor-low, meant to favor neglected
+     recipes) put the recipe made yesterday first.
+   - **Open:** a mode editor (add, edit, reorder, delete modes and pick the default).
+     The API and the table support it; the UI and its place are not decided.
 7. Auth modes beyond `none`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.

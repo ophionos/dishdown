@@ -5,7 +5,7 @@ The recipes are plain Markdown files on disk.
 
 ## Status
 
-These parts work (`DESIGN.md` §11 steps 3 to 6a):
+These parts work (`DESIGN.md` §11 steps 3 to 6b):
 
 - a recipe gallery with search, tag and folder filters, and sorting;
 - a recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
@@ -40,6 +40,9 @@ These parts work (`DESIGN.md` §11 steps 3 to 6a):
   meal makes extra portions: the next day gets a leftovers entry, or the unscheduled
   queue when nobody is at home then. "Add to list" puts the planned recipes of a date
   range on the shopping list, with the extra portions included.
+  "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
+  recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
+  the `favorite` field. Recipes longer than that meal's time window are left out.
 
 Editing and auth come later. `DESIGN.md` is the specification and holds
 the plan of work.

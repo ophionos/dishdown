@@ -16,6 +16,7 @@
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import SuggestPanel from '#lib/components/SuggestPanel.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -38,6 +39,8 @@
 
 	let addSlot = $state<string | null>(null);
 	let addText = $state('');
+	// The add form whose suggestions are open (the same key as addSlot).
+	let suggestSlot = $state<string | null>(null);
 
 	let editId = $state<number | null>(null);
 	let editScale = $state(1);
@@ -157,6 +160,16 @@
 	function openAdd(date: string | null, mealTypeId: number | null): void {
 		addSlot = slotKey(date, mealTypeId);
 		addText = '';
+		suggestSlot = null;
+	}
+
+	function closeAdd(): void {
+		addSlot = null;
+		suggestSlot = null;
+	}
+
+	async function addSuggested(slug: string, date: string | null, mealTypeId: number | null): Promise<void> {
+		if (await run({ op: 'addEntry', date, mealTypeId, slug, label: null, scale: 1 })) closeAdd();
 	}
 
 	async function addMeal(event: SubmitEvent, date: string | null, mealTypeId: number | null): Promise<void> {
@@ -176,7 +189,7 @@
 		});
 		if (ok) {
 			addText = '';
-			addSlot = null;
+			closeAdd();
 		}
 	}
 
@@ -408,8 +421,26 @@
 				bind:value={addText}
 			/>
 			<button type="submit" class="btn small primary" disabled={busy || addText.trim() === ''}>Add</button>
-			<button type="button" class="btn small" onclick={() => (addSlot = null)}>Cancel</button>
+			<button
+				type="button"
+				class="btn small"
+				aria-expanded={suggestSlot === slotKey(date, mealTypeId)}
+				onclick={() => (suggestSlot = suggestSlot === slotKey(date, mealTypeId) ? null : slotKey(date, mealTypeId))}
+			>
+				Suggest
+			</button>
+			<button type="button" class="btn small" onclick={closeAdd}>Cancel</button>
 		</form>
+		{#if suggestSlot === slotKey(date, mealTypeId)}
+			<SuggestPanel
+				date={date}
+				mealTypeId={date === null ? null : mealTypeId}
+				locale={plan.locale}
+				{busy}
+				onpick={(slug) => addSuggested(slug, date, mealTypeId)}
+				onclose={() => (suggestSlot = null)}
+			/>
+		{/if}
 	{/if}
 {/snippet}
 

@@ -100,6 +100,22 @@ const MIGRATIONS: readonly string[] = [
 	-- the cascade is only a backstop.
 	ALTER TABLE grocery_contribution ADD COLUMN plan_entry_id INTEGER REFERENCES plan_entry (id) ON DELETE CASCADE;
 	CREATE INDEX grocery_contribution_plan ON grocery_contribution (plan_entry_id);
+	`,
+	// 3: the suggester's named modes (§11 step 6b), as in the plugin: filters
+	// and scoring rules, kept as JSON (core's FieldFilter[] and ScoringRule[]).
+	// The built-in modes are seeded once by the SuggestStore.
+	`
+	CREATE TABLE suggester_mode (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		position INTEGER NOT NULL,
+		is_builtin INTEGER NOT NULL DEFAULT 0,
+		-- At most one row has is_default = 1; the SuggestStore keeps it so.
+		is_default INTEGER NOT NULL DEFAULT 0,
+		filters TEXT NOT NULL DEFAULT '[]',
+		rules TEXT NOT NULL DEFAULT '[]',
+		updated_at TEXT NOT NULL
+	);
 	`
 ];
 

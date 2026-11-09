@@ -5,8 +5,7 @@
  */
 
 // Dishdown: FieldFilter is defined here. In the plugin it lives in
-// suggester/strategy-types.ts, which comes over with the suggester
-// (DESIGN.md §11 step 6); move it there then if the suggester needs it.
+// suggester/strategy-types.ts, which re-exports it from here.
 export interface FieldFilter {
 	field: string;    // frontmatter key, or "#tagname" for tag pseudo-fields
 	operator: string; // one of the operator ids from OPERATORS below

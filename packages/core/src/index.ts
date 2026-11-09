@@ -73,6 +73,9 @@ export * from './recipe-export/rescale-ingredient-line.ts';
 export * from './parser/rating-read.ts';
 export * from './discovery/filter-types.ts';
 export * from './discovery/filter-evaluate.ts';
+export * from './discovery/field-type-infer.ts';
+export * from './discovery/field-discovery.ts';
+export * from './utils/date-distance.ts';
 export * from './utils/wikilink-strip.ts';
 
 // Gallery sort and filter over plain GalleryItem values (server or browser).
@@ -101,3 +104,10 @@ export * from './plan/time-window.ts';
 // Note writes (§11 step 6a): frontmatter keys in place, and the cook history.
 export * from './note-write/frontmatter-write.ts';
 export * from './cook-history/cook-history.ts';
+
+// Meal suggester: named modes (filters and positional scoring rules).
+export * from './suggester/strategy-types.ts';
+export * from './suggester/built-in-strategies.ts';
+export * from './suggester/score-recipes.ts';
+export * from './suggester/suggest-recipes.ts';
+export * from './suggester/result-info-line.ts';

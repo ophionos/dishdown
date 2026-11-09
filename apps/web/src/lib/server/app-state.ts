@@ -17,6 +17,7 @@ import { DEFAULT_SETTINGS, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
 import { CookHistoryStore } from './cook-history-store.ts';
+import { SuggestStore } from './suggest-store.ts';
 import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
@@ -32,6 +33,7 @@ export interface AppState {
 	grocery: GroceryStore;
 	plan: PlanStore;
 	history: CookHistoryStore;
+	suggest: SuggestStore;
 	/** Stops the watcher and closes the database. */
 	close(): void;
 }
@@ -71,6 +73,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const grocery = new GroceryStore(db, settings, index);
 	const plan = new PlanStore(db, settings, index, grocery);
 	const history = new CookHistoryStore(index, recipeStore, settings, config.dataDir);
+	const suggest = new SuggestStore(db, settings, index, plan);
 	return {
 		config,
 		settings,
@@ -79,6 +82,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		grocery,
 		plan,
 		history,
+		suggest,
 		close() {
 			watcher?.close();
 			db.close();

@@ -222,12 +222,18 @@ export class PlanStore {
 		return row;
 	}
 
+	/** True when a meal type with this id exists. */
+	hasMealType(id: number): boolean {
+		return this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id) !== undefined;
+	}
+
 	private requireMealType(id: number | null): void {
 		if (id === null) return;
 		if (!this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('Unknown meal type.', 404);
 	}
 
-	private window(date: string, mealTypeId: number): TimeWindow | null {
+	/** The time window of one slot, or null when none is set. */
+	window(date: string, mealTypeId: number): TimeWindow | null {
 		const row = this.db.prepare('SELECT * FROM plan_window WHERE date = ? AND meal_type_id = ?').get(date, mealTypeId) as
 			| WindowRow
 			| undefined;
