@@ -21,6 +21,7 @@ import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
+import { PlanStore } from './plan-store.ts';
 
 export interface AppState {
 	config: DishdownConfig;
@@ -28,6 +29,7 @@ export interface AppState {
 	index: RecipeIndex;
 	watcher: WatchHandle | null;
 	grocery: GroceryStore;
+	plan: PlanStore;
 	/** Stops the watcher and closes the database. */
 	close(): void;
 }
@@ -64,12 +66,14 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
 	const db = openDatabase(options.database ?? config.dbPath);
 	const grocery = new GroceryStore(db, settings, index);
+	const plan = new PlanStore(db, settings, index, grocery);
 	return {
 		config,
 		settings,
 		index,
 		watcher,
 		grocery,
+		plan,
 		close() {
 			watcher?.close();
 			db.close();

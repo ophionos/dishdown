@@ -17,7 +17,7 @@ const MIGRATIONS: readonly string[] = [
 	`
 	CREATE TABLE grocery_contribution (
 		id INTEGER PRIMARY KEY,
-		-- 'recipe' or 'manual'. No CHECK on purpose: SQLite cannot alter one, and
+		-- 'recipe', 'manual' or 'plan' (migration 2). No CHECK on purpose: SQLite cannot alter one, and
 		-- step 5 adds a meal-plan kind that also carries a recipe path. The
 		-- GroceryStore is the only writer and validates the kinds.
 		source_kind TEXT NOT NULL,
@@ -45,6 +45,61 @@ const MIGRATIONS: readonly string[] = [
 		checked_by TEXT,
 		checked_at TEXT NOT NULL
 	);
+	`,
+	// 2: the dated meal plan (§11 step 5). Meal types are configurable; any
+	// type can carry a time window per day; an entry with no date is in the
+	// queue. A planned meal's rows on the shopping list point at its entry.
+	`
+	CREATE TABLE app_setting (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
+
+	CREATE TABLE meal_type (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		position INTEGER NOT NULL,
+		created_at TEXT NOT NULL
+	);
+
+	-- No row: no window set. away = 1: the meal is not at home that day.
+	CREATE TABLE plan_window (
+		date TEXT NOT NULL,
+		meal_type_id INTEGER NOT NULL REFERENCES meal_type (id) ON DELETE CASCADE,
+		away INTEGER NOT NULL DEFAULT 0,
+		start_min INTEGER,
+		end_min INTEGER,
+		updated_at TEXT NOT NULL,
+		PRIMARY KEY (date, meal_type_id)
+	);
+
+	CREATE TABLE plan_entry (
+		id INTEGER PRIMARY KEY,
+		-- YYYY-MM-DD, or NULL for the unscheduled queue.
+		date TEXT,
+		meal_type_id INTEGER REFERENCES meal_type (id),
+		-- A recipe (path relative to the recipes folder, title when planned), or
+		-- only a label for a custom meal ("Pizza fora").
+		recipe_path TEXT,
+		recipe_title TEXT,
+		label TEXT,
+		-- The reader's scale, without the note's multiplier.
+		scale REAL NOT NULL DEFAULT 1,
+		-- Redom: extra portions cooked for leftovers. NULL: no Redom.
+		redom_portions REAL,
+		-- Set on the leftovers entry of a Redom meal. It adds nothing to the list.
+		leftovers_of INTEGER REFERENCES plan_entry (id) ON DELETE CASCADE,
+		position INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		created_by TEXT
+	);
+	CREATE INDEX plan_entry_date ON plan_entry (date);
+	CREATE INDEX plan_entry_leftovers ON plan_entry (leftovers_of);
+
+	-- The PlanStore deletes these rows itself (so the list revision changes);
+	-- the cascade is only a backstop.
+	ALTER TABLE grocery_contribution ADD COLUMN plan_entry_id INTEGER REFERENCES plan_entry (id) ON DELETE CASCADE;
+	CREATE INDEX grocery_contribution_plan ON grocery_contribution (plan_entry_id);
 	`
 ];
 
@@ -69,14 +124,15 @@ function userVersion(db: DatabaseSync): number {
 	return row?.user_version ?? 0;
 }
 
-export function migrate(db: DatabaseSync): void {
+export function migrate(db: DatabaseSync, target: number = SCHEMA_VERSION): void {
 	const from = userVersion(db);
 	if (from > SCHEMA_VERSION) {
 		throw new Error(
 			`The database schema is version ${from}, newer than this Dishdown (${SCHEMA_VERSION}). Use a newer release.`
 		);
 	}
-	for (let v = from; v < SCHEMA_VERSION; v++) {
+	// `target` below the latest is for specs that build an old database.
+	for (let v = from; v < Math.min(target, SCHEMA_VERSION); v++) {
 		transaction(db, () => {
 			db.exec(MIGRATIONS[v]!);
 			db.exec(`PRAGMA user_version = ${v + 1}`);

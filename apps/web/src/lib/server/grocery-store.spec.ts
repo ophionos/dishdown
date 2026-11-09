@@ -211,6 +211,8 @@ describe('parseListOp', () => {
 describe('changeStream (SSE)', () => {
 	it('sends hello, a change per write, and keepalives, and unsubscribes on abort', async () => {
 		const controller = new AbortController();
+		// The PlanStore subscribes for good at startup; the SSE stream adds one.
+		const base = app.grocery.subscriberCount;
 		const res = changeStream(app.grocery, controller.signal, 20);
 		expect(res.headers.get('content-type')).toMatch(/^text\/event-stream/);
 		const reader = res.body!.getReader();
@@ -224,13 +226,13 @@ describe('changeStream (SSE)', () => {
 			}
 		};
 		await readUntil(/event: hello/);
-		expect(app.grocery.subscriberCount).toBe(1);
+		expect(app.grocery.subscriberCount).toBe(base + 1);
 		const start = app.grocery.revision;
 		expect(start).toBeGreaterThan(1_000_000_000_000); // starts at the clock, not 0
 		app.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [CEBOLA] }, null);
 		await readUntil(new RegExp(`event: change\\ndata: \\{"revision":${start + 1}\\}`));
 		await readUntil(/: keepalive/);
 		controller.abort();
-		expect(app.grocery.subscriberCount).toBe(0);
+		expect(app.grocery.subscriberCount).toBe(base);
 	});
 });

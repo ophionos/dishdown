@@ -12,9 +12,10 @@
  *   last pass is older than WARM_INTERVAL_MS.
  * - POST requests and the SSE stream always go to the network. Check-offs made
  *   offline are queued by the list page, not here (iOS has no Background Sync).
- * - The saved `/list` page is refreshed after every accepted change to the list
- *   and after a newer `/list/__data.json` arrives. Otherwise an offline reload
- *   would show the list from the first visit.
+ * - The saved `/list` and `/plan` pages are refreshed after every accepted
+ *   change to the list or the plan (the plan writes list rows too), and after a
+ *   newer `/list/__data.json` arrives. Otherwise an offline reload would show
+ *   them as they were at the first visit.
  */
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
@@ -68,11 +69,11 @@ self.addEventListener('fetch', (event) => {
 	const request = event.request;
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;
-	if (request.method === 'POST' && url.pathname === '/api/list') {
+	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan')) {
 		// Sent as is. A connection failure reaches the page as before.
 		event.respondWith(
 			fetch(request).then((response) => {
-				if (response.ok) event.waitUntil(refreshList());
+				if (response.ok) event.waitUntil(refreshPages());
 				return response;
 			})
 		);
@@ -134,7 +135,7 @@ async function networkFirst(event: FetchEvent, request: Request, url: URL): Prom
 		if (saveable(response) && (!url.pathname.endsWith('/__data.json') || pageNodeLoaded(url))) {
 			await cache.put(key, response.clone());
 			// In the background: the page should not wait for a second render.
-			if (url.pathname === '/list/__data.json') event.waitUntil(refreshList());
+			if (url.pathname === '/list/__data.json') event.waitUntil(refreshPages());
 		}
 		return response;
 	});
@@ -228,8 +229,12 @@ async function save(cache: Cache, path: string): Promise<void> {
 let refreshing: Promise<void> | null = null;
 let refreshAgain = false;
 
-/** Saves `/list` (the HTML) afresh. Calls during a refresh cause one more refresh. */
-function refreshList(): Promise<void> {
+/**
+ * Saves `/list` and `/plan` afresh, the HTML (a full load) and the
+ * `__data.json` (a client-side navigation). Calls during a refresh cause one
+ * more refresh.
+ */
+function refreshPages(): Promise<void> {
 	if (refreshing) {
 		refreshAgain = true;
 		return refreshing;
@@ -238,7 +243,10 @@ function refreshList(): Promise<void> {
 		const cache = await caches.open(PAGE_CACHE);
 		do {
 			refreshAgain = false;
-			await save(cache, '/list');
+			for (const path of ['/list', '/plan']) {
+				await save(cache, path);
+				await save(cache, dataPath(path));
+			}
 		} while (refreshAgain);
 	})().finally(() => {
 		refreshing = null;

@@ -1,0 +1,305 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ingredientKey } from '@dishdown/core';
+import { parsePlanOp, type PlanData, type PlanOp } from '#lib/plan-types.ts';
+import { startApp, type AppState } from './app-state.ts';
+import { migrate, SCHEMA_VERSION } from './db.ts';
+import { PlanOpError } from './plan-store.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+
+let app: AppState;
+
+const start = (database = ':memory:') =>
+	startApp({
+		env: { DISHDOWN_DATA_DIR: EXAMPLES_DATA_DIR, DISHDOWN_LOCALE: 'pt-PT' },
+		watch: false,
+		log: capturingLogger(),
+		database
+	});
+
+beforeEach(async () => {
+	app = await start();
+});
+
+afterEach(() => app.close());
+
+const MON = '2026-11-09';
+const TUE = '2026-11-10';
+const WED = '2026-11-11';
+const THU = '2026-11-12';
+const SOPA = 'sopa-de-legumes'; // servings 6, CRLF on disk
+const ARROZ = 'arroz-de-tomate-com-ovo';
+const CEBOLA = ingredientKey('cebola', '');
+
+function types() {
+	const [almoco, jantar] = app.plan.mealTypes();
+	return { almoco: almoco!.id, jantar: jantar!.id };
+}
+
+function apply(op: PlanOp, user: string | null = null): PlanData {
+	app.plan.apply(op, user);
+	return app.plan.week(MON);
+}
+
+function entries(week: PlanData) {
+	return [...week.days.flatMap((d) => d.entries), ...week.queue];
+}
+
+function addDinner(date: string | null, slug = SOPA): number {
+	const before = new Set(entries(app.plan.week(MON)).map((e) => e.id));
+	const week = apply({ op: 'addEntry', date, mealTypeId: types().jantar, slug, label: null, scale: 1 });
+	return entries(week).find((e) => !before.has(e.id))!.id;
+}
+
+function quantity(key: string): number | null | undefined {
+	return app.grocery.list().items.find((i) => i.key === key)?.quantity;
+}
+
+describe('PlanStore: meal types', () => {
+	it('creates the pt-PT defaults once, and not again after they are removed', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dishdown-plan-'));
+		try {
+			app.close();
+			app = await start(join(dir, 'p.db'));
+			expect(app.plan.mealTypes().map((t) => t.name)).toEqual(['Almoço', 'Jantar']);
+			for (const t of app.plan.mealTypes()) app.plan.apply({ op: 'removeMealType', id: t.id }, null);
+			app.close();
+			app = await start(join(dir, 'p.db'));
+			expect(app.plan.mealTypes()).toEqual([]);
+			expect(app.plan.leftoversMealTypeId()).toBeNull();
+		} finally {
+			app.close();
+			await rm(dir, { recursive: true, force: true });
+			app = await start();
+		}
+	});
+
+	it('adds, renames and reorders types, and picks the leftovers type', () => {
+		const { almoco, jantar } = types();
+		expect(app.plan.leftoversMealTypeId()).toBe(almoco); // named "Almoço"
+		apply({ op: 'addMealType', name: 'Lanche' });
+		const lanche = app.plan.mealTypes()[2]!.id;
+		apply({ op: 'moveMealType', id: lanche, offset: -1 });
+		apply({ op: 'renameMealType', id: jantar, name: 'Ceia' });
+		expect(app.plan.mealTypes().map((t) => t.name)).toEqual(['Almoço', 'Lanche', 'Ceia']);
+		apply({ op: 'moveMealType', id: almoco, offset: -1 }); // already first: no change
+		expect(app.plan.mealTypes()[0]!.id).toBe(almoco);
+		apply({ op: 'setLeftoversMealType', id: lanche });
+		expect(app.plan.leftoversMealTypeId()).toBe(lanche);
+		apply({ op: 'removeMealType', id: lanche });
+		expect(app.plan.leftoversMealTypeId()).toBe(almoco);
+	});
+
+	it('refuses to remove a type that meals use', () => {
+		addDinner(MON);
+		expect(() => app.plan.apply({ op: 'removeMealType', id: types().jantar }, null)).toThrow(/One meal uses this meal type/);
+	});
+});
+
+describe('PlanStore: the week', () => {
+	it('shows Monday to Sunday for any day of the week, with the queue', () => {
+		addDinner(TUE);
+		apply({ op: 'addEntry', date: null, mealTypeId: null, slug: null, label: 'Pizza fora', scale: 1 });
+		const week = app.plan.week('2026-11-15');
+		expect(week.from).toBe(MON);
+		expect(week.to).toBe('2026-11-15');
+		expect(week.days.map((d) => d.date)).toHaveLength(7);
+		expect(week.days[1]!.entries.map((e) => e.recipe?.title)).toEqual(['Sopa de legumes']);
+		expect(week.days[1]!.entries[0]!.recipe).toMatchObject({ slug: SOPA, servings: 6 });
+		expect(week.queue.map((e) => e.label)).toEqual(['Pizza fora']);
+		expect(app.plan.week('2026-11-16').days.every((d) => d.entries.length === 0)).toBe(true);
+	});
+
+	it('refuses an unknown recipe or meal type', () => {
+		expect(() => app.plan.apply({ op: 'addEntry', date: MON, mealTypeId: null, slug: 'nope', label: null, scale: 1 }, null)).toThrow(
+			PlanOpError
+		);
+		expect(() => app.plan.apply({ op: 'addEntry', date: MON, mealTypeId: 999, slug: SOPA, label: null, scale: 1 }, null)).toThrow(
+			/Unknown meal type/
+		);
+	});
+
+	it('sets, replaces and clears a window per meal type and day', () => {
+		const { almoco, jantar } = types();
+		apply({ op: 'setWindow', date: MON, mealTypeId: almoco, window: { kind: 'home', start: 810, end: 900 } });
+		apply({ op: 'setWindow', date: MON, mealTypeId: jantar, window: { kind: 'away' } });
+		let week = apply({ op: 'setWindow', date: MON, mealTypeId: almoco, window: { kind: 'home', start: 780, end: 900 } });
+		expect(week.days[0]!.windows).toEqual(
+			expect.arrayContaining([
+				{ mealTypeId: almoco, window: { kind: 'home', start: 780, end: 900 } },
+				{ mealTypeId: jantar, window: { kind: 'away' } }
+			])
+		);
+		week = apply({ op: 'setWindow', date: MON, mealTypeId: jantar, window: null });
+		expect(week.days[0]!.windows).toHaveLength(1);
+	});
+});
+
+describe('PlanStore: Redom', () => {
+	it('plans the leftovers for the next lunch, moves them along and removes them with the meal', () => {
+		const { almoco } = types();
+		const dinner = addDinner(MON);
+		let week = apply({ op: 'setRedom', id: dinner, portions: 6 });
+		const leftovers = week.days[1]!.entries[0]!;
+		expect(leftovers).toMatchObject({ mealTypeId: almoco, leftoversOf: { id: dinner, date: MON, title: 'Sopa de legumes' } });
+
+		week = apply({ op: 'moveEntry', id: dinner, date: WED, mealTypeId: types().jantar });
+		expect(week.days[3]!.entries.map((e) => e.id)).toEqual([leftovers.id]); // Thursday
+
+		week = apply({ op: 'removeEntry', id: dinner });
+		expect(entries(week)).toEqual([]);
+	});
+
+	it('puts the leftovers in the queue when the next lunch is not at home', () => {
+		const { almoco } = types();
+		apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: { kind: 'away' } });
+		const dinner = addDinner(MON);
+		let week = apply({ op: 'setRedom', id: dinner, portions: 2 });
+		expect(week.queue.map((e) => e.leftoversOf?.id)).toEqual([dinner]);
+
+		// A slot that becomes "not at home" sends its leftovers to the queue too.
+		const other = addDinner(WED, ARROZ);
+		week = apply({ op: 'setRedom', id: other, portions: 2 });
+		expect(week.days[3]!.entries).toHaveLength(1);
+		week = apply({ op: 'setWindow', date: THU, mealTypeId: almoco, window: { kind: 'away' } });
+		expect(week.days[3]!.entries).toHaveLength(0);
+		expect(week.queue).toHaveLength(2);
+	});
+
+	it('ends a Redom, and refuses one on leftovers or on a custom meal', () => {
+		const dinner = addDinner(MON);
+		let week = apply({ op: 'setRedom', id: dinner, portions: 3 });
+		const leftovers = week.days[1]!.entries[0]!.id;
+		expect(() => app.plan.apply({ op: 'setRedom', id: leftovers, portions: 1 }, null)).toThrow(/Leftovers cannot/);
+		week = apply({ op: 'setRedom', id: dinner, portions: null });
+		expect(entries(week).map((e) => e.id)).toEqual([dinner]);
+		expect(week.days[0]!.entries[0]!.redomPortions).toBeNull();
+		week = apply({ op: 'addEntry', date: MON, mealTypeId: null, slug: null, label: 'Fora', scale: 1 });
+		const custom = entries(week).find((e) => e.label === 'Fora')!.id;
+		expect(() => app.plan.apply({ op: 'setRedom', id: custom, portions: 1 }, null)).toThrow(/Only a recipe meal/);
+	});
+});
+
+describe('PlanStore: the shopping list', () => {
+	it('adds the planned meals in the range, with the Redom factor and without the leftovers', () => {
+		const dinner = addDinner(MON); // 1 cebola, servings 6
+		apply({ op: 'addEntry', date: '2026-11-20', mealTypeId: types().jantar, slug: SOPA, label: null, scale: 1 }); // outside the range
+		apply({ op: 'setRedom', id: dinner, portions: 6 }); // ×2
+		const before = app.grocery.revision;
+		const week = apply({ op: 'addToList', from: MON, to: '2026-11-15' });
+		expect(app.grocery.revision).toBeGreaterThan(before);
+		expect(quantity(CEBOLA)).toBe(2); // not 4: the leftovers add nothing
+		expect(week.days[0]!.entries[0]!.onList).toBe(true);
+		expect(week.days[1]!.entries[0]!.onList).toBe(false);
+		expect(app.grocery.list().plan).toEqual({ meals: 1, from: MON, to: MON });
+		expect(app.grocery.list().items.find((i) => i.key === CEBOLA)?.sources.map((s) => s.label)).toEqual(['Sopa de legumes']);
+
+		// A second press replaces the rows; it does not add them again.
+		apply({ op: 'addToList', from: MON, to: MON });
+		expect(quantity(CEBOLA)).toBe(2);
+	});
+
+	it('keeps a meal on the list in step with its scale, Redom and removal', () => {
+		const dinner = addDinner(MON);
+		apply({ op: 'addToList', from: MON, to: MON });
+		expect(quantity(CEBOLA)).toBe(1);
+		apply({ op: 'setScale', id: dinner, scale: 2 });
+		expect(quantity(CEBOLA)).toBe(2);
+		apply({ op: 'setRedom', id: dinner, portions: 3 }); // (6 + 3) / 6 = 1.5
+		expect(quantity(CEBOLA)).toBe(3);
+
+		app.grocery.apply({ op: 'check', key: CEBOLA, checked: true }, null);
+		const before = app.grocery.revision;
+		apply({ op: 'removeEntry', id: dinner });
+		expect(app.grocery.revision).toBeGreaterThan(before); // the list page hears about it
+		expect(app.grocery.list().items).toEqual([]);
+		expect(app.grocery.list().plan.meals).toBe(0);
+		// The check row of a key that left the list is gone too.
+		app.grocery.apply({ op: 'add', text: '1 cebola' }, null);
+		expect(app.grocery.list().items.find((i) => i.key === CEBOLA)?.checked).toBe(false);
+	});
+
+	it('keeps planned rows when the same recipe is added or removed from its page', () => {
+		addDinner(MON);
+		apply({ op: 'addToList', from: MON, to: MON });
+		app.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [CEBOLA] }, null);
+		expect(quantity(CEBOLA)).toBe(2);
+		expect(app.grocery.list().recipes.map((r) => r.keys)).toEqual([[CEBOLA]]);
+		app.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [] }, null);
+		expect(quantity(CEBOLA)).toBe(1);
+		app.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [CEBOLA] }, null);
+		app.grocery.apply({ op: 'removeRecipe', path: 'Sopa de legumes.md' }, null);
+		expect(quantity(CEBOLA)).toBe(1);
+		app.grocery.apply({ op: 'removePlan' }, null);
+		expect(app.grocery.list().items).toEqual([]);
+		expect(app.plan.week(MON).days[0]!.entries).toHaveLength(1); // the plan stays
+	});
+
+	it('tells plan pages when a list change takes a meal off the list', () => {
+		addDinner(MON);
+		apply({ op: 'addToList', from: MON, to: MON });
+		const seen: number[] = [];
+		const stop = app.plan.subscribe((r) => seen.push(r));
+		const before = app.plan.revision;
+		app.grocery.apply({ op: 'removePlan' }, null);
+		expect(app.plan.revision).toBeGreaterThan(before);
+		expect(seen).toEqual([app.plan.revision]);
+		expect(app.plan.week(MON).days[0]!.entries[0]!.onList).toBe(false);
+		stop();
+	});
+});
+
+describe('database upgrade', () => {
+	it('moves a version 1 database with list rows to the current version', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dishdown-mig-'));
+		try {
+			const db = new DatabaseSync(join(dir, 'v1.db'));
+			db.exec('PRAGMA foreign_keys = ON');
+			migrate(db, 1);
+			db.prepare(
+				"INSERT INTO grocery_contribution (source_kind, key, name, quantity, created_at) VALUES ('manual', 'cebola|', 'cebola', 1, 'x')"
+			).run();
+			db.prepare("INSERT INTO grocery_check (key, checked_at) VALUES ('cebola|', 'x')").run();
+			migrate(db);
+			expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(SCHEMA_VERSION);
+			expect(db.prepare('SELECT key, plan_entry_id FROM grocery_contribution').all()).toEqual([
+				{ key: 'cebola|', plan_entry_id: null }
+			]);
+			expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+			db.close();
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('parsePlanOp', () => {
+	it('accepts valid operations and fills defaults', () => {
+		expect(parsePlanOp({ op: 'addEntry', date: MON, mealTypeId: 1, slug: SOPA })).toEqual({
+			op: 'addEntry',
+			date: MON,
+			mealTypeId: 1,
+			slug: SOPA,
+			label: null,
+			scale: 1
+		});
+		expect(parsePlanOp({ op: 'addEntry', label: '  Pizza  ' })).toMatchObject({ date: null, label: 'Pizza' });
+		expect(parsePlanOp({ op: 'setWindow', date: MON, mealTypeId: 1, window: { kind: 'away' } })).toMatchObject({ window: { kind: 'away' } });
+		expect(parsePlanOp({ op: 'setRedom', id: 3, portions: null })).toEqual({ op: 'setRedom', id: 3, portions: null });
+	});
+
+	it('refuses bad input with a message', () => {
+		expect(parsePlanOp(null)).toMatch(/JSON object/);
+		expect(parsePlanOp({ op: 'addEntry', date: '2026-02-30', slug: SOPA })).toMatch(/date/);
+		expect(parsePlanOp({ op: 'addEntry', date: MON })).toMatch(/recipe/);
+		expect(parsePlanOp({ op: 'setWindow', date: MON, mealTypeId: 1, window: { kind: 'home', start: 900, end: 810 } })).toMatch(/window/);
+		expect(parsePlanOp({ op: 'addToList', from: MON, to: '2026-12-31' })).toMatch(/31 days/);
+		expect(parsePlanOp({ op: 'addToList', from: TUE, to: MON })).toMatch(/before/);
+		expect(parsePlanOp({ op: 'moveMealType', id: 1, offset: 2 })).toMatch(/offset/);
+		expect(parsePlanOp({ op: 'setRedom', id: 1, portions: 0 })).toMatch(/portions/);
+		expect(parsePlanOp({ op: 'nope' })).toMatch(/Unknown/);
+	});
+});

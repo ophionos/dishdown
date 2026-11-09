@@ -10,6 +10,10 @@
  *
  * Every write runs in one transaction and then notifies the subscribers (the
  * SSE endpoint), so other devices reload the list.
+ *
+ * Rows have three kinds: 'recipe' (added from a recipe page, one set per
+ * recipe), 'manual' (typed) and 'plan' (a planned meal's rows, one set per
+ * plan entry, written by the PlanStore through the helpers at the end).
  */
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -22,14 +26,15 @@ import {
 	type GroceryContribution,
 	type RecipeBoxSettings
 } from '@dishdown/core';
-import type { GroceryListData, ListOp, ListRecipe } from '#lib/grocery-types.ts';
-import type { RecipeIndex } from './recipe-index.ts';
+import type { GroceryListData, ListOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
+import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
 
 interface ContributionRow {
 	id: number;
-	source_kind: 'recipe' | 'manual';
+	source_kind: 'recipe' | 'manual' | 'plan';
 	recipe_path: string | null;
+	plan_entry_id: number | null;
 	recipe_title: string | null;
 	key: string;
 	name: string;
@@ -85,7 +90,8 @@ export class GroceryStore {
 		return this.listeners.size;
 	}
 
-	private changed(): void {
+	/** Tells the subscribers that the list changed. Call after the transaction commits. */
+	notifyChanged(): void {
 		this.revision++;
 		for (const fn of this.listeners) {
 			try {
@@ -106,7 +112,11 @@ export class GroceryStore {
 		const recipes = new Map<string, ListRecipe>();
 		const contributions: GroceryContribution[] = rows.map((r) => {
 			let source: GroceryContribution['source'] = { kind: 'manual' };
-			if (r.source_kind === 'recipe' && r.recipe_path !== null) {
+			if (r.source_kind === 'plan' && r.recipe_path !== null) {
+				// A planned meal shows as its recipe; the plan summary counts the meals.
+				const current = this.index.byFilePath(r.recipe_path);
+				source = { kind: 'recipe', path: r.recipe_path, title: current?.title ?? r.recipe_title ?? r.recipe_path };
+			} else if (r.source_kind === 'recipe' && r.recipe_path !== null) {
 				const current = this.index.byFilePath(r.recipe_path);
 				const title = current?.title ?? r.recipe_title ?? r.recipe_path;
 				source = { kind: 'recipe', path: r.recipe_path, title };
@@ -138,8 +148,20 @@ export class GroceryStore {
 			locale: this.locale,
 			items: consolidateGrocery(contributions, checks, { locale: this.locale }),
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
+			plan: this.planSummary(),
 			revision: this.revision
 		};
+	}
+
+	private planSummary(): ListPlanSummary {
+		const row = this.db
+			.prepare(
+				`SELECT COUNT(DISTINCT c.plan_entry_id) AS meals, MIN(p.date) AS first, MAX(p.date) AS last
+				 FROM grocery_contribution c JOIN plan_entry p ON p.id = c.plan_entry_id
+				 WHERE c.source_kind = 'plan'`
+			)
+			.get() as { meals: number; first: string | null; last: string | null };
+		return { meals: row.meals, from: row.first, to: row.last };
 	}
 
 	/** Applies one operation. Throws ListOpError for a request it refuses. */
@@ -203,8 +225,15 @@ export class GroceryStore {
 					changed = Number(r.changes) > 0;
 					break;
 				}
+				case 'removePlan': {
+					const r = this.db.prepare("DELETE FROM grocery_contribution WHERE source_kind = 'plan'").run();
+					changed = Number(r.changes) > 0;
+					break;
+				}
 				case 'removeRecipe': {
-					const r = this.db.prepare('DELETE FROM grocery_contribution WHERE recipe_path = ?').run(op.path);
+					const r = this.db
+						.prepare("DELETE FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
+						.run(op.path);
 					changed = Number(r.changes) > 0;
 					break;
 				}
@@ -215,18 +244,17 @@ export class GroceryStore {
 					const selected = new Set(op.keys);
 					// Recomputed from the index, never taken from the client: the
 					// amounts always match the note as it is now.
-					const lines = recipeContributionLines(
-						recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)),
-						factor
-					).filter((l) => selected.has(l.key));
+					const lines = recipeLines(recipe, factor).filter((l) => selected.has(l.key));
 					const previous = new Set(
 						(
-							this.db.prepare('SELECT key FROM grocery_contribution WHERE recipe_path = ?').all(recipe.path) as unknown as {
-								key: string;
-							}[]
+							this.db
+								.prepare("SELECT key FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
+								.all(recipe.path) as unknown as { key: string }[]
 						).map((r) => r.key)
 					);
-					const before = this.db.prepare('DELETE FROM grocery_contribution WHERE recipe_path = ?').run(recipe.path);
+					const before = this.db
+						.prepare("DELETE FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
+						.run(recipe.path);
 					const insert = this.db.prepare(
 						`INSERT INTO grocery_contribution
 						 (source_kind, recipe_path, recipe_title, key, name, unit, quantity, scale, created_at, created_by)
@@ -242,9 +270,65 @@ export class GroceryStore {
 					break;
 				}
 			}
-			// Check rows of keys that left the list.
-			this.db.prepare('DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
+			this.pruneChecks();
 		});
-		if (changed) this.changed();
+		if (changed) this.notifyChanged();
 	}
+
+	// Helpers for the PlanStore. They run inside the caller's transaction (they
+	// open none: transactions do not nest). After the commit the caller calls
+	// notifyChanged() when one of them returned true.
+
+	/** Deletes check rows of keys that left the list. */
+	pruneChecks(): void {
+		this.db.prepare('DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
+	}
+
+	/** Does this plan entry have rows on the list? */
+	hasEntryRows(entryId: number): boolean {
+		return this.db.prepare('SELECT 1 FROM grocery_contribution WHERE plan_entry_id = ? LIMIT 1').get(entryId) !== undefined;
+	}
+
+	/**
+	 * Replaces a plan entry's rows with every ingredient line of the recipe at
+	 * `factor` (the multiplier, the reader's scale and the Redom factor). A key
+	 * the entry did not have before starts unchecked. Returns true on a change.
+	 */
+	writeEntryRows(entryId: number, recipe: IndexedRecipe, factor: number, userId: string | null, now: string): boolean {
+		const previous = new Set(
+			(
+				this.db.prepare('SELECT key FROM grocery_contribution WHERE plan_entry_id = ?').all(entryId) as unknown as {
+					key: string;
+				}[]
+			).map((r) => r.key)
+		);
+		const before = this.db.prepare('DELETE FROM grocery_contribution WHERE plan_entry_id = ?').run(entryId);
+		const insert = this.db.prepare(
+			`INSERT INTO grocery_contribution
+			 (source_kind, plan_entry_id, recipe_path, recipe_title, key, name, unit, quantity, scale, created_at, created_by)
+			 VALUES ('plan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		);
+		const uncheck = this.db.prepare('DELETE FROM grocery_check WHERE key = ?');
+		const lines = recipeLines(recipe, factor);
+		for (const l of lines) {
+			insert.run(entryId, recipe.path, recipe.title, l.key, l.name, l.unit, l.quantity, factor, now, userId);
+			if (!previous.has(l.key)) uncheck.run(l.key);
+		}
+		return Number(before.changes) > 0 || lines.length > 0;
+	}
+
+	/** Deletes the rows of these plan entries. Returns true when a row went. */
+	deleteEntryRows(entryIds: readonly number[]): boolean {
+		const del = this.db.prepare('DELETE FROM grocery_contribution WHERE plan_entry_id = ?');
+		let changes = 0;
+		for (const id of entryIds) changes += Number(del.run(id).changes);
+		return changes > 0;
+	}
+}
+
+function recipeLines(recipe: IndexedRecipe, factor: number) {
+	return recipeContributionLines(
+		recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)),
+		factor
+	);
 }

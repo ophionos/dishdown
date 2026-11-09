@@ -21,7 +21,8 @@ The read-only app works (`DESIGN.md` §11 step 3):
   appear on other open devices at once (Server-Sent Events). "Copy" puts the list on the
   clipboard as text.
 
-- offline use: a service worker saves the app, every recipe page and the shopping list.
+- offline use: a service worker saves the app, every recipe page, the shopping list and
+  the meal plan of the current week.
   Images are saved after they are viewed once. With no connection, saved pages open and
   check-offs still work. They are saved on the device and sent when the connection
   returns. Adding or removing items needs a connection. A service worker runs only over
@@ -29,7 +30,14 @@ The read-only app works (`DESIGN.md` §11 step 3):
   The web manifest has only an SVG icon: Chrome can install the app, but iOS needs a PNG
   icon, which is not there yet.
 
-The meal plan, editing and auth come later. `DESIGN.md` is the specification and holds
+- a meal plan (`/plan`), one week at a time. Each day has the configured meal types
+  (Almoço and Jantar for `pt-PT`), each with an optional time window (`13h30~15h`) or
+  "not at home". A recipe that takes longer than its window gets a warning. A "Redom"
+  meal makes extra portions: the next day gets a leftovers entry, or the unscheduled
+  queue when nobody is at home then. "Add to list" puts the planned recipes of a date
+  range on the shopping list, with the extra portions included.
+
+Editing and auth come later. `DESIGN.md` is the specification and holds
 the plan of work.
 
 ## Layout

@@ -97,8 +97,8 @@ grouping, and no hydration warnings.
   reports keys in "Outros" (1 of 364) with a ratchet. A low count is not correctness:
   review the per-category list when you change the table.
 
-§11 step 4b (service worker, offline cache, offline check-off queue) is built,
-2026-11-09. Not committed yet. Verified in headless Chrome against `node apps/web/build`
+§11 step 4b (service worker, offline cache, offline check-off queue) is done and
+committed (`1129299`), 2026-11-09. Verified in headless Chrome against `node apps/web/build`
 with the server stopped and restarted (the reliable way to go offline: CDP offline
 emulation does not cover the worker's own requests).
 
@@ -116,8 +116,9 @@ emulation does not cover the worker's own requests).
 - Cache keys drop `x-sveltekit-invalidated` (it changes per call). A `__data.json`
   answer is saved only when its last digit (the page node) is `1`: for a skipped node
   the client keeps its old data, so a skipped page node would show another page.
-- After each accepted `POST /api/list`, the worker saves `/list` afresh. Without that,
-  an offline reload shows the list HTML from the first visit.
+- After each accepted `POST /api/list` or `POST /api/plan`, the worker saves `/list`
+  and `/plan` afresh, each with its `__data.json`. Without that, an offline reload
+  shows the HTML from the first visit.
 - Offline check-offs: `lib/client/list-queue.ts`. Every check-off goes into the queue
   (localStorage `dishdown.list.queue.v1`, last state per key) and the page shows the
   server list with the queue on top. The queue is sent on mount, on `online`, on the SSE
@@ -128,6 +129,32 @@ emulation does not cover the worker's own requests).
   finished promise, and later calls never run. Use `singleFlight` (clears in a chained
   `.finally`).
 - Auth (step 7) must clear the `dishdown-pages-*` caches and the queue on sign-out.
+
+§11 step 5 (dated meal plan, time windows, Redom) is built, 2026-11-09. Not committed
+yet. Checked in headless Chrome against `npm run dev:pt` (no hydration warnings) and
+offline against the build.
+
+- Dates are `YYYY-MM-DD` strings with UTC arithmetic: `packages/core/src/plan/`
+  (`plan-dates.ts`, `time-window.ts` with `fitTimeWindow` and `redomFactor`). "Today"
+  is the server's time zone on the server and the device's after mount: set `TZ` in
+  Docker (step 8).
+- Migration 2 in `db.ts`: `app_setting`, `meal_type`, `plan_window` (per date and meal
+  type), `plan_entry` (a null date is the unscheduled queue; `leftovers_of` links a
+  leftovers entry to its Redom meal) and `grocery_contribution.plan_entry_id`.
+- `lib/server/plan-store.ts` applies a `PlanOp` (`lib/plan-types.ts`) in one
+  transaction. It writes list rows through the GroceryStore helpers (`writeEntryRows`,
+  `deleteEntryRows`, `pruneChecks`), which open no transaction of their own: SQLite
+  transactions do not nest. After the commit it calls `grocery.notifyChanged()`.
+- Plan rows on the list have `source_kind 'plan'`, one set per planned meal. Recipe-page
+  ops (`setRecipe`, `removeRecipe`) filter on `source_kind = 'recipe'`, so they never
+  touch plan rows. A leftovers entry adds no rows. When a meal on the list changes
+  (scale, Redom), its rows are recomputed.
+- Meal types are seeded once (`plan.mealTypesSeeded`): Almoço/Jantar for `pt-PT`, else
+  Lunch/Dinner. The leftovers type is `plan.leftoversMealType`; without it, the type
+  named Lunch/Almoço, else the first (**Decided** in `DESIGN.md`).
+- API: `GET`/`POST /api/plan?week=` (answers with that week), SSE at
+  `GET /api/plan/events`. The page calls `depends('dishdown:plan')`. Plan changes need
+  a connection; nothing is queued offline.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

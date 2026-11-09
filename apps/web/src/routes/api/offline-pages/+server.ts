@@ -7,6 +7,6 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async () => {
 	const { index } = await getApp();
-	const pages = ['/', '/list', ...index.all().map((r) => `/recipes/${encodeURIComponent(r.slug)}`)];
+	const pages = ['/', '/list', '/plan', ...index.all().map((r) => `/recipes/${encodeURIComponent(r.slug)}`)];
 	return Response.json({ pages }, { headers: { 'cache-control': 'no-store' } });
 };

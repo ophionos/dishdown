@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { capitalizeFirst, exportGroceryList, formatGroceryAmount, groupGroceryItems } from '@dishdown/core';
+	import {
+		capitalizeFirst,
+		exportGroceryList,
+		formatGroceryAmount,
+		formatPlanDate,
+		groupGroceryItems
+	} from '@dishdown/core';
 	import type { GroceryListData, ListOp } from '#lib/grocery-types.ts';
 	import {
 		GROUPING_STORAGE_KEY,
@@ -342,6 +348,26 @@
 		</div>
 	{/if}
 
+	{#if list.plan.meals > 0}
+		<section class="recipes" aria-labelledby="plan-title">
+			<h2 id="plan-title">From the meal plan</h2>
+			<p class="plan-line">
+				<a href={list.plan.from ? `/plan?week=${list.plan.from}` : '/plan'}
+					>{list.plan.meals === 1 ? '1 planned meal' : `${list.plan.meals} planned meals`}</a
+				>
+				{#if list.plan.from && list.plan.to}
+					<span class="muted"
+						>· {formatPlanDate(list.plan.from, list.locale)}{#if list.plan.to !== list.plan.from}&nbsp;– {formatPlanDate(
+								list.plan.to,
+								list.locale
+							)}{/if}</span
+					>
+				{/if}
+				<button type="button" class="link-btn" onclick={() => run({ op: 'removePlan' })}>Remove</button>
+			</p>
+		</section>
+	{/if}
+
 	{#if list.recipes.length > 0}
 		<section class="recipes" aria-labelledby="recipes-title">
 			<h2 id="recipes-title">Recipes on this list</h2>
@@ -644,6 +670,14 @@
 		align-items: baseline;
 		gap: 0.35rem;
 		padding: 0.35rem 0;
+	}
+
+	.plan-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.35rem;
+		margin: 0;
 	}
 
 	.muted {

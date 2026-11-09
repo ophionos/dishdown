@@ -23,11 +23,21 @@ export interface ListRecipe {
 	keys: string[];
 }
 
+/** The planned meals that have rows on the list ("Add days to list"). */
+export interface ListPlanSummary {
+	meals: number;
+	/** First and last date among them, or null when there are none. */
+	from: string | null;
+	to: string | null;
+}
+
 export interface GroceryListData {
 	locale: string;
 	/** Consolidated, in the locale's category order. */
 	items: GroceryItem[];
+	/** Recipes added from a recipe page. Planned meals are in `plan`. */
 	recipes: ListRecipe[];
+	plan: ListPlanSummary;
 	/** Increases on every change while the server runs. */
 	revision: number;
 }
@@ -41,7 +51,9 @@ export type ListOp =
 	| { op: 'clear' }
 	/** Replaces every row of the recipe with the selected keys at this scale. No keys removes it. */
 	| { op: 'setRecipe'; slug: string; scale: number; keys: string[] }
-	| { op: 'removeRecipe'; path: string };
+	| { op: 'removeRecipe'; path: string }
+	/** Removes the rows of every planned meal. The plan itself stays. */
+	| { op: 'removePlan' };
 
 const MAX_TEXT = 500;
 const MAX_KEYS = 500;
@@ -74,6 +86,8 @@ export function parseListOp(input: unknown): ListOp | string {
 			return { op: 'removeChecked' };
 		case 'clear':
 			return { op: 'clear' };
+		case 'removePlan':
+			return { op: 'removePlan' };
 		case 'setRecipe': {
 			if (!isString(o.slug)) return '"slug" must be a non-empty string.';
 			if (typeof o.scale !== 'number' || !Number.isFinite(o.scale) || o.scale <= 0 || o.scale > 100) {

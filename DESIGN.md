@@ -309,6 +309,23 @@ New in Dishdown:
    most of the other 38 wrong (`alecrim` in Alcohol through "ale", `pescada` in Nuts & Seeds
    through "pecan").
 5. Dated meal plan with the per-day lunch window, and "Redom" leftovers.
+   **Decided** (user, 2026-11-09):
+   - **Meal types are configurable**, like the plugin: an ordered list in settings
+     (SQLite), not two fixed slots.
+   - **A time window per meal type and day.** Any meal type can carry a window on a given
+     day: a start time and an end time, or "not at home". It is shown as `13h30~15h`. The
+     app computes its length and compares it with a recipe's total time. The lunch window
+     of requirement 2 is the window of the lunch type.
+   - **A Redom has a number of extra portions**, by default the recipe's servings (×2). The
+     grocery list scales that meal by (servings + extra) / servings. The next day gets a
+     leftovers entry linked to the dinner. **When that slot is "not at home", the
+     leftovers go to the unscheduled queue.**
+   - **Decided** (user, 2026-11-09, after step 5 was built): one setting names the meal type that
+     receives Redom leftovers. It defaults to the type named "Lunch" or "Almoço", else the
+     first type. Without a servings value, a Redom doubles the meal.
+   - **The plan reaches the list through a button per date range** ("Add days to list").
+     Each planned meal is its own source on the list, so removing it from the plan removes
+     its lines.
 6. Suggester, import, editing, cook history, sharing.
 7. Auth modes beyond `none`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
