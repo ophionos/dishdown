@@ -1,0 +1,247 @@
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SectionEdit } from '@dishdown/core';
+import { parseCreateRequest, parseEditOp, type CreateRequest } from '#lib/recipe-edit-types.ts';
+import { startApp, type AppState } from './app-state.ts';
+import { EditError, textHash } from './recipe-edit-store.ts';
+import { recipePageView } from './recipe-view.ts';
+import { checkRecipePath } from './recipe-store.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+
+// Writes go to a temp copy of examples/data, never to examples/ itself.
+let dir: string;
+let app: AppState;
+const SOPA = 'sopa-de-legumes'; // RecipeMD, CRLF on disk
+const LEMON = 'lemon-yogurt-cake'; // heading format, LF
+const file = (name: string) => join(dir, 'recipes', name);
+
+beforeEach(async () => {
+	dir = await mkdtemp(join(tmpdir(), 'dd-edit-'));
+	await cp(EXAMPLES_DATA_DIR, dir, { recursive: true, filter: (src) => !src.endsWith('.db') });
+	app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, watch: false, log: capturingLogger(), database: ':memory:' });
+});
+
+afterEach(async () => {
+	app.close();
+	await rm(dir, { recursive: true, force: true });
+});
+
+async function rejects(p: Promise<unknown>): Promise<EditError> {
+	try {
+		await p;
+	} catch (e) {
+		if (e instanceof EditError) return e;
+		throw e;
+	}
+	throw new Error('expected an EditError');
+}
+
+function ingredientsEdit(data: Awaited<ReturnType<AppState['editor']['load']>>, items: string[]): SectionEdit {
+	const s = data.edit.ingredients;
+	return { kind: 'ingredients', snapshot: s.snapshot, style: s.style, groups: [{ name: null, items }] };
+}
+
+describe('RecipeEditStore: structured save', () => {
+	it('loads a RecipeMD note as editable sections', async () => {
+		const data = await app.editor.load(SOPA);
+		expect(data.edit.format).toBe('recipemd');
+		expect(data.edit.ingredients.status).toBe('eligible');
+		expect(data.edit.steps.groups[0]!.items).toHaveLength(3);
+		expect(data.markdown.includes('\r')).toBe(false);
+		expect(data.folder).toBe('');
+	});
+
+	it('changes one section and a field; the rest of the file keeps its bytes and CRLF', async () => {
+		const before = await readFile(file('Sopa de legumes.md'), 'utf8');
+		const data = await app.editor.load(SOPA);
+		const items = [...data.edit.ingredients.groups[0]!.items, '*1* nabo'];
+		const result = await app.editor.apply(SOPA, { op: 'save', sections: [ingredientsEdit(data, items)], fields: { prepTime: '15' }, renameTo: null });
+		expect(result.slug).toBe(SOPA);
+		const after = await readFile(file('Sopa de legumes.md'), 'utf8');
+		expect(after).toBe(before.replace('- Sal q.b.\r\n', '- Sal q.b.\r\n- *1* nabo\r\n').replace('totalTime: 45\r\n', 'totalTime: 45\r\nprepTime: 15\r\n'));
+		const view = recipePageView(app.index, SOPA, 'pt-PT')!;
+		expect(view.ingredientGroups.flatMap((g) => g.lines.map((l) => l.raw))).toContain("- *1* nabo");
+	});
+
+	it('refuses a save when the section changed on disk since load (409)', async () => {
+		const data = await app.editor.load(SOPA);
+		const path = file('Sopa de legumes.md');
+		await writeFile(path, (await readFile(path, 'utf8')).replace('*1* cenoura', '*2* cenouras'));
+		await app.index.sync();
+		const e = await rejects(app.editor.apply(SOPA, { op: 'save', sections: [ingredientsEdit(data, ['x'])], fields: {}, renameTo: null }));
+		expect(e.status).toBe(409);
+		expect(await readFile(path, 'utf8')).toContain('*2* cenouras');
+	});
+
+	it('runs in the same queue as the cook history', async () => {
+		const data = await app.editor.load(SOPA);
+		const [, saved] = await Promise.all([
+			app.history.apply(SOPA, { op: 'add', date: '2026-11-09', note: '', photo: null }, null),
+			app.editor.apply(SOPA, { op: 'save', sections: [ingredientsEdit(data, ['*1* tudo'])], fields: {}, renameTo: null })
+		]);
+		expect(saved.slug).toBe(SOPA);
+		const text = await readFile(file('Sopa de legumes.md'), 'utf8');
+		expect(text).toContain('cookedCount: 1');
+		expect(text).toContain('- *1* tudo\r\n');
+	});
+});
+
+describe('RecipeEditStore: Markdown save', () => {
+	it('writes the text, keeps CRLF, and refuses a stale base', async () => {
+		const data = await app.editor.load(SOPA);
+		const text = data.markdown.replace('Esta receita', 'Esta sopa');
+		await app.editor.apply(SOPA, { op: 'markdown', base: data.base, text, renameTo: null });
+		const after = await readFile(file('Sopa de legumes.md'), 'utf8');
+		expect(after).toBe(text.replace(/\n/g, '\r\n'));
+		const e = await rejects(app.editor.apply(SOPA, { op: 'markdown', base: data.base, text, renameTo: null }));
+		expect(e.status).toBe(409);
+		expect(textHash(after)).not.toBe(data.base);
+	});
+
+	it('refuses frontmatter that is not valid YAML', async () => {
+		const data = await app.editor.load(LEMON);
+		const e = await rejects(app.editor.apply(LEMON, { op: 'markdown', base: data.base, text: `---\ntags: [a\n---\n`, renameTo: null }));
+		expect(e.status).toBe(400);
+	});
+});
+
+describe('RecipeEditStore: rename', () => {
+	it('moves the file and the plan and list rows, and answers the new slug', async () => {
+		const { almoco } = { almoco: app.plan.mealTypes()[0]!.id };
+		app.plan.apply({ op: 'addEntry', date: '2026-11-10', mealTypeId: almoco, slug: SOPA, label: null, scale: 1 }, null);
+		app.plan.apply({ op: 'addToList', from: '2026-11-10', to: '2026-11-10' }, null);
+		const firstKey = app.grocery.list().items[0]!.key;
+		app.grocery.apply({ op: 'check', key: firstKey, checked: true }, null);
+		const data = await app.editor.load(SOPA);
+		const result = await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa da avó' });
+		expect(result.slug).toBe('sopa-da-avo');
+		expect(existsSync(file('Sopa de legumes.md'))).toBe(false);
+		expect(await readFile(file('Sopa da avó.md'), 'utf8')).toBe(data.markdown.replace(/\n/g, '\r\n'));
+		const week = app.plan.week('2026-11-09');
+		const entry = week.days.flatMap((d) => d.entries)[0]!;
+		expect(entry.recipe).toMatchObject({ title: 'Sopa da avó', path: 'Sopa da avó.md', slug: 'sopa-da-avo' });
+		const list = app.grocery.list();
+		expect(list.items.find((i) => i.key === firstKey)?.checked).toBe(true);
+		expect(JSON.stringify(list)).not.toContain('Sopa de legumes');
+	});
+
+	it('refuses a name that another recipe has (409) and changes nothing, so another name works', async () => {
+		const before = await readFile(file('Sopa de legumes.md'), 'utf8');
+		const data = await app.editor.load(SOPA);
+		const edit = ingredientsEdit(data, ['*1* só isto']);
+		const e = await rejects(app.editor.apply(SOPA, { op: 'save', sections: [edit], fields: {}, renameTo: 'Lemon Yogurt Cake' }));
+		expect(e.status).toBe(409);
+		expect(e.message).toContain('Nothing was saved');
+		expect(await readFile(file('Lemon Yogurt Cake.md'), 'utf8')).not.toContain('só isto');
+		expect(await readFile(file('Sopa de legumes.md'), 'utf8')).toBe(before);
+		const ok = await app.editor.apply(SOPA, { op: 'save', sections: [edit], fields: {}, renameTo: 'Sopa simples' });
+		expect(ok.slug).toBe('sopa-simples');
+		expect(await readFile(file('Sopa simples.md'), 'utf8')).toContain('- *1* só isto\r\n');
+	});
+
+	it('allows a change of letter case only', async () => {
+		const result = await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa De Legumes' });
+		expect(result.slug).toBe(SOPA);
+		expect(app.index.bySlug(SOPA)!.title).toBe('Sopa De Legumes');
+	});
+});
+
+describe('RecipeEditStore: create', () => {
+	const req = (over: Partial<CreateRequest> = {}): CreateRequest => ({
+		title: 'Bolo de bolacha',
+		folder: 'Sobremesas',
+		recipeMd: true,
+		description: 'Para os anos.',
+		servings: '8',
+		prepTime: '30',
+		cookTime: '',
+		totalTime: '',
+		ingredients: [{ name: null, items: ['*200 g* de bolacha Maria'] }],
+		steps: [{ name: null, items: ['Molhe a bolacha.', 'Monte o bolo.'] }],
+		notes: 'Fica melhor no dia seguinte.',
+		...over
+	});
+
+	it('writes a RecipeMD note that the index reads as a recipe', async () => {
+		const { slug } = await app.editor.create(req());
+		expect(slug).toBe('sobremesas-bolo-de-bolacha');
+		const view = recipePageView(app.index, slug, 'pt-PT')!;
+		expect(view.ingredientGroups[0]!.lines[0]!.parsed?.name).toBe('bolacha maria');
+		expect(view.instructionGroups.flatMap((g) => g.steps)).toHaveLength(2);
+		const text = await readFile(file('Sobremesas/Bolo de bolacha.md'), 'utf8');
+		expect(text).toContain('# Bolo de bolacha\n');
+		expect(text).toContain('\n## Notes\n\nFica melhor no dia seguinte.\n');
+		const edit = await app.editor.load(slug);
+		expect(edit.edit.format).toBe('recipemd');
+		expect(edit.edit.prepTime).toBe('30');
+	});
+
+	it('writes a heading note when RecipeMD is off, in a new folder', async () => {
+		const { slug } = await app.editor.create(req({ recipeMd: false, folder: 'Doces/Bolos' }));
+		expect(slug).toBe('doces-bolos-bolo-de-bolacha');
+		const text = await readFile(file('Doces/Bolos/Bolo de bolacha.md'), 'utf8');
+		expect(text).toContain('## Ingredients\n\n- *200 g* de bolacha Maria\n');
+		expect((await app.editor.load(slug)).edit.format).toBe('heading');
+	});
+
+	it('never overwrites a note (409)', async () => {
+		const before = await readFile(file('Lemon Yogurt Cake.md'), 'utf8');
+		const e = await rejects(app.editor.create(req({ title: 'Lemon Yogurt Cake', folder: '' })));
+		expect(e.status).toBe(409);
+		expect(await readFile(file('Lemon Yogurt Cake.md'), 'utf8')).toBe(before);
+	});
+
+	it('refuses a folder that climbs out or is hidden', async () => {
+		for (const folder of ['../x', '.obsidian', 'a/../../b', 'con']) {
+			const e = await rejects(app.editor.create(req({ folder })));
+			expect(e.status).toBe(400);
+		}
+	});
+
+	it('lists the folders', () => {
+		expect(app.editor.folders()).toEqual(['', 'Sobremesas']);
+	});
+});
+
+describe('request validation', () => {
+	it('refuses an item with a line break, which would write extra lines', () => {
+		const op = parseEditOp({
+			op: 'save',
+			sections: [{ kind: 'ingredients', snapshot: null, style: { bullet: '-', ordered: false }, groups: [{ name: null, items: ['a\n## Hack'] }] }],
+			fields: {},
+			renameTo: null
+		});
+		expect(typeof op).toBe('string');
+	});
+
+	it('keeps notes text that starts like an error message', () => {
+		const op = parseEditOp({
+			op: 'save',
+			sections: [{ kind: 'notes', snapshot: null, style: { bullet: '-', ordered: false }, notesText: 'The notes are short.' }],
+			fields: {},
+			renameTo: null
+		});
+		expect(op).toMatchObject({ sections: [{ notesText: 'The notes are short.' }] });
+	});
+
+	it('refuses a bad base, a bad op and a non-numeric nutrition value', () => {
+		expect(typeof parseEditOp({ op: 'markdown', base: 'x', text: '', renameTo: null })).toBe('string');
+		expect(typeof parseEditOp({ op: 'delete' })).toBe('string');
+		expect(typeof parseEditOp({ op: 'save', sections: [], fields: { nutrition: { caloriesProperty: 'lots' } } })).toBe('string');
+	});
+
+	it('needs a title to create', () => {
+		expect(typeof parseCreateRequest({ title: ' ', recipeMd: true })).toBe('string');
+		expect(parseCreateRequest({ title: 'X', recipeMd: false, folder: '/Sobremesas/' })).toMatchObject({ folder: 'Sobremesas' });
+	});
+
+	it('checks recipe paths', () => {
+		expect(checkRecipePath('Sobremesas/Bolo.md')).toBe('Sobremesas/Bolo.md');
+		for (const bad of ['a/../b.md', '.x/b.md', 'a//b.md', 'b.txt', 'a:b.md', 'nul.md', 'a /b.md']) {
+			expect(() => checkRecipePath(bad)).toThrow();
+		}
+	});
+});

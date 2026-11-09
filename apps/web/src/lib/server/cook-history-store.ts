@@ -29,6 +29,7 @@ import {
 import { COOK_PHOTO_DIR, MAX_PHOTO_BYTES, PHOTO_PATH, PHOTO_TYPES, type CookHistoryView, type HistoryOp } from '#lib/history-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import type { RecipeStore } from './recipe-store.ts';
+import type { NoteLocks } from './note-locks.ts';
 
 export class HistoryOpError extends Error {
 	constructor(
@@ -61,10 +62,8 @@ export function cookHistoryView(index: RecipeIndex, recipe: IndexedRecipe): Cook
 }
 
 export class CookHistoryStore {
-	/** One write per note at a time: path -> the tail of its queue. */
-	private queues = new Map<string, Promise<unknown>>();
-
 	constructor(
+		private readonly locks: NoteLocks,
 		private readonly index: RecipeIndex,
 		private readonly store: RecipeStore,
 		private readonly settings: RecipeBoxSettings,
@@ -78,7 +77,7 @@ export class CookHistoryStore {
 		const path = recipe.path;
 		if (op.op !== 'delete' && 'photo' in op && op.photo) await this.requirePhoto(op.photo);
 
-		const dropped = await this.serial(path, async () => {
+		const dropped = await this.locks.serial(path, async () => {
 			let text: string;
 			try {
 				text = await this.store.read(path);
@@ -168,16 +167,5 @@ export class CookHistoryStore {
 		} catch {
 			throw new HistoryOpError('The photo is not on the server. Upload it again.');
 		}
-	}
-
-	private serial<T>(path: string, task: () => Promise<T>): Promise<T> {
-		const previous = this.queues.get(path) ?? Promise.resolve();
-		const run = previous.then(task, task);
-		const tail = run.catch(() => undefined);
-		this.queues.set(path, tail);
-		void tail.then(() => {
-			if (this.queues.get(path) === tail) this.queues.delete(path);
-		});
-		return run;
 	}
 }

@@ -351,6 +351,31 @@ New in Dishdown:
      reorder, delete and pick the default) on a `/settings` page, as a 6b follow-up
      commit before 6c. Built 2026-11-09. A built-in mode can be edited and reset, not
      deleted.
+   - **Decided** (user, 2026-11-09): 6c has both an editor for an existing recipe and a
+     "New recipe" form (title, folder). 6d import prefills the same form, as in the
+     plugin.
+   - **Decided** (user, 2026-11-09): the "Open as Markdown" fallback uses CodeMirror 6,
+     loaded only on the edit page.
+   - **Decided** (user, 2026-11-09): an opt-in rename, as in the plugin. A checkbox
+     renames the file, and Dishdown rewrites `recipe_path` in `plan_entry` and
+     `grocery_contribution`. Wikilinks in other notes are not changed.
+   - **Decided** (user, 2026-11-09; against the plugin): the structured editor also
+     edits RecipeMD notes. 69 of the 71 corpus recipes are RecipeMD, and the plugin
+     refused their ingredients and steps. The ingredient block between the breaks and
+     the method after the closing break are sections, with the plugin's eligibility
+     rule (only list items and sub-headings) and its per-section conflict check.
+   - **Decided** (user, 2026-11-09): the "New recipe" form has a "RecipeMD format"
+     checkbox, checked by default, so new notes match the household's notes.
+   - **Proposed** (built in 6c, 2026-11-09): the edit page is `/recipes/<slug>/edit` and
+     the New recipe form is `/new`, not `/recipes/new`, which would hide a recipe whose
+     slug is `new`. A section is one textarea (one item per line, `## Name` for a
+     group); a section that is not a simple list is read-only there, with a pointer to
+     the Markdown tab. The save sends only the changed sections and fields. The Markdown
+     tab saves the whole file and is refused when the file's hash changed; the two tabs
+     do not share unsaved changes. A rename to a name that is taken refuses the whole
+     save, so nothing is written. Every recipe write (editor and cook history) runs in
+     one per-note queue. The editor pages need a connection: the service worker never
+     saves them.
    - **Decided** (user, 2026-11-09): when a note has frontmatter cook history, the
      recipe page hides the plugin's generated `## Cook History` body section. The file
      is not changed.

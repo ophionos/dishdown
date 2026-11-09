@@ -97,6 +97,7 @@
 				{/if}
 			</p>
 		{/if}
+		<a class="btn new-link" href="/new"><Icon name="plus" /> New recipe</a>
 	</div>
 
 	{#if data.recipes.length === 0}
@@ -199,6 +200,11 @@
 		flex-wrap: wrap;
 		gap: 0.25rem 1rem;
 		margin-bottom: 1rem;
+	}
+
+	.new-link {
+		margin-left: auto;
+		align-self: center;
 	}
 
 	h1 {

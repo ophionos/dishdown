@@ -1,0 +1,152 @@
+/* The edit page and the New recipe page (DESIGN.md §11 step 6c). */
+.recipe-form {
+	max-width: 52rem;
+	margin: 0 auto;
+	padding: 1.5rem var(--gutter) 2rem;
+}
+
+.recipe-form h1 {
+	margin: 0.4rem 0 1rem;
+}
+
+.recipe-form .back {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	color: var(--text-muted);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.recipe-form fieldset {
+	margin: 0 0 1.25rem;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+
+.recipe-form legend,
+.recipe-form .field-label {
+	display: block;
+	margin: 0 0 0.3rem;
+	padding: 0;
+	font-weight: 650;
+}
+
+.recipe-form .hint {
+	margin: 0.25rem 0 0;
+	color: var(--text-muted);
+	font-size: 0.85rem;
+}
+
+.recipe-form .field {
+	display: block;
+	margin: 0 0 1.25rem;
+}
+
+.recipe-form input[type='text'],
+.recipe-form input:not([type]),
+.recipe-form textarea,
+.recipe-form select {
+	width: 100%;
+	min-height: 2.25rem;
+	padding: 0.35rem 0.6rem;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-s);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+}
+
+.recipe-form textarea {
+	min-height: 9rem;
+	line-height: 1.5;
+	resize: vertical;
+}
+
+.recipe-form textarea.list {
+	font-family: var(--font-mono);
+	font-size: 0.92rem;
+}
+
+.recipe-form textarea[readonly],
+.recipe-form input:disabled {
+	background: var(--surface-2);
+	color: var(--text-muted);
+}
+
+.recipe-form .grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: 0.75rem;
+}
+
+.recipe-form .grid label span {
+	display: block;
+	margin-bottom: 0.2rem;
+	font-size: 0.9rem;
+	font-weight: 600;
+}
+
+.recipe-form .check {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-weight: 600;
+}
+
+.recipe-form .check input {
+	width: 1.1rem;
+	height: 1.1rem;
+	accent-color: var(--accent);
+}
+
+.recipe-form .notice {
+	margin: 0 0 1rem;
+	padding: 0.6rem 0.9rem;
+	border-radius: var(--radius);
+	background: var(--warn-soft);
+	color: var(--warn);
+	font-weight: 550;
+}
+
+.recipe-form .error {
+	margin: 0 0 1rem;
+	padding: 0.6rem 0.9rem;
+	border-radius: var(--radius);
+	background: var(--done-soft);
+	color: var(--done);
+	font-weight: 550;
+}
+
+.recipe-form .error .btn {
+	margin-left: 0.5rem;
+}
+
+.recipe-form .bar {
+	position: sticky;
+	bottom: calc(var(--tray-space, 0px));
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+	margin-top: 1.5rem;
+	padding: 0.75rem 0;
+	border-top: 1px solid var(--border);
+	background: var(--bg);
+}
+
+.recipe-form .bar .status {
+	color: var(--text-muted);
+	font-size: 0.9rem;
+}
+
+.recipe-form details {
+	margin: 0 0 1.25rem;
+}
+
+.recipe-form summary {
+	cursor: pointer;
+	font-weight: 650;
+	margin-bottom: 0.5rem;
+}

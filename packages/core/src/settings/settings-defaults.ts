@@ -9,6 +9,10 @@ import type { RecipeBoxSettings } from "./settings-types";
 
 export const DEFAULT_SETTINGS: Omit<RecipeBoxSettings, "recipeLocale"> = {
 	ingredientsHeading: "Ingredients",
+	instructionsHeading: "Instructions",
+	notesHeading: "Notes",
+	recipeType: "",
+	recipeTypePropertyName: "type",
 	useFirstBodyImageWhenFrontmatterEmpty: true,
 	// The plugin pointed this at the upstream author's CDN. Dishdown ships no
 	// default image, so the fallback is off until an operator sets one.
@@ -23,6 +27,11 @@ export const DEFAULT_SETTINGS: Omit<RecipeBoxSettings, "recipeLocale"> = {
 	cookTimeProperty: "cookTime",
 	totalTimeProperty: "totalTime",
 	imageProperty: "image",
+	caloriesProperty: "calories",
+	proteinProperty: "protein",
+	fatProperty: "fat",
+	carbsProperty: "carbs",
+	nutritionSource: "per-serving",
 	ingredientUnitSynonyms: "",
 	ingredientFillerWord: "of",
 	ingredientPreserveNameCase: false,

@@ -5,7 +5,7 @@ The recipes are plain Markdown files on disk.
 
 ## Status
 
-These parts work (`DESIGN.md` §11 steps 3 to 6b):
+These parts work (`DESIGN.md` §11 steps 3 to 6c):
 
 - a recipe gallery with search, tag and folder filters, and sorting;
 - a recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
@@ -48,7 +48,17 @@ These parts work (`DESIGN.md` §11 steps 3 to 6b):
   `/settings` edits the modes: add one, change its filters and scoring rules, reorder,
   delete, or pick the default. A built-in mode can be reset but not deleted.
 
-Editing and auth come later. `DESIGN.md` is the specification and holds
+- recipe editing: "Edit" on a recipe page opens a form with the times, servings,
+  ingredients, steps, notes, image and nutrition. A section is a list with one item per
+  line and `## Name` lines for groups. Only the changed parts of the note are rewritten,
+  so the rest of the file keeps its bytes and line endings. RecipeMD notes are edited
+  the same way. "Edit as Markdown" (CodeMirror) edits the whole note. A save is refused
+  when the file changed since the page opened (in Obsidian or a sync tool, for example).
+  An optional rename changes the file name and keeps the recipe on the plan and the
+  list. Links in other notes are not changed. "New recipe" on the gallery creates a note
+  in a folder, in RecipeMD format by default. Editing needs a connection.
+
+Import, share links and auth come later. `DESIGN.md` is the specification and holds
 the plan of work.
 
 ## Layout

@@ -20,7 +20,8 @@
 		cart: 'M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
 		check: 'M5 12.5l4.5 4.5L19 7.5',
 		trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3',
-		copy: 'M9 9h10v11H9zM5 15V4h10'
+		copy: 'M9 9h10v11H9zM5 15V4h10',
+		pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4'
 	} as const;
 
 	export type IconName = keyof typeof PATHS;

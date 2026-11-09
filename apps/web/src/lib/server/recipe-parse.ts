@@ -33,11 +33,11 @@ import {
 } from '@dishdown/core';
 
 /**
- * Settings core does not carry yet. The plugin's defaults: the instructions
- * heading is "Instructions" and the note body is cleaned (title heading and
- * hero embed removed, because the page shows them separately).
+ * A setting core does not carry yet. The plugin's default: the note body is
+ * cleaned (title heading and hero embed removed, because the page shows them
+ * separately). The instructions heading is `settings.instructionsHeading`,
+ * which the structured editor uses too.
  */
-export const INSTRUCTIONS_HEADING = 'Instructions';
 export const CLEAN_NOTE_BODY = true;
 
 export interface ParsedIngredientLine {
@@ -112,7 +112,7 @@ export function parseRecipeText(
 	});
 
 	const ingredients = splitBodyAroundIngredients(body, settings.ingredientsHeading);
-	const instructions = splitBodyAroundInstructions(ingredients.after, INSTRUCTIONS_HEADING, ingredients.isRecipeMd);
+	const instructions = splitBodyAroundInstructions(ingredients.after, settings.instructionsHeading, ingredients.isRecipeMd);
 	const format = ingredients.isRecipeMd ? 'recipemd' : ingredients.groups.length > 0 ? 'heading' : 'none';
 
 	const parserOptions = ingredientParserOptions(settings);

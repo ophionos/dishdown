@@ -170,7 +170,10 @@
 </script>
 
 <article class="recipe" class:cook-mode={cookMode} lang={recipe.locale} {@attach timerButtons}>
-	<a class="back" href="/"><Icon name="back" /> All recipes</a>
+	<div class="top-links">
+		<a class="back" href="/"><Icon name="back" /> All recipes</a>
+		<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> Edit</a>
+	</div>
 
 	<header class="hero" class:has-image={!!recipe.image}>
 		{#if recipe.image}
@@ -386,11 +389,22 @@
 		padding: 1rem var(--gutter) 0;
 	}
 
+	.top-links {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.cook-mode .edit-link {
+		display: none;
+	}
+
 	.back {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.25rem;
-		margin-bottom: 1rem;
 		color: var(--text-muted);
 		font-weight: 550;
 		text-decoration: none;

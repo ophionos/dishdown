@@ -8,7 +8,8 @@
 
 <div class="error">
 	<p class="status">{page.status}</p>
-	<h1>{page.status === 404 ? 'Not found' : 'Something went wrong'}</h1>
+	<!-- 503 is the service worker's answer for a page it has no copy of (the editor pages are never saved). -->
+	<h1>{page.status === 404 ? 'Not found' : page.status === 503 ? 'You are offline' : 'Something went wrong'}</h1>
 	<p>{page.error?.message ?? 'The page could not be loaded.'}</p>
 	<a class="btn primary" href="/">Back to all recipes</a>
 </div>

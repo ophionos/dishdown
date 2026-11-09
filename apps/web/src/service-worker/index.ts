@@ -16,6 +16,11 @@
  *   change to the list or the plan (the plan writes list rows too), and after a
  *   newer `/list/__data.json` arrives. Otherwise an offline reload would show
  *   them as they were at the first visit.
+ * - The editor pages (`/new`, `/recipes/x/edit`) are never saved: a form from
+ *   a saved copy would edit an old version of the note. After an edit or a
+ *   create, the index and the recipe page are saved afresh; after a rename,
+ *   the old address is removed and `/list` and `/plan` (which show the title)
+ *   are saved afresh.
  */
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
@@ -69,6 +74,16 @@ self.addEventListener('fetch', (event) => {
 	const request = event.request;
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;
+	const editOf = /^\/api\/recipes(?:\/([^/]+))?$/.exec(url.pathname);
+	if (request.method === 'POST' && editOf) {
+		event.respondWith(
+			fetch(request).then((response) => {
+				if (response.ok) event.waitUntil(afterEdit(response.clone(), editOf[1] ?? null));
+				return response;
+			})
+		);
+		return;
+	}
 	const historyOf = /^\/api\/recipes\/([^/]+)\/history$/.exec(url.pathname)?.[1];
 	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || historyOf)) {
 		// Sent as is. A connection failure reaches the page as before.
@@ -82,6 +97,11 @@ self.addEventListener('fetch', (event) => {
 	}
 	if (request.method !== 'GET') return;
 	if (url.pathname === '/api/list/events' || url.pathname === '/health' || url.pathname.startsWith('/__dishdown/')) {
+		return;
+	}
+
+	if (isEditorPage(url.pathname)) {
+		event.respondWith(fetch(request).catch(() => offlineResponse(request, url)));
 		return;
 	}
 
@@ -260,6 +280,32 @@ async function refreshPage(path: string): Promise<void> {
 	const cache = await caches.open(PAGE_CACHE);
 	await save(cache, path);
 	await save(cache, dataPath(path));
+}
+
+/** `/new` and `/recipes/x/edit`, with their `__data.json`. */
+function isEditorPage(pathname: string): boolean {
+	const page = pathname.replace(/\/__data\.json$/, '') || '/';
+	return page === '/new' || /^\/recipes\/[^/]+\/edit$/.test(page);
+}
+
+/** After a saved edit (`oldSlug` set) or a create: save the pages that show the recipe. */
+async function afterEdit(response: Response, oldSlug: string | null): Promise<void> {
+	let slug: string;
+	try {
+		slug = ((await response.json()) as { slug: string }).slug;
+	} catch {
+		return;
+	}
+	const cache = await caches.open(PAGE_CACHE);
+	const renamed = oldSlug !== null && decodeURIComponent(oldSlug) !== slug;
+	if (renamed) {
+		for (const path of [`/recipes/${oldSlug}`, dataPath(`/recipes/${oldSlug}`)]) {
+			await cache.delete(new URL(path, self.location.origin).href, { ignoreSearch: true });
+		}
+	}
+	await refreshPage('/');
+	await refreshPage(`/recipes/${slug}`);
+	if (renamed) await refreshPages();
 }
 
 let warming: Promise<void> | null = null;

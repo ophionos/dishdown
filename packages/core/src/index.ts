@@ -111,3 +111,20 @@ export * from './suggester/built-in-strategies.ts';
 export * from './suggester/score-recipes.ts';
 export * from './suggester/suggest-recipes.ts';
 export * from './suggester/result-info-line.ts';
+
+// The note template and its inputs (from the plugin's src/importer; 6c's "New
+// recipe" form, and 6d import).
+export * from './importer/recipe-extract-types.ts';
+export * from './importer/note-filename.ts';
+export * from './importer/recipe-group-textarea.ts';
+export * from './importer/note-template-tokens.ts';
+export * from './importer/note-template-render.ts';
+export * from './parser/nutrition-fields.ts';
+
+// The structured recipe editor (§11 step 6c).
+export * from './recipe-edit/section-locate.ts';
+export * from './recipe-edit/section-eligibility.ts';
+export * from './recipe-edit/section-render.ts';
+export * from './recipe-edit/load-recipe-for-edit.ts';
+export * from './recipe-edit/apply-section-edits.ts';
+export * from './recipe-edit/apply-frontmatter-edits.ts';

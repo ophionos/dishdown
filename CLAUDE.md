@@ -220,6 +220,46 @@ the data, and offline against the build.
   (`lib/client/mode-draft.ts`): an empty number box is an error, not 0. Built-in
   modes can be reset, never deleted. The page calls `depends('dishdown:settings')`.
 
+§11 step 6c (structured editor, Markdown editor, rename, New recipe) is done and committed,
+2026-11-09. Checked in headless Chrome against `npm run dev:pt` on a temp copy of the data,
+and offline against the build.
+
+- Core: `packages/core/src/recipe-edit/` is the plugin's editor without Obsidian, plus
+  RecipeMD sections, fence-aware location and per-line line endings. `importer/` has the
+  plugin's note template (`buildRecipeNote`), `titleToFilename` and the group textarea
+  helpers. `npm run baselines` also runs `tests/corpus/editor.test.ts`: an unchanged
+  save of every section of every corpus note must give the same bytes.
+- **A section edit is checked against its snapshot.** `applySectionEdits` locates every
+  section again in the current file and answers `conflict` when a changed section's text
+  differs from the snapshot, or the section is not eligible (only list items, blank lines
+  and deeper headings; numbered and bulleted items mixed is not eligible: a Quiche note
+  lost its tips that way). Frontmatter fields go through `setFrontmatterKeys` with
+  `fieldEditKeyChanges`.
+- Server: `lib/server/recipe-edit-store.ts`. `NoteLocks` (`note-locks.ts`) is one
+  per-note queue shared with the cook history; `serialAll` locks the old and new path of
+  a rename in sorted order. The Markdown save checks the SHA-256 of the whole file
+  (`base`). A rename checks the new name before it writes anything, then `link` +
+  `unlink` (case-only: `rename`), then rewrites `recipe_path`/`recipe_title` in
+  `plan_entry` and `grocery_contribution` in one transaction. A create writes a temp
+  file and `link`s it, so it never overwrites a note. `checkRecipePath` guards every path
+  from a client.
+- API: `POST /api/recipes/[slug]` (`EditOp`, answers `{ slug }`, new after a rename) and
+  `POST /api/recipes` (`CreateRequest`, 201). Only `CONFLICT_MESSAGE`
+  (`lib/recipe-edit-types.ts`) means "reload"; another 409 (a taken name) does not.
+- Pages: `/recipes/[slug]/edit` and `/new` (not `/recipes/new`: it would hide the slug
+  `new`). Form logic is in `lib/client/edit-form.ts`. CodeMirror is
+  `lib/client/codemirror.ts`, imported only dynamically by `MarkdownEditor.svelte`; the
+  build puts it in one chunk (about 600 KB) that only the edit page requests.
+- Trap: a writable `$derived` holds a plain object. `bind:value={form.x}` on it changes
+  nothing reactive, so `dirty` never updated. Use `$state` for a form that inputs bind
+  into, and reset it by hand.
+- Trap: Python heredocs in the Bash tool turn `\d`, `\/` and `\u0000` into other
+  characters. Use the Edit tool for regex and escaped text.
+- The service worker never saves `/new` and `*/edit` (a saved form would edit an old
+  note); offline they show "You are offline" (503 on `+error.svelte`). After a POST to
+  `/api/recipes*` it saves `/` and the recipe page again; after a rename it deletes the
+  old slug's pages and saves `/list` and `/plan` again.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

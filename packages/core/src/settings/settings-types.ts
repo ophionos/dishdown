@@ -7,6 +7,12 @@
 export interface RecipeBoxSettings {
 	// Recipe location & structure
 	ingredientsHeading: string;
+	// Dishdown: these came over with the structured editor (§11 step 6c).
+	instructionsHeading: string;
+	notesHeading: string;
+	// New notes get `<recipeTypePropertyName>: <recipeType>` (the note template).
+	recipeType: string;
+	recipeTypePropertyName: string;
 
 	// Recipe view behavior
 	useFirstBodyImageWhenFrontmatterEmpty: boolean;
@@ -30,6 +36,12 @@ export interface RecipeBoxSettings {
 
 	// Nutrition property names
 	imageProperty: string;
+	caloriesProperty: string;
+	proteinProperty: string;
+	fatProperty: string;
+	carbsProperty: string;
+	/** Whether stored nutrition values are per serving or for the whole recipe. */
+	nutritionSource: "per-serving" | "recipe-total";
 
 	// Ingredient parsing
 	/**

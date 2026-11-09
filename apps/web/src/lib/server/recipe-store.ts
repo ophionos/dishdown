@@ -3,7 +3,7 @@
  * Paths are relative to the recipes folder, "/" separated, with the ".md".
  */
 import { randomBytes } from 'node:crypto';
-import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
 export interface RecipeFileInfo {
@@ -22,6 +22,36 @@ export interface RecipeStore {
 	mtime(path: string): Promise<number | null>;
 	/** Replaces the file's text atomically. The file must exist. */
 	write(path: string, text: string): Promise<void>;
+	/** Creates a new file (and its folders). Rejects with EEXIST and changes nothing when the path exists. */
+	create(path: string, text: string): Promise<void>;
+	/**
+	 * Moves a file. Rejects with EEXIST when another file has the new path.
+	 * A change of letter case only is allowed (on Windows it is the same file).
+	 */
+	rename(from: string, to: string): Promise<void>;
+}
+
+export class RecipePathError extends Error {}
+
+const RESERVED_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$/i;
+// eslint-disable-next-line no-control-regex
+const BAD_CHARS = /[\\/:*?"<>|#^[\]\u0000-\u001f]/;
+
+/**
+ * A recipe path a client may ask for: "/"-separated, ending in ".md", with no
+ * empty, ".", ".." or hidden part (the index skips names that start with "."),
+ * no character that Windows or Obsidian refuses, and no reserved Windows name.
+ */
+export function checkRecipePath(path: string): string {
+	const parts = path.split('/');
+	if (!path.toLowerCase().endsWith('.md') || path.length > 400) throw new RecipePathError(`Bad recipe path: ${path}`);
+	for (const part of parts) {
+		if (part === '' || part.startsWith('.') || part.endsWith(' ') || part.endsWith('.') || part.startsWith(' ')) {
+			throw new RecipePathError(`Bad recipe path: ${path}`);
+		}
+		if (BAD_CHARS.test(part) || RESERVED_NAME.test(part)) throw new RecipePathError(`Bad recipe path: ${path}`);
+	}
+	return path;
 }
 
 /** Folders and files whose name starts with "." are skipped (.obsidian, .trash, editor temp files). */
@@ -95,6 +125,42 @@ export class FsRecipeStore implements RecipeStore {
 			await rm(temp, { force: true });
 			throw e;
 		}
+	}
+
+	/**
+	 * The text goes to a temp file, then `link()` puts it at the target: link
+	 * fails when the target exists (on every file system, unlike rename, which
+	 * replaces it), so a create never overwrites a note.
+	 */
+	async create(path: string, text: string): Promise<void> {
+		const target = this.absolute(checkRecipePath(path));
+		await mkdir(dirname(target), { recursive: true });
+		const temp = join(dirname(target), `.dishdown-${randomBytes(6).toString('hex')}.tmp`);
+		try {
+			await writeFile(temp, text, { encoding: 'utf8', flag: 'wx' });
+			await link(temp, target);
+		} finally {
+			await rm(temp, { force: true });
+		}
+	}
+
+	async rename(from: string, to: string): Promise<void> {
+		const source = this.absolute(from);
+		const target = this.absolute(checkRecipePath(to));
+		await stat(source); // ENOENT when the note is gone
+		await mkdir(dirname(target), { recursive: true });
+		if (from.toLowerCase() === to.toLowerCase()) {
+			// Case only. On a case-sensitive file system another file may have exactly
+			// the new name; on Windows the folder lists the source under its old case.
+			const names = await readdir(dirname(target));
+			const wanted = to.slice(to.lastIndexOf('/') + 1);
+			if (names.includes(wanted) && from !== to) throw Object.assign(new Error(`EEXIST: ${to}`), { code: 'EEXIST' });
+			await rename(source, target);
+			return;
+		}
+		// link() fails when the target exists, then the source goes.
+		await link(source, target);
+		await unlink(source);
 	}
 
 	private absolute(path: string): string {

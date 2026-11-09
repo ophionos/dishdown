@@ -7,7 +7,7 @@
 
 	let { children }: LayoutProps = $props();
 
-	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname.startsWith('/recipes/'));
+	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname === '/new' || page.url.pathname.startsWith('/recipes/'));
 
 	// Saved timers load after mount, so the server HTML (no timers) matches the first render.
 	$effect(() => {
