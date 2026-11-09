@@ -56,9 +56,15 @@ source of truth, pt-PT parsing, or an integrated plan + list + suggestions + his
 
 **Decided** (confirmed by the user 2026-11-09):
 
-- **SvelteKit 2 + Svelte 5 with `adapter-node`.** One Node process serves the UI and the API
-  (`+server.ts` routes and form actions). The user's blog (`<reference-blog>`) already
-  uses SvelteKit 2, Svelte 5 and Vite 8, with `adapter-static`.
+- **SvelteKit (latest major, 3.x at 2026-11-09) + Svelte 5 with `adapter-node`.** One Node
+  process serves the UI and the API (`+server.ts` routes and form actions). The user chose
+  the latest major over SvelteKit 2 on 2026-11-09; use the latest TypeScript the toolchain
+  accepts. The user's blog (`<reference-blog>`) still uses SvelteKit 2, so it is a
+  reference for conventions, not for APIs.
+- **Compiler strictness in `packages/core`: Decided.** Keep the strict flags
+  (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`). Fix the errors in ported plugin code
+  as they show up, with the smallest change that keeps behaviour, and confirm it with the
+  ported tests and the §12 baselines.
 - **Why not htmx:** the domain code is TypeScript and must be reused (§5). The UI has a lot
   of client-side state: a drag-and-drop planner, recipe scaling, several timers, and a
   shopping list that must work offline. htmx is a poor fit for these.

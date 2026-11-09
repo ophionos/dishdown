@@ -12,7 +12,7 @@ check. `DESIGN.md` is the specification and holds the plan of work.
 
 - `packages/core`: the domain logic. Pure TypeScript, no framework, no runtime
   dependencies.
-- `apps/web`: the SvelteKit app (`adapter-node`). It serves the UI and the API from one
+- `apps/web`: the SvelteKit 3 app (`adapter-node`). It serves the UI and the API from one
   Node process.
 
 ## Development

@@ -15,17 +15,32 @@ traps already found in the code this project ports.
 
 ## State
 
-§11 step 1 (scaffold, without Docker) is built and verified locally, 2026-11-09. Git is
-initialised on `main` with no commit and no remote. The user confirmed §4 (npm workspaces,
+§11 step 1 (scaffold, without Docker) is built and verified locally, 2026-11-09. The
+scaffold was committed on `main` as `3bbc69a` (SvelteKit 2), then moved to SvelteKit 3 with
+`npx sv migrate sveltekit-3`. There is no remote. The user confirmed §4 (npm workspaces,
 Node 26), §7 and the AGPL-3.0 licence. Docker is §11 step 8. Next: §11 step 2.
 
-- `packages/core` is consumed from source: its `exports` point at `src/index.ts`, and
-  `apps/web` bundles it with `ssr.noExternal`. `apps/web` has no runtime `dependencies`, so
-  `build/` runs alone with plain Node. Keep it that way, or install runtime deps next to it.
+- Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
+  TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
+  `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.
+- Kit config is the options object of `sveltekit()` in `apps/web/vite.config.ts`.
+  SvelteKit 3 does not support `svelte.config.js`.
+- `apps/web/tsconfig.json` extends `$app/tsconfig`. `svelte-kit sync` (the `prepare`
+  script, and the start of `npm run typecheck`) writes that package into
+  `apps/web/node_modules/$app`. `npm install` and `npm ci` run `prepare`, so it exists
+  after every install. Do not commit it and do not create it by hand.
+- Import app code with `#lib/...` (the `imports` map in `apps/web/package.json`) and a file
+  extension. `$lib` no longer exists.
+- `packages/core` is consumed from source: its `exports` point at `src/index.ts`.
+  `adapter-node` 6 bundles every package that is not in `dependencies` into the server
+  build. An explicit `ssr.noExternal: ['@dishdown/core']` guards core in case it is ever
+  moved into `dependencies`. `apps/web` has no runtime `dependencies`,
+  so `build/` runs alone with plain Node. Keep it that way, or install runtime deps next
+  to it.
+- `adapter-node` 6 removed the `ORIGIN` environment variable. Set the public origin with
+  `paths.origin` in `sveltekit()` when the app runs behind a proxy.
 - Web tests live in `apps/web/src/**/*.spec.ts` and are typechecked by `svelte-check`
   (`npm run typecheck`). Core tests are typechecked by `npm run typecheck:tests`.
-- `node:sqlite` triggers a harmless "could not be resolved" build warning. It is a builtin
-  and stays external.
 
 ## Where the source material is
 
