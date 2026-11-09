@@ -19,6 +19,8 @@ export interface DishdownConfig {
 	recipesDir: string;
 	/** Absolute path of `<data>/images`. */
 	imagesDir: string;
+	/** Absolute path of `<data>/dishdown.db` (SQLite: the shopping list; later the meal plan). */
+	dbPath: string;
 	/** A locale id that core knows, for example "en" or "pt-PT". */
 	locale: string;
 }
@@ -47,6 +49,7 @@ export function parseConfig(
 		dataDir,
 		recipesDir: resolve(dataDir, 'recipes'),
 		imagesDir: resolve(dataDir, 'images'),
+		dbPath: resolve(dataDir, 'dishdown.db'),
 		locale
 	};
 }

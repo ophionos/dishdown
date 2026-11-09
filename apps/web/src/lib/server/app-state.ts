@@ -1,5 +1,6 @@
 /**
- * The process-wide app state: configuration, the recipe index and the watcher.
+ * The process-wide app state: configuration, the recipe index, the watcher and
+ * the SQLite database with the shopping list.
  *
  * Started by the `init` hook in hooks.server.ts, which SvelteKit runs before
  * the first request (adapter-node awaits it at startup, so a bad DISHDOWN_LOCALE
@@ -18,12 +19,17 @@ import { FsRecipeStore } from './recipe-store.ts';
 import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
+import { openDatabase } from './db.ts';
+import { GroceryStore } from './grocery-store.ts';
 
 export interface AppState {
 	config: DishdownConfig;
 	settings: RecipeBoxSettings;
 	index: RecipeIndex;
 	watcher: WatchHandle | null;
+	grocery: GroceryStore;
+	/** Stops the watcher and closes the database. */
+	close(): void;
 }
 
 export interface StartOptions {
@@ -31,6 +37,8 @@ export interface StartOptions {
 	cwd?: string;
 	watch?: boolean;
 	log?: Logger;
+	/** SQLite file to open instead of config.dbPath; ":memory:" in tests. */
+	database?: string;
 }
 
 /** Builds and fills an index and, unless `watch` is false, starts the watcher. */
@@ -54,7 +62,19 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 
 	const watchDirs = [config.recipesDir, config.imagesDir].filter((dir) => existsSync(dir));
 	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
-	return { config, settings, index, watcher };
+	const db = openDatabase(options.database ?? config.dbPath);
+	const grocery = new GroceryStore(db, settings, index);
+	return {
+		config,
+		settings,
+		index,
+		watcher,
+		grocery,
+		close() {
+			watcher?.close();
+			db.close();
+		}
+	};
 }
 
 const KEY = Symbol.for('dishdown.app-state');

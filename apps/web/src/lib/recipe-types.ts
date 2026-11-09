@@ -8,6 +8,7 @@
  * external `http(s)://` URL from the note.
  */
 import type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
+import type { ListRecipe } from './grocery-types.ts';
 
 export type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta };
 
@@ -115,4 +116,6 @@ export interface RecipeView {
 /** Data of `/recipes/[slug]` (src/routes/recipes/[slug]/+page.server.ts). */
 export interface RecipePageData {
 	recipe: RecipeView;
+	/** This recipe's entry on the shopping list, or null when it has no rows there. */
+	onList: ListRecipe | null;
 }

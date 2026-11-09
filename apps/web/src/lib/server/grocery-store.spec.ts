@@ -1,0 +1,236 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ingredientKey } from '@dishdown/core';
+import { parseListOp, type ListOp } from '#lib/grocery-types.ts';
+import { startApp, type AppState } from './app-state.ts';
+import { migrate, openDatabase, SCHEMA_VERSION } from './db.ts';
+import { ListOpError } from './grocery-store.ts';
+import { changeStream } from './sse.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+
+let app: AppState;
+
+beforeEach(async () => {
+	app = await startApp({
+		env: { DISHDOWN_DATA_DIR: EXAMPLES_DATA_DIR, DISHDOWN_LOCALE: 'pt-PT' },
+		watch: false,
+		log: capturingLogger(),
+		database: ':memory:'
+	});
+});
+
+afterEach(() => app.close());
+
+const ARROZ = 'arroz-de-tomate-com-ovo';
+const SOPA = 'sopa-de-legumes'; // CRLF on disk
+const CEBOLA = ingredientKey('cebola', '');
+const SAL = ingredientKey('sal', '');
+
+function apply(op: ListOp, user: string | null = null) {
+	app.grocery.apply(op, user);
+	return app.grocery.list();
+}
+
+function allKeys(slug: string): string[] {
+	const r = app.index.bySlug(slug)!;
+	return r.ingredientGroups.flatMap((g) => g.lines.flatMap((l) => (l.parsed ? [ingredientKey(l.parsed.name, l.parsed.unit)] : [])));
+}
+
+function item(list: ReturnType<typeof apply>, key: string) {
+	return list.items.find((i) => i.key === key);
+}
+
+describe('GroceryStore: recipes', () => {
+	it('adds a recipe at a scale, recomputing amounts on the server', () => {
+		const list = apply({ op: 'setRecipe', slug: ARROZ, scale: 2, keys: allKeys(ARROZ) });
+		expect(item(list, ingredientKey('arroz carolino', 'g'))?.quantity).toBe(500);
+		expect(item(list, CEBOLA)?.category).toBe('Frutas e legumes');
+		expect(list.recipes).toEqual([
+			expect.objectContaining({ title: 'Arroz de tomate com ovo', slug: ARROZ, scale: 2 })
+		]);
+	});
+
+	it('merges two recipes, one of them CRLF, and keeps q.b. salt after one is removed', () => {
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) });
+		let list = apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		expect(allKeys(SOPA).length).toBeGreaterThan(5);
+		expect(item(list, CEBOLA)?.quantity).toBe(2);
+		expect(item(list, CEBOLA)?.sources.map((s) => s.label)).toEqual(['Arroz de tomate com ovo', 'Sopa de legumes']);
+		expect(item(list, SAL)?.quantity).toBeNull();
+
+		list = apply({ op: 'removeRecipe', path: 'Arroz de tomate com ovo.md' });
+		expect(item(list, CEBOLA)?.quantity).toBe(1);
+		expect(item(list, SAL)).toBeDefined();
+		expect(list.recipes.map((r) => r.slug)).toEqual([SOPA]);
+	});
+
+	it('replaces a recipe on a second setRecipe, and removes it with no keys', () => {
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) });
+		let list = apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: [CEBOLA] });
+		expect(list.items.map((i) => i.key)).toEqual([CEBOLA]);
+		expect(item(list, CEBOLA)?.quantity).toBe(1);
+		list = apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: [] });
+		expect(list.items).toEqual([]);
+		expect(list.recipes).toEqual([]);
+	});
+
+	it('refuses an unknown recipe', () => {
+		expect(() => app.grocery.apply({ op: 'setRecipe', slug: 'nope', scale: 1, keys: [] }, null)).toThrow(ListOpError);
+	});
+});
+
+describe('GroceryStore: manual items and checks', () => {
+	it('parses a manual item with the locale and merges it with a recipe line', () => {
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		const list = apply({ op: 'add', text: '2 cebola' });
+		expect(item(list, CEBOLA)?.quantity).toBe(3);
+		expect(item(list, CEBOLA)?.sources.map((s) => s.kind)).toEqual(['recipe', 'manual']);
+		// The ported parser keys a plural apart ("cebolas" is not "cebola"), as
+		// in the plugin. Recorded here so a parser change shows up.
+		expect(item(apply({ op: 'add', text: '2 cebolas' }), CEBOLA)?.quantity).toBe(3);
+		const manual = apply({ op: 'add', text: '1 kg de batatas' }).items.find((i) => i.unit === 'kg');
+		expect(manual).toMatchObject({ quantity: 1, unit: 'kg', category: 'Frutas e legumes' });
+		expect(manual?.sources).toEqual([{ kind: 'manual', label: '', quantity: 1 }]);
+	});
+
+	it('refuses a manual item with no name', () => {
+		expect(() => app.grocery.apply({ op: 'add', text: '2 kg' }, null)).toThrow(/item name/);
+	});
+
+	it('checks idempotently, records who, and broadcasts only real changes', () => {
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		const seen: number[] = [];
+		const off = app.grocery.subscribe((r) => seen.push(r));
+		let list = apply({ op: 'check', key: CEBOLA, checked: true }, 'ana');
+		list = apply({ op: 'check', key: CEBOLA, checked: true }, 'ana');
+		expect(item(list, CEBOLA)).toMatchObject({ checked: true, checkedBy: 'ana' });
+		expect(seen).toHaveLength(1);
+		list = apply({ op: 'check', key: CEBOLA, checked: false });
+		expect(item(list, CEBOLA)).toMatchObject({ checked: false, checkedBy: null });
+		expect(seen).toHaveLength(2);
+		off();
+	});
+
+	it('ignores a check on a key that is not on the list (removed on another device)', () => {
+		const seen: number[] = [];
+		const off = app.grocery.subscribe((r) => seen.push(r));
+		expect(() => app.grocery.apply({ op: 'check', key: 'x', checked: true }, null)).not.toThrow();
+		expect(app.grocery.list().items).toEqual([]);
+		expect(seen).toEqual([]);
+		off();
+	});
+
+	it('unchecks an item when more of it is added', () => {
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		apply({ op: 'check', key: CEBOLA, checked: true });
+		expect(item(apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) }), CEBOLA)?.checked).toBe(false);
+		apply({ op: 'check', key: CEBOLA, checked: true });
+		// Saving the same recipe again does not undo the check.
+		expect(item(apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) }), CEBOLA)?.checked).toBe(true);
+		expect(item(apply({ op: 'add', text: 'cebola' }), CEBOLA)?.checked).toBe(false);
+	});
+
+	it('removes checked items, and a removed key comes back unchecked', () => {
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		apply({ op: 'check', key: CEBOLA, checked: true });
+		let list = apply({ op: 'removeChecked' });
+		expect(item(list, CEBOLA)).toBeUndefined();
+		expect(list.items.length).toBe(allKeys(SOPA).length - 1);
+		list = apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		expect(item(list, CEBOLA)?.checked).toBe(false);
+	});
+
+	it('checks all, unchecks all, removes an item and clears', () => {
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		expect(apply({ op: 'checkAll', checked: true }).items.every((i) => i.checked)).toBe(true);
+		expect(apply({ op: 'checkAll', checked: false }).items.some((i) => i.checked)).toBe(false);
+		expect(item(apply({ op: 'remove', key: CEBOLA }), CEBOLA)).toBeUndefined();
+		expect(apply({ op: 'clear' }).items).toEqual([]);
+	});
+});
+
+describe('the database file', () => {
+	let dir: string;
+	beforeEach(async () => {
+		dir = await mkdtemp(join(tmpdir(), 'dishdown-db-'));
+	});
+	afterEach(async () => {
+		await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+	});
+
+	it('keeps the list across a restart', async () => {
+		const env = { DISHDOWN_DATA_DIR: EXAMPLES_DATA_DIR, DISHDOWN_LOCALE: 'pt-PT' };
+		const file = join(dir, 'dishdown.db');
+		const first = await startApp({ env, watch: false, log: capturingLogger(), database: file });
+		first.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [CEBOLA] }, null);
+		first.grocery.apply({ op: 'check', key: CEBOLA, checked: true }, 'ana');
+		first.close();
+		const second = await startApp({ env, watch: false, log: capturingLogger(), database: file });
+		expect(second.grocery.list().items).toEqual([expect.objectContaining({ key: CEBOLA, checked: true, checkedBy: 'ana' })]);
+		second.close();
+	});
+
+	it('sets the schema version and refuses a newer one', () => {
+		const db = openDatabase(join(dir, 'a.db'));
+		expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(SCHEMA_VERSION);
+		db.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
+		expect(() => migrate(db)).toThrow(/newer than this Dishdown/);
+		db.close();
+		const raw = new DatabaseSync(':memory:');
+		migrate(raw);
+		migrate(raw); // a second run does nothing
+		raw.close();
+	});
+});
+
+describe('parseListOp', () => {
+	it('accepts valid operations and normalises them', () => {
+		expect(parseListOp({ op: 'add', text: '  2 ovos ' })).toEqual({ op: 'add', text: '2 ovos' });
+		expect(parseListOp({ op: 'setRecipe', slug: 'a', scale: 1.5, keys: ['k', 'k'] })).toEqual({
+			op: 'setRecipe',
+			slug: 'a',
+			scale: 1.5,
+			keys: ['k']
+		});
+	});
+
+	it('rejects malformed input with a message', () => {
+		expect(parseListOp(null)).toMatch(/JSON object/);
+		expect(parseListOp({ op: 'check', key: 'k' })).toMatch(/checked/);
+		expect(parseListOp({ op: 'check', key: 'k', checked: 'yes' })).toMatch(/checked/);
+		expect(parseListOp({ op: 'add', text: '   ' })).toMatch(/text/);
+		expect(parseListOp({ op: 'setRecipe', slug: 'a', scale: 0, keys: [] })).toMatch(/scale/);
+		expect(parseListOp({ op: 'setRecipe', slug: 'a', scale: 1, keys: [1] })).toMatch(/keys/);
+		expect(parseListOp({ op: 'toggle' })).toMatch(/Unknown/);
+	});
+});
+
+describe('changeStream (SSE)', () => {
+	it('sends hello, a change per write, and keepalives, and unsubscribes on abort', async () => {
+		const controller = new AbortController();
+		const res = changeStream(app.grocery, controller.signal, 20);
+		expect(res.headers.get('content-type')).toMatch(/^text\/event-stream/);
+		const reader = res.body!.getReader();
+		const decoder = new TextDecoder();
+		let text = '';
+		const readUntil = async (pattern: RegExp) => {
+			while (!pattern.test(text)) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				text += decoder.decode(value);
+			}
+		};
+		await readUntil(/event: hello/);
+		expect(app.grocery.subscriberCount).toBe(1);
+		const start = app.grocery.revision;
+		expect(start).toBeGreaterThan(1_000_000_000_000); // starts at the clock, not 0
+		app.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [CEBOLA] }, null);
+		await readUntil(new RegExp(`event: change\\ndata: \\{"revision":${start + 1}\\}`));
+		await readUntil(/: keepalive/);
+		controller.abort();
+		expect(app.grocery.subscriberCount).toBe(0);
+	});
+});

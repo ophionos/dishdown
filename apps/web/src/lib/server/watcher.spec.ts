@@ -24,13 +24,13 @@ beforeEach(async () => {
 afterEach(async () => {
 	// Close the watcher before removing the folder: on Windows an open watch
 	// handle makes rm fail with EPERM.
-	app?.watcher?.close();
+	app?.close();
 	app = null;
 	await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 async function start(watch: boolean): Promise<AppState> {
-	app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, watch, log });
+	app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, watch, log, database: ':memory:' });
 	return app;
 }
 

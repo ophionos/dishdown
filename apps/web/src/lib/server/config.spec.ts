@@ -8,6 +8,7 @@ describe('parseConfig', () => {
 		expect(config.dataDir).toBe(resolve('/srv/app', 'data'));
 		expect(config.recipesDir).toBe(resolve('/srv/app', 'data', 'recipes'));
 		expect(config.imagesDir).toBe(resolve('/srv/app', 'data', 'images'));
+		expect(config.dbPath).toBe(resolve('/srv/app', 'data', 'dishdown.db'));
 		expect(config.locale).toBe('en');
 	});
 

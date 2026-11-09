@@ -85,3 +85,11 @@ export * from './gallery/gallery-filters.ts';
 export * from './timer/duration-detect.ts';
 export * from './timer/parse-duration-input.ts';
 export * from './timer/time-format.ts';
+
+// Shopping list: categories per locale, consolidation from contribution rows, export.
+export * from './grocery/category-match.ts';
+export { CATEGORY_KEYWORDS, DEFAULT_CATEGORY_ORDER, OTHER_CATEGORY } from './grocery/category-dictionary.ts';
+export * from './grocery/category-dictionary-pt.ts';
+export { pickTagCategory } from './grocery/category-tags.ts';
+export * from './grocery/grocery-list.ts';
+export * from './grocery/export-render.ts';

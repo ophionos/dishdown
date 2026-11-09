@@ -300,6 +300,14 @@ New in Dishdown:
    argument.
 3. Read-only app: recipe index, gallery, recipe page, scaling, timers.
 4. Shopping list: SQLite, consolidation from `core`, offline, SSE.
+   **Decided** (user, 2026-11-09): split in two commits. **4a:** the list in SQLite, add
+   from the recipe page, manual items, idempotent check-offs, live sync with SSE. **4b:** the
+   service worker, the offline cache and the queue of offline check-offs.
+   **Decided** (user, 2026-11-09): grocery categories get a pt-PT layer, with pt-PT category
+   names and keywords. `categorize` takes a required locale and matches whole words, not
+   substrings. Measured before the change on the §12 corpus: 326 of 364 keys in "Other", and
+   most of the other 38 wrong (`alecrim` in Alcohol through "ale", `pescada` in Nuts & Seeds
+   through "pecan").
 5. Dated meal plan with the per-day lunch window, and "Redom" leftovers.
 6. Suggester, import, editing, cook history, sharing.
 7. Auth modes beyond `none`.

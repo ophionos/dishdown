@@ -12,7 +12,9 @@ async function examples(locale = 'pt-PT') {
 	const app = await startApp({
 		env: { DISHDOWN_DATA_DIR: EXAMPLES_DATA_DIR, DISHDOWN_LOCALE: locale },
 		watch: false,
-		log
+		log,
+		// Never create dishdown.db inside the committed examples folder.
+		database: ':memory:'
 	});
 	return { ...app, log };
 }

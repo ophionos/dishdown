@@ -23,6 +23,7 @@ import { ingredientKey } from "../../src/parser/ingredient-clean";
 import { stripFrontmatter } from "../../src/parser/recipe-frontmatter-strip";
 import { splitBodyAroundIngredients } from "../../src/parser/recipe-ingredient-groups";
 import { DEFAULT_SETTINGS } from "../../src/settings/settings-defaults";
+import { categorize, categoryTable } from "../../src/grocery/category-match";
 
 const CORPUS = fileURLToPath(new URL("../../../../fixtures/corpus/", import.meta.url));
 const present = existsSync(CORPUS);
@@ -50,6 +51,12 @@ const SETTINGS = { ...DEFAULT_SETTINGS, recipeLocale: "pt-PT" };
 // setting does not find; the plugin harness skipped it the same way.
 // Update this whenever the numbers are re-measured.
 const CORPUS_LINES = 677;
+
+// Keys the pt-PT category table leaves in "Outros". Measured 2026-11-09 with
+// the first pt-PT table: 1 of 364 ("para o molho", a sub-heading written as an
+// ingredient). The English-only plugin table left 326 of 364, most of the
+// rest wrong. A low count is not correctness: review the category list too.
+const OTHER_KEYS_MAX = 2;
 
 // Was a bespoke `---`-splitting regex in the plugin, which silently returned
 // zero lines for the 26 CRLF files. This calls the same function the app calls,
@@ -99,6 +106,25 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 			.map(([u, n]) => `${u}=${n}`)
 			.join(" ");
 
+		// Grocery categories (DESIGN.md §11 step 4): one name per distinct key, the
+		// name the list would show, through the shipped categorize.
+		const keyNames = new Map<string, string>();
+		for (const p of parsed) {
+			const k = ingredientKey(p.name, p.unit);
+			if (!keyNames.has(k)) keyNames.set(k, p.name);
+		}
+		const other = categoryTable(SETTINGS.recipeLocale).other;
+		const categories = new Map<string, number>();
+		for (const name of keyNames.values()) {
+			const c = categorize(name, { locale: SETTINGS.recipeLocale });
+			categories.set(c, (categories.get(c) ?? 0) + 1);
+		}
+		const otherKeys = categories.get(other) ?? 0;
+		const categoryHistogram = [...categories.entries()]
+			.sort((a, b) => b[1] - a[1])
+			.map(([c, n]) => `${c}=${n}`)
+			.join(" | ");
+
 		const cupLines = units.get("cup") ?? 0;
 		const qbLines = units.get("q.b.") ?? 0;
 		const density = keys.size / lines.length;
@@ -117,6 +143,8 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 				`distinct keys    : ${keys.size}`,
 				`keys per line    : ${density.toFixed(3)}`,
 				`units            : ${histogram}`,
+				`keys in ${other}   : ${otherKeys} of ${keyNames.size}`,
+				`categories       : ${categoryHistogram}`,
 			].join("\n"),
 		);
 
@@ -167,5 +195,7 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 		expect(keys.size).toBeLessThanOrEqual(365);
 		// Density survives corpus growth; headroom above the 0.539 measurement.
 		expect(density).toBeLessThanOrEqual(0.55);
+		// Grocery categories. Before the pt-PT table: 326 of 364 keys in "Other".
+		expect(otherKeys).toBeLessThanOrEqual(OTHER_KEYS_MAX);
 	});
 });

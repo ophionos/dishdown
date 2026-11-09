@@ -1,0 +1,201 @@
+/**
+ * The shopping list as a pure function of its contributions (DESIGN.md §11
+ * step 4). Written for Dishdown; the merge rule comes from the plugin's
+ * mergeIntoGroceryText.
+ *
+ * The plugin kept the quantities in a Markdown note and only a side table of
+ * where they came from. Removing a recipe subtracted its amount from the note,
+ * which lost data in two ways: a line was deleted whenever either amount was
+ * null (remove one of two recipes with "sal q.b." and the salt was gone), and
+ * the history matched records by `quantity ===`, which breaks on scaled floats.
+ * Dishdown stores one row per contribution and derives the list from the rows
+ * on every read, so a removal is a row delete and nothing has to be undone.
+ */
+import type {
+	GroceryContributionSource,
+	GroceryItem,
+	GroceryItemSource,
+	ParsedIngredient,
+} from "../types";
+import { ingredientKey } from "../parser/ingredient-clean";
+import { formatQuantity } from "../parser/quantity-format";
+import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
+import { categorize, categoryTable, type CategorizeOptions } from "./category-match";
+
+/** One ingredient line's share of the list, as stored. */
+export interface GroceryContribution {
+	/** Stable id from storage. */
+	id: string;
+	source: GroceryContributionSource;
+	/** ingredientKey(name, unit), computed when the row was written. */
+	key: string;
+	name: string;
+	unit: string;
+	/** The amount already scaled, or null ("sal q.b."). */
+	quantity: number | null;
+	/** A category the user chose for a manual item, or null. */
+	categoryOverride: string | null;
+}
+
+export interface GroceryCheck {
+	checked: boolean;
+	/** User id (DESIGN.md §7). Null in auth mode "none". */
+	by: string | null;
+}
+
+/**
+ * The plugin's merge rule: two amounts add up; when only one exists, it is
+ * kept; when neither exists, the result is null.
+ */
+export function sumQuantities(a: number | null, b: number | null): number | null {
+	if (a !== null && b !== null) return roundQuantity(a + b);
+	return a ?? b;
+}
+
+/** Three decimals: enough for any shop amount, and it hides float noise from scaling. */
+export function roundQuantity(n: number): number {
+	return Math.round(n * 1000) / 1000;
+}
+
+/** One line a recipe adds to the list, before it gets an id and a source. */
+export interface ContributionLine {
+	key: string;
+	name: string;
+	unit: string;
+	quantity: number | null;
+}
+
+/**
+ * The lines a recipe adds at a scale factor (the note's multiplier times the
+ * reader's scale). Lines without a name are skipped. Two lines with one key in
+ * the same recipe ("2 ovos" for the dough, "1 ovo" for the glaze) add up; the
+ * plugin kept only the first.
+ */
+export function recipeContributionLines(
+	lines: readonly (ParsedIngredient | null)[],
+	factor: number,
+): ContributionLine[] {
+	const f = factor > 0 && Number.isFinite(factor) ? factor : 1;
+	const byKey = new Map<string, ContributionLine>();
+	for (const p of lines) {
+		if (!p || !p.name) continue;
+		const key = ingredientKey(p.name, p.unit);
+		const quantity = p.quantity === null ? null : roundQuantity(p.quantity * f);
+		const prev = byKey.get(key);
+		if (prev) prev.quantity = sumQuantities(prev.quantity, quantity);
+		else byKey.set(key, { key, name: p.name, unit: p.unit, quantity });
+	}
+	return [...byKey.values()];
+}
+
+function sourceOf(c: GroceryContribution): GroceryItemSource {
+	return c.source.kind === "recipe"
+		? { kind: "recipe", label: c.source.title, path: c.source.path, quantity: c.quantity }
+		: { kind: "manual", label: "", quantity: c.quantity };
+}
+
+function collator(locale: string): Intl.Collator {
+	try {
+		return new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+	} catch {
+		return new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+	}
+}
+
+/**
+ * The consolidated list: one item per key, in the locale's category order,
+ * then by name. The name, unit and order of sources follow the contributions'
+ * order (oldest first, as storage returns them). A manual item's category
+ * override wins over the dictionary.
+ */
+export function consolidateGrocery(
+	contributions: readonly GroceryContribution[],
+	checks: ReadonlyMap<string, GroceryCheck>,
+	options: CategorizeOptions,
+): GroceryItem[] {
+	const byKey = new Map<string, GroceryItem>();
+	const overrides = new Map<string, string>();
+	for (const c of contributions) {
+		if (c.categoryOverride && !overrides.has(c.key)) overrides.set(c.key, c.categoryOverride);
+		const item = byKey.get(c.key);
+		if (item) {
+			item.quantity = sumQuantities(item.quantity, c.quantity);
+			item.sources.push(sourceOf(c));
+			continue;
+		}
+		const check = checks.get(c.key);
+		byKey.set(c.key, {
+			key: c.key,
+			name: c.name,
+			unit: c.unit,
+			quantity: c.quantity,
+			category: "",
+			sources: [sourceOf(c)],
+			checked: check?.checked ?? false,
+			checkedBy: check?.checked ? check.by : null,
+		});
+	}
+
+	const items = [...byKey.values()];
+	for (const item of items) {
+		item.category = overrides.get(item.key) ?? categorize(item.name, options);
+	}
+
+	const { order, other } = categoryTable(options.locale);
+	// A category the table does not know (from an override or a tag) goes
+	// after the known ones and before "Other", which stays last.
+	const rank = (c: string) => {
+		if (c === other) return order.length + 1;
+		const i = order.indexOf(c);
+		return i >= 0 ? i : order.length;
+	};
+	const cmp = collator(options.locale);
+	return items.sort(
+		(a, b) => rank(a.category) - rank(b.category) || cmp.compare(a.category, b.category) || cmp.compare(a.name, b.name),
+	);
+}
+
+export type GroceryGrouping = "category" | "recipe";
+
+export interface GroceryGroup {
+	/** Category name, recipe title, or "" for manual items in "recipe" grouping. */
+	name: string;
+	items: GroceryItem[];
+}
+
+/**
+ * Groups a consolidated list. By category, in list order. By recipe, an item
+ * appears under every recipe that needs it, recipes by title, manual items
+ * last under the name "".
+ */
+export function groupGroceryItems(items: readonly GroceryItem[], grouping: GroceryGrouping, locale: string): GroceryGroup[] {
+	const groups = new Map<string, GroceryItem[]>();
+	const add = (name: string, item: GroceryItem) => {
+		const list = groups.get(name);
+		if (list) {
+			if (!list.includes(item)) list.push(item);
+		} else groups.set(name, [item]);
+	};
+	for (const item of items) {
+		if (grouping === "category") add(item.category, item);
+		else for (const s of item.sources) add(s.kind === "recipe" ? s.label : "", item);
+	}
+	const result = [...groups].map(([name, list]) => ({ name, items: list }));
+	if (grouping === "recipe") {
+		const cmp = collator(locale);
+		result.sort((a, b) => (a.name === "" ? 1 : 0) - (b.name === "" ? 1 : 0) || cmp.compare(a.name, b.name));
+	}
+	return result;
+}
+
+/** "1,5 kg", "2 dente", "1/2 c. chá", or "" without an amount. Decimals in the locale's separator. */
+export function formatGroceryAmount(quantity: number | null, unit: string, locale: string): string {
+	const qty = formatQuantity(quantity, unit);
+	if (!qty) return "";
+	return localiseDecimals(unit ? `${qty} ${unit}` : qty, decimalSeparatorFor(locale));
+}
+
+/** "grão de bico" -> "Grão de bico". The plugin title-cased every word, which is wrong in Portuguese. */
+export function capitalizeFirst(text: string): string {
+	return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}

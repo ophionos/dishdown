@@ -38,9 +38,8 @@ plugin with 0 differences on all 677 corpus lines.
   them give the 677 lines. The 71st uses `## Ingredientes`, which the plugin harness also
   skipped. The result matches the plugin: 510 / 376 / 0 cup / 0 q.b. / 364 keys.
 
-§11 step 3 (read-only app) is built and verified locally, 2026-11-09. It is not
-committed yet. It has the recipe index, the gallery, the recipe page, scaling, timers and
-cook mode.
+§11 step 3 (read-only app) is done and committed (`97110fb`), 2026-11-09. It has the
+recipe index, the gallery, the recipe page, scaling, timers and cook mode.
 
 - Env: `DISHDOWN_DATA_DIR` (default `./data` from the working directory; recipes in
   `recipes/**/*.md`, images in `images/`) and `DISHDOWN_LOCALE` (default `en`;
@@ -66,6 +65,40 @@ cook mode.
   change, `page.url` can keep the old URL: browser-only handlers read `location`.
   `afterNavigate` re-reads URL state for same-route links and skips shallow navigations.
   `hydration_mismatch` is logged only in dev, so check hydration with `npm run dev`.
+
+§11 step 4a (shopping list, without the service worker) is built, 2026-11-09. Not
+committed yet. Verified: core and server tests, typechecks, baselines, the API and SSE
+over HTTP against `npm run dev:pt`, server-rendered HTML, and `node apps/web/build` with
+`node:sqlite`. **Not yet run in a browser:** the list page's client code (optimistic
+checks, EventSource, grouping toggle) and the recipe page's "Add to list" dialog. Check
+them with `npm run dev:pt` (hydration errors show only in dev) before step 4b, which
+builds on that client code.
+
+- SQLite: `apps/web/src/lib/server/db.ts` opens `<data>/dishdown.db` with `node:sqlite`.
+  The schema version is `PRAGMA user_version`. Add a migration to `MIGRATIONS`; never
+  edit a shipped one. `npm run dev` creates the file in `examples/data/` (gitignored).
+  Specs pass `database: ':memory:'` to `startApp`, so they never write into
+  `examples/`, and `AppState.close()` must run before a temp folder is removed
+  (Windows keeps the file locked).
+- The list is never stored. `grocery_contribution` holds one row per recipe line or
+  manual item; core's `consolidateGrocery` derives the list on every read. A row in
+  `grocery_check` means "checked". Do not go back to the plugin's model (quantities in a
+  note, subtracted on removal): it deleted `sal q.b.` when one of two recipes went.
+- Every change goes through `GroceryStore.apply(op, userId)` with a `ListOp`
+  (`apps/web/src/lib/grocery-types.ts`). `check` sets a state and never toggles, so a
+  replayed request is harmless (needed for the step 4b queue). `setRecipe` recomputes
+  amounts from the index; never trust amounts from the client.
+- API: `GET`/`POST /api/list`, SSE at `GET /api/list/events` (`lib/server/sse.ts`,
+  keepalive comment every 25 s for proxies). Pages that show list data call
+  `depends('dishdown:list')`; the client calls `invalidate('dishdown:list')`.
+- `locals.userId` is set in `hooks.server.ts` (`handle`). It is always null until §11
+  step 7.
+- Categories: `packages/core/src/grocery/`. `categorize(name, { locale })` needs a locale
+  and throws for an unknown one. pt-PT names and keywords are in
+  `category-dictionary-pt.ts`. Matching is whole-word on folded text (no accents, no
+  hyphens), with plurals; never substring (`alecrim` matched "ale"). `npm run baselines`
+  reports keys in "Outros" (1 of 364) with a ratchet. A low count is not correctness:
+  review the per-category list when you change the table.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

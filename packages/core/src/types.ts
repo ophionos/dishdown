@@ -43,3 +43,44 @@ export interface InstructionGroup {
 	headingLevel: number;
 	steps: string[];
 }
+
+// Grocery categories (from the plugin's src/types.ts).
+export type CategorySource = "dictionary" | "tag" | "tag-then-dictionary";
+
+export interface CategoryOverride {
+	match: string;
+	category: string;
+}
+
+// Grocery list (DESIGN.md §11 step 4). Dishdown shapes: the plugin kept the
+// quantities in a Markdown note; Dishdown stores one row per contribution and
+// derives the list from them (grocery/grocery-list.ts).
+
+/** Where a contribution came from. Step 5 adds meal-plan entries. */
+export type GroceryContributionSource =
+	| { kind: "recipe"; path: string; title: string }
+	| { kind: "manual" };
+
+/** One source's share of a list item, for display. */
+export interface GroceryItemSource {
+	kind: "recipe" | "manual";
+	/** The recipe title, or "" for a manual item (the UI labels it). */
+	label: string;
+	/** Recipe path relative to the recipes folder. */
+	path?: string;
+	quantity: number | null;
+}
+
+/** One consolidated line of the shopping list. */
+export interface GroceryItem {
+	key: string;
+	name: string;
+	unit: string;
+	/** Sum of the contributions that have an amount; null when none has one. */
+	quantity: number | null;
+	category: string;
+	sources: GroceryItemSource[];
+	checked: boolean;
+	/** User id of the last check-off (DESIGN.md §7), null when unknown or unchecked. */
+	checkedBy: string | null;
+}

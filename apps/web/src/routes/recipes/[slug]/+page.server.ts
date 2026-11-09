@@ -4,9 +4,11 @@ import { recipePageView } from '#lib/server/recipe-view.ts';
 import type { RecipePageData } from '#lib/recipe-types.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params }): Promise<RecipePageData> => {
-	const { index, config } = await getApp();
+export const load: PageServerLoad = async ({ params, depends }): Promise<RecipePageData> => {
+	depends('dishdown:list');
+	const { index, config, grocery } = await getApp();
 	const recipe = recipePageView(index, params.slug, config.locale);
 	if (!recipe) error(404, 'Recipe not found');
-	return { recipe };
+	const onList = grocery.list().recipes.find((r) => r.path === recipe.path) ?? null;
+	return { recipe, onList };
 };

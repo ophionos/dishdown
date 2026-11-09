@@ -1,4 +1,4 @@
-import type { ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { getApp } from '#lib/server/app-state.ts';
 
@@ -12,4 +12,13 @@ import { getApp } from '#lib/server/app-state.ts';
 export const init: ServerInit = async () => {
 	if (building) return;
 	await getApp();
+};
+
+/**
+ * Auth goes here, in one handler (DESIGN.md §7), so a new mode is one branch.
+ * Mode "none" is the only one so far: no login, no user id.
+ */
+export const handle: Handle = async ({ event, resolve }) => {
+	event.locals.userId = null;
+	return resolve(event);
 };

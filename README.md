@@ -15,7 +15,13 @@ The read-only app works (`DESIGN.md` §11 step 3):
 - cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or
   localhost) and enlarges the text.
 
-The shopping list, the meal plan, editing and auth come later. `DESIGN.md` is the
+- a shopping list (`/list`): add a recipe from its page at the current scale, or type an
+  item ("2 kg batatas"). The same ingredient from several recipes becomes one line. Items
+  are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe. Check-offs
+  appear on other open devices at once (Server-Sent Events). "Copy" puts the list on the
+  clipboard as text.
+
+Offline use of the list, the meal plan, editing and auth come later. `DESIGN.md` is the
 specification and holds the plan of work.
 
 ## Layout
@@ -32,7 +38,13 @@ specification and holds the plan of work.
 $DISHDOWN_DATA_DIR/
   recipes/**/*.md   one recipe per file; subfolders are allowed
   images/           images referenced from the notes (they can also sit next to a note)
+  dishdown.db       SQLite: the shopping list (created at startup)
 ```
+
+Back up the whole folder, with the server stopped. While it runs, SQLite keeps recent
+writes in `dishdown.db-wal`, so a plain file copy can miss them or catch a half-written
+page. For a backup without a stop, use `sqlite3 dishdown.db ".backup backup.db"`.
+Dishdown never writes to `recipes/` yet.
 
 Both formats work: RecipeMD (`---` dividers) and heading-based notes (`## Ingredients` /
 `## Instructions`). The server watches the folder, so new or changed files show up after a
@@ -43,7 +55,7 @@ server once after you create it.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DISHDOWN_DATA_DIR` | `./data` (from the working directory) | Folder that holds `recipes/` and `images/` |
+| `DISHDOWN_DATA_DIR` | `./data` (from the working directory) | Folder that holds `recipes/`, `images/` and `dishdown.db` |
 | `DISHDOWN_LOCALE` | `en` | Recipe language for parsing and number format: `en` or `pt-PT`. Another value stops the server at startup |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address (`adapter-node`) |
 

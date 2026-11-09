@@ -18,9 +18,11 @@
 		withScaleParam
 	} from '#lib/client/scale.ts';
 	import Icon from './Icon.svelte';
+	import AddToList from './AddToList.svelte';
+	import type { ListRecipe } from '#lib/grocery-types.ts';
 
 	/** Keyed by slug in the route, so every recipe gets fresh scale, checks and cook mode. */
-	let { recipe }: { recipe: RecipeView } = $props();
+	let { recipe, onList }: { recipe: RecipeView; onList: ListRecipe | null } = $props();
 
 	// --- Scaling -------------------------------------------------------------
 	// Read from the URL during render, so the server HTML already shows scaled amounts.
@@ -306,6 +308,9 @@
 					{#if checkedCount > 0}
 						<button type="button" class="link-btn" lang="en" onclick={clearChecks}>Uncheck all</button>
 					{/if}
+				</div>
+				<div class="list-action" lang="en">
+					<AddToList {recipe} {scale} {onList} />
 				</div>
 				{#each recipe.ingredientGroups as group, gi (gi)}
 					{#if group.heading}<h3>{group.heading}</h3>{/if}
@@ -693,6 +698,14 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 1rem;
+	}
+
+	.list-action {
+		margin: 0.25rem 0 0.75rem;
+	}
+
+	.cook-mode .list-action {
+		display: none;
 	}
 
 	.link-btn {
