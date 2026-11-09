@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,7 +7,7 @@ import { ingredientKey } from '@dishdown/core';
 import { parsePlanOp, type PlanData, type PlanOp } from '#lib/plan-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { migrate, SCHEMA_VERSION } from './db.ts';
-import { PlanOpError } from './plan-store.ts';
+import { PlanOpError, RECIPE_FILE_MISSING } from './plan-store.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 
 let app: AppState;
@@ -249,6 +249,39 @@ describe('PlanStore: the shopping list', () => {
 		expect(seen).toEqual([app.plan.revision]);
 		expect(app.plan.week(MON).days[0]!.entries[0]!.onList).toBe(false);
 		stop();
+	});
+});
+
+describe('PlanStore: a note that left the index', () => {
+	it('refuses a scale or Redom change instead of taking the meal off the list', async () => {
+		app.close();
+		const dir = await mkdtemp(join(tmpdir(), 'dd-plan-'));
+		try {
+			await cp(EXAMPLES_DATA_DIR, dir, { recursive: true, filter: (src) => !src.endsWith('.db') });
+			app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, watch: false, log: capturingLogger(), database: ':memory:' });
+			const dinner = addDinner(MON);
+			apply({ op: 'addToList', from: MON, to: MON });
+			expect(quantity(CEBOLA)).toBe(1);
+			// Renamed outside Dishdown (in Obsidian, or a sync tool's temp name).
+			await rename(join(dir, 'recipes', 'Sopa de legumes.md'), join(dir, 'recipes', 'Sopa.md'));
+			await app.index.sync();
+			for (const op of [
+				{ op: 'setScale', id: dinner, scale: 2 },
+				{ op: 'setRedom', id: dinner, portions: 3 }
+			] as const) {
+				expect(() => app.plan.apply(op, null)).toThrow(RECIPE_FILE_MISSING);
+			}
+			const entry = entries(app.plan.week(MON)).find((e) => e.id === dinner)!;
+			expect([entry.scale, entry.redomPortions, entry.onList]).toEqual([1, null, true]);
+			expect(quantity(CEBOLA)).toBe(1);
+			// Removing the meal still works and clears its rows.
+			apply({ op: 'removeEntry', id: dinner });
+			expect(app.grocery.list().items).toEqual([]);
+		} finally {
+			app.close();
+			await rm(dir, { recursive: true, force: true });
+			app = await start();
+		}
 	});
 });
 

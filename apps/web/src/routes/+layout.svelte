@@ -168,13 +168,34 @@
 		outline: none;
 	}
 
-	@media (max-width: 26rem) {
+	@media (max-width: 40rem) {
 		.brand-sub {
 			display: none;
 		}
 
 		.brand-sep {
 			display: none;
+		}
+	}
+
+	/* Four menu items leave no room for the name on a phone (bug bash, 2026-11-09):
+	   the mark stays, and the name stays for screen readers. */
+	@media (max-width: 30rem) {
+		.header-inner {
+			gap: 0.5rem;
+		}
+
+		.brand-name {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		nav a {
+			padding: 0.45rem 0.6rem;
 		}
 	}
 </style>

@@ -44,11 +44,14 @@ interface WindowRow {
 }
 
 /** A request the store refuses, with a message for the client (HTTP 400 or 404). */
+export const RECIPE_FILE_MISSING =
+	'The recipe file of this meal is missing (deleted or renamed outside Dishdown). Nothing was changed: its shopping list items cannot be computed again.';
+
 export class PlanOpError extends Error {
 	override name = 'PlanOpError';
 	constructor(
 		message: string,
-		readonly status: 400 | 404 = 400
+		readonly status: 400 | 404 | 409 = 400
 	) {
 		super(message);
 	}
@@ -265,8 +268,12 @@ export class PlanStore {
 	private syncRows(id: number, userId: string | null, now: string): boolean {
 		if (!this.grocery.hasEntryRows(id)) return false;
 		const row = this.entry(id);
-		const recipe = row.recipe_path === null ? undefined : this.index.byFilePath(row.recipe_path);
-		if (!recipe || row.leftovers_of !== null) return this.grocery.deleteEntryRows([id]);
+		if (row.recipe_path === null || row.leftovers_of !== null) return this.grocery.deleteEntryRows([id]);
+		const recipe = this.index.byFilePath(row.recipe_path);
+		// Without the note the rows cannot be computed again. Deleting them would take
+		// the meal off the list without a word (bug bash, 2026-11-09), so refuse; the
+		// transaction undoes the change to the entry.
+		if (!recipe) throw new PlanOpError(RECIPE_FILE_MISSING, 409);
 		return this.grocery.writeEntryRows(id, recipe, this.factor(row, recipe), userId, now);
 	}
 

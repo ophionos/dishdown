@@ -100,7 +100,11 @@
 		background: var(--surface-2);
 	}
 
+	/* Absolute, so a tall image cannot stretch the 4:3 box (a flex item's
+	   min-height is its content's height; bug bash, 2026-11-09). */
 	.media img {
+		position: absolute;
+		inset: 0;
 		display: block;
 		width: 100%;
 		height: 100%;
