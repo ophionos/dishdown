@@ -74,6 +74,13 @@ export function splitSections(markdown: string): { heading: string | null; level
 	return sections.map((s) => ({ heading: s.heading, level: s.level, body: s.lines.join('\n').trim() }));
 }
 
+/** The plugin writes its history under `## Cook History` (its default heading setting). */
+const PLUGIN_HISTORY_HEADING = 'cook history';
+
+export function isPluginHistoryHeading(heading: string | null): boolean {
+	return heading !== null && heading.trim().toLowerCase() === PLUGIN_HISTORY_HEADING;
+}
+
 export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, locale: string): RecipeView {
 	const plain = renderEnv(index, recipe, false);
 	const timed = renderEnv(index, recipe, true);
@@ -84,11 +91,17 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 		steps: group.steps.map((step) => ({ html: renderMarkdown(step, timed) }))
 	}));
 
-	const sections: RecipeSectionView[] = splitSections(recipe.trailingMd).map((s) => ({
-		heading: s.heading,
-		level: s.level,
-		html: s.body ? renderMarkdown(s.body, timed) : ''
-	}));
+	const history = cookHistoryView(index, recipe);
+	const sections: RecipeSectionView[] = splitSections(recipe.trailingMd)
+		// The plugin's generated body section repeats the frontmatter history
+		// (DESIGN.md §11 step 6, Decided): hide it on the page when the history
+		// shows. The note itself is not changed.
+		.filter((s) => history.length === 0 || !isPluginHistoryHeading(s.heading))
+		.map((s) => ({
+			heading: s.heading,
+			level: s.level,
+			html: s.body ? renderMarkdown(s.body, timed) : ''
+		}));
 
 	return {
 		slug: recipe.slug,
@@ -116,7 +129,7 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 		instructionGroups,
 		sections,
 		warnings: recipe.warnings,
-		history: cookHistoryView(index, recipe),
+		history,
 		modified: recipe.mtimeMs
 	};
 }

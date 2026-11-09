@@ -343,12 +343,20 @@ New in Dishdown:
      (`suggester_mode`, migration 3). The panel opens from a slot's add form, and the
      mode choice is remembered per device. A recipe without a total time is not hidden
      by a window. An "away" slot gets no suggestions.
-   - **Proposed** (built in 6b, against the plugin): a date field scores as its day number, so a
+   - **Decided** (user, 2026-11-09; built in 6b, against the plugin): a date field scores as its day number, so a
      later date is a higher value. The plugin scored "days since today", which turned
      the date rules round: "Rediscover" (`lastMade` favor-low, meant to favor neglected
      recipes) put the recipe made yesterday first.
-   - **Open:** a mode editor (add, edit, reorder, delete modes and pick the default).
-     The API and the table support it; the UI and its place are not decided.
+   - **Decided** (user, 2026-11-09): a mode editor (add, edit filters and rules,
+     reorder, delete and pick the default) on a `/settings` page, as a 6b follow-up
+     commit before 6c.
+   - **Decided** (user, 2026-11-09): when a note has frontmatter cook history, the
+     recipe page hides the plugin's generated `## Cook History` body section. The file
+     is not changed.
+   - **Decided** (user, 2026-11-09): a cook photo file in `images/cooked/` is deleted
+     when its entry is deleted, or an edit replaces or removes it, and no other
+     entry refers to it. A file left by an upload whose history save then failed is
+     not cleaned up.
 7. Auth modes beyond `none`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.

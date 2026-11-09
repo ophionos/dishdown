@@ -184,6 +184,12 @@ the data, and offline against the build.
   server-made name in `images/cooked/`). adapter-node's `BODY_SIZE_LIMIT` is 512K by
   default, so the page resizes photos (`lib/client/photo-resize.ts`). The dev server
   has no body limit: test large uploads on the build.
+- A photo file that an edit or delete leaves without an entry is deleted after the
+  write and sync, unless another note refers to it. Only names that match
+  `PHOTO_PATH` are deleted. A file from an upload whose history save failed stays.
+- When frontmatter history exists, `buildRecipeView` drops the plugin's
+  `## Cook History` body section from the page (`isPluginHistoryHeading`). The file
+  keeps it.
 - The recipe page load calls `depends('dishdown:recipe')`. The worker saves the
   recipe page and its `__data.json` again after a history POST.
 
@@ -195,8 +201,7 @@ the data, and offline against the build.
   over). `discovery/field-discovery.ts` (`discoverFieldTypes`) infers field types from
   the index's frontmatter.
 - **Dates score as day numbers (later = higher).** The plugin used "days since today",
-  which inverted every date rule. This is **Proposed** in `DESIGN.md` §11 step 6;
-  the user has not confirmed it yet.
+  which inverted every date rule. **Decided** in `DESIGN.md` §11 step 6.
 - Rule fields read the raw frontmatter key (`lastMade`, `favorite`, `cookedCount`), as
   in the plugin. The info tokens resolve aliases; the scores do not.
 - Server: migration 3 (`suggester_mode`, filters and rules as JSON) and

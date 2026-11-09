@@ -8,9 +8,14 @@
  * before it answers, so the page that asked sees the new history at once
  * (the plugin's history dialog once showed "no history" because its metadata
  * cache lagged behind the write).
+ *
+ * A photo file that an edit or a delete leaves without an entry is deleted
+ * after the note is written (DESIGN.md §11 step 6, Decided), unless another
+ * note still refers to it. Only server-made names under `images/cooked/` are
+ * ever deleted.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
 	FrontmatterWriteError,
@@ -21,7 +26,7 @@ import {
 	type CookHistoryEntry,
 	type RecipeBoxSettings
 } from '@dishdown/core';
-import { COOK_PHOTO_DIR, MAX_PHOTO_BYTES, PHOTO_TYPES, type CookHistoryView, type HistoryOp } from '#lib/history-types.ts';
+import { COOK_PHOTO_DIR, MAX_PHOTO_BYTES, PHOTO_PATH, PHOTO_TYPES, type CookHistoryView, type HistoryOp } from '#lib/history-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import type { RecipeStore } from './recipe-store.ts';
 
@@ -73,7 +78,7 @@ export class CookHistoryStore {
 		const path = recipe.path;
 		if (op.op !== 'delete' && 'photo' in op && op.photo) await this.requirePhoto(op.photo);
 
-		await this.serial(path, async () => {
+		const dropped = await this.serial(path, async () => {
 			let text: string;
 			try {
 				text = await this.store.read(path);
@@ -82,7 +87,8 @@ export class CookHistoryStore {
 			}
 			const { data, error } = parseFrontmatter(text);
 			if (error) throw new HistoryOpError(`The note's frontmatter does not parse, so it was not changed: ${error}`, 409);
-			let entries: CookHistoryEntry[] = readCookHistory(data);
+			const before: CookHistoryEntry[] = readCookHistory(data);
+			let entries = before;
 			switch (op.op) {
 				case 'add':
 					entries = [...entries, { id: newCookHistoryId(), date: op.date, note: op.note, photo: op.photo, by: userId }];
@@ -108,9 +114,12 @@ export class CookHistoryStore {
 				throw e;
 			}
 			await this.store.write(path, next);
+			const kept = new Set(entries.map((e) => e.photo));
+			return [...new Set(before.map((e) => e.photo))].filter((p): p is string => p !== null && !kept.has(p));
 		});
 
 		await this.index.sync();
+		if (dropped.length > 0) await this.deleteUnusedPhotos(dropped);
 		const updated = this.index.byFilePath(path);
 		return updated ? cookHistoryView(this.index, updated) : [];
 	}
@@ -132,6 +141,25 @@ export class CookHistoryStore {
 		await this.index.sync(); // the attachment scan learns the new file
 		const path = `${COOK_PHOTO_DIR}/${name}`;
 		return { path, url: this.index.attachments?.resolveUrl(path, '') ?? null };
+	}
+
+	/** Deletes the photo files that no note refers to any more. Runs after the index sync. */
+	private async deleteUnusedPhotos(paths: string[]): Promise<void> {
+		const used = new Set<string>();
+		for (const r of this.index.all()) {
+			for (const e of readCookHistory(r.frontmatter)) if (e.photo) used.add(e.photo);
+		}
+		let deleted = false;
+		for (const p of paths) {
+			if (!PHOTO_PATH.test(p) || used.has(p)) continue;
+			try {
+				await unlink(join(this.dataDir, ...p.split('/')));
+				deleted = true;
+			} catch {
+				// Already gone, or locked: the history is saved either way.
+			}
+		}
+		if (deleted) await this.index.sync(); // the attachment scan forgets the file
 	}
 
 	private async requirePhoto(path: string): Promise<void> {

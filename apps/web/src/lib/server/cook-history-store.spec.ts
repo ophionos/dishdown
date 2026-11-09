@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 let dir: string;
 let app: AppState;
 const SOPA = 'sopa-de-legumes'; // CRLF on disk
+const ARROZ = 'arroz-de-tomate-com-ovo';
 const SOPA_FILE = () => join(dir, 'recipes', 'Sopa de legumes.md');
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 
@@ -78,6 +79,44 @@ describe('CookHistoryStore', () => {
 		expect(entry).toMatchObject({ photo: path, photoUrl: `/${path}` });
 		const removed = await app.history.apply(SOPA, { op: 'edit', id: entry!.id, date: '2026-11-09', note: '', photo: null }, null);
 		expect(removed[0]!.photo).toBeNull();
+	});
+
+	it('deletes a photo file when an edit replaces or removes it, or its entry is deleted', async () => {
+		const file = (p: string) => join(dir, ...p.split('/'));
+		const exists = (p: string) => stat(file(p)).then(() => true, () => false);
+		const first = (await app.history.savePhoto(JPEG, 'image/jpeg')).path;
+		const second = (await app.history.savePhoto(JPEG, 'image/jpeg')).path;
+		const [entry] = await app.history.apply(SOPA, { op: 'add', date: '2026-11-09', note: '', photo: first }, null);
+		// Replace: the first file goes.
+		await app.history.apply(SOPA, { op: 'edit', id: entry!.id, date: '2026-11-09', note: '', photo: second }, null);
+		expect(await exists(first)).toBe(false);
+		expect(await exists(second)).toBe(true);
+		// An edit that does not name the photo keeps it.
+		await app.history.apply(SOPA, { op: 'edit', id: entry!.id, date: '2026-11-08', note: 'x' }, null);
+		expect(await exists(second)).toBe(true);
+		// Delete the entry: the second file goes too.
+		await app.history.apply(SOPA, { op: 'delete', id: entry!.id }, null);
+		expect(await exists(second)).toBe(false);
+	});
+
+	it('keeps a photo file that another note still refers to', async () => {
+		const shared = (await app.history.savePhoto(JPEG, 'image/jpeg')).path;
+		const [a] = await app.history.apply(SOPA, { op: 'add', date: '2026-11-09', note: '', photo: shared }, null);
+		await app.history.apply(ARROZ, { op: 'add', date: '2026-11-09', note: '', photo: shared }, null);
+		await app.history.apply(SOPA, { op: 'delete', id: a!.id }, null);
+		expect(await stat(join(dir, ...shared.split('/'))).then(() => true, () => false)).toBe(true);
+	});
+
+	it('hides the plugin body section "## Cook History" only when the frontmatter has history', async () => {
+		const text = await readFile(SOPA_FILE(), 'utf8');
+		const eol = text.includes('\r\n') ? '\r\n' : '\n';
+		const body = `${eol}## Cook History${eol}- **2026-08-01:** Nice!${eol}`;
+		await writeFile(SOPA_FILE(), text + body);
+		await app.index.sync();
+		const headings = () => view().sections.map((s) => s.heading);
+		expect(headings()).toContain('Cook History');
+		await app.history.apply(SOPA, { op: 'add', date: '2026-11-09', note: '', photo: null }, null);
+		expect(headings()).not.toContain('Cook History');
 	});
 
 	it('refuses bad photos, missing photos, unknown recipes and unknown entries', async () => {

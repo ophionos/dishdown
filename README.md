@@ -32,7 +32,9 @@ These parts work (`DESIGN.md` §11 steps 3 to 6b):
 
 - cook history on each recipe page: "Mark as cooked" with a date, a note and a photo.
   The browser shrinks the photo to a JPEG under 512 KB before upload. The history is
-  stored in the note's frontmatter, so it stays with the recipe.
+  stored in the note's frontmatter, so it stays with the recipe. A photo file is deleted
+  when its entry is deleted or its photo is replaced. The plugin's `## Cook History` body
+  section is hidden on the page when the frontmatter has a history.
 
 - a meal plan (`/plan`), one week at a time. Each day has the configured meal types
   (Almoço and Jantar for `pt-PT`), each with an optional time window (`13h30~15h`) or
