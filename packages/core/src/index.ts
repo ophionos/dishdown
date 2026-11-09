@@ -97,3 +97,7 @@ export * from './grocery/export-render.ts';
 // Meal plan: calendar dates (UTC arithmetic), meal time windows, the Redom factor.
 export * from './plan/plan-dates.ts';
 export * from './plan/time-window.ts';
+
+// Note writes (§11 step 6a): frontmatter keys in place, and the cook history.
+export * from './note-write/frontmatter-write.ts';
+export * from './cook-history/cook-history.ts';

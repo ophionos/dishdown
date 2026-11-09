@@ -9,6 +9,7 @@
  */
 import type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
 import type { ListRecipe } from './grocery-types.ts';
+import type { CookHistoryView } from './history-types.ts';
 
 export type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta };
 
@@ -109,6 +110,8 @@ export interface RecipeView {
 	sections: RecipeSectionView[];
 	/** Problems found while parsing, for example invalid frontmatter YAML. */
 	warnings: string[];
+	/** Cook history from the frontmatter, newest first. */
+	history: CookHistoryView[];
 	/** File modification time, epoch ms. */
 	modified: number;
 }

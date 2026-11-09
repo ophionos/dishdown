@@ -5,6 +5,7 @@
  * note that links to it. Results are cached per index generation.
  */
 import { distinctFolders, distinctTags } from '@dishdown/core';
+import { cookHistoryView } from './cook-history-store.ts';
 import type {
 	GalleryCard,
 	GalleryPageData,
@@ -115,6 +116,7 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 		instructionGroups,
 		sections,
 		warnings: recipe.warnings,
+		history: cookHistoryView(index, recipe),
 		modified: recipe.mtimeMs
 	};
 }

@@ -5,7 +5,7 @@ The recipes are plain Markdown files on disk.
 
 ## Status
 
-The read-only app works (`DESIGN.md` §11 step 3):
+These parts work (`DESIGN.md` §11 steps 3 to 6a):
 
 - a recipe gallery with search, tag and folder filters, and sorting;
 - a recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
@@ -29,6 +29,10 @@ The read-only app works (`DESIGN.md` §11 step 3):
   HTTPS or on `localhost`, so serve it with `tailscale serve` or another HTTPS proxy.
   The web manifest has only an SVG icon: Chrome can install the app, but iOS needs a PNG
   icon, which is not there yet.
+
+- cook history on each recipe page: "Mark as cooked" with a date, a note and a photo.
+  The browser shrinks the photo to a JPEG under 512 KB before upload. The history is
+  stored in the note's frontmatter, so it stays with the recipe.
 
 - a meal plan (`/plan`), one week at a time. Each day has the configured meal types
   (Almoço and Jantar for `pt-PT`), each with an optional time window (`13h30~15h`) or
@@ -60,7 +64,10 @@ $DISHDOWN_DATA_DIR/
 Back up the whole folder, with the server stopped. While it runs, SQLite keeps recent
 writes in `dishdown.db-wal`, so a plain file copy can miss them or catch a half-written
 page. For a backup without a stop, use `sqlite3 dishdown.db ".backup backup.db"`.
-Dishdown never writes to `recipes/` yet.
+Dishdown writes to `recipes/` only to change a recipe's cook history, and then only the
+frontmatter: the `cookHistory` list, `lastMade` and the cooked count. Every other line stays
+as it was. A write goes to a temp file first and then replaces the note. Cook photos go
+to `images/cooked/`.
 
 Both formats work: RecipeMD (`---` dividers) and heading-based notes (`## Ingredients` /
 `## Instructions`). The server watches the folder, so new or changed files show up after a
@@ -74,6 +81,7 @@ server once after you create it.
 | `DISHDOWN_DATA_DIR` | `./data` (from the working directory) | Folder that holds `recipes/`, `images/` and `dishdown.db` |
 | `DISHDOWN_LOCALE` | `en` | Recipe language for parsing and number format: `en` or `pt-PT`. Another value stops the server at startup |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address (`adapter-node`) |
+| `BODY_SIZE_LIMIT` | `512K` | Largest request body (`adapter-node`). Cook photos are resized to fit the default; the server refuses a photo above 512 KB in any case |
 
 ## Development
 

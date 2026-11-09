@@ -32,8 +32,8 @@ plugin with 0 differences on all 677 corpus lines.
 - `src/frontmatter.ts` reads frontmatter from note text with the `yaml` package (core's
   only runtime dependency). It replaces Obsidian's metadata cache. `frontmatterTags`
   removes a leading `#`.
-- `npm run baselines` runs `packages/core/tests/corpus/baselines.test.ts` over
-  `fixtures/corpus/` (gitignored, copied from the scratch vault). Without the folder it
+- `npm run baselines` runs `packages/core/tests/corpus/` (the parser baselines and,
+  since step 6a, the note writer round trip) over `fixtures/corpus/` (gitignored, copied from the scratch vault). Without the folder it
   skips with a warning. The scratch vault now holds 71 files (26 CRLF), not 67. 70 of
   them give the 677 lines. The 71st uses `## Ingredientes`, which the plugin harness also
   skipped. The result matches the plugin: 510 / 376 / 0 cup / 0 q.b. / 364 keys.
@@ -130,8 +130,8 @@ emulation does not cover the worker's own requests).
   `.finally`).
 - Auth (step 7) must clear the `dishdown-pages-*` caches and the queue on sign-out.
 
-§11 step 5 (dated meal plan, time windows, Redom) is built, 2026-11-09. Not committed
-yet. Checked in headless Chrome against `npm run dev:pt` (no hydration warnings) and
+§11 step 5 (dated meal plan, time windows, Redom) is done and committed (`abb8fe3`),
+2026-11-09. Checked in headless Chrome against `npm run dev:pt` (no hydration warnings) and
 offline against the build.
 
 - Dates are `YYYY-MM-DD` strings with UTC arithmetic: `packages/core/src/plan/`
@@ -155,6 +155,37 @@ offline against the build.
 - API: `GET`/`POST /api/plan?week=` (answers with that week), SSE at
   `GET /api/plan/events`. The page calls `depends('dishdown:plan')`. Plan changes need
   a connection; nothing is queued offline.
+
+§11 step 6a (cook history and the frontmatter writer) is done and committed, 2026-11-09.
+Checked in headless Chrome against `npm run dev:pt` on a temp copy of
+the data, and offline against the build.
+
+- **Dev writes go to the data folder.** `npm run dev` points at the committed
+  `examples/data`. For any check that writes notes, start it with `DISHDOWN_DATA_DIR`
+  set to a temp copy. Server specs copy `examples/data` to a temp folder too.
+- `packages/core/src/note-write/frontmatter-write.ts`: `setFrontmatterKeys(text,
+  edits)` replaces only the lines of the keys it changes and appends new keys at the
+  end of the block. The body is never touched. It reads the result back and throws
+  `FrontmatterWriteError` when a key does not read back as given. Do not re-serialise
+  the whole block: `yaml` changes 2 of 71 corpus blocks (`type: ` loses its space).
+- Trap: a regex over lines that keep their `\n` must match the line break
+  explicitly. `$` without `/m` matches only at the end of the string, so `tags:\n`
+  was not seen as a key.
+- `packages/core/src/cook-history/`: entries `{ id, date, note, photo?, by? }`, newest
+  first. Each write also sets `lastMade` and the cooked count; the count goes to the
+  alias the note already uses. With no entries, the three keys are removed, so add and
+  remove gives back the original bytes. The plugin's generated `## Cook History` body
+  section is left alone.
+- Server: `lib/server/cook-history-store.ts` (one write per note at a time, read and
+  write in one call, then `index.sync()` before it answers). `FsRecipeStore.write` is
+  atomic: a temp file whose name starts with "." (skipped by the index), then rename.
+- API: `POST /api/recipes/[slug]/history` (a `HistoryOp`, `lib/history-types.ts`) and
+  `POST /api/photos` (the raw image body, not a form; checked by its first bytes; a
+  server-made name in `images/cooked/`). adapter-node's `BODY_SIZE_LIMIT` is 512K by
+  default, so the page resizes photos (`lib/client/photo-resize.ts`). The dev server
+  has no body limit: test large uploads on the build.
+- The recipe page load calls `depends('dishdown:recipe')`. The worker saves the
+  recipe page and its `__data.json` again after a history POST.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

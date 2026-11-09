@@ -1,0 +1,374 @@
+<script lang="ts">
+	import { invalidate } from '$app/navigation';
+	import { todayPlanDate } from '@dishdown/core';
+	import type { CookHistoryView, HistoryOp } from '#lib/history-types.ts';
+	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
+	import { resizePhoto } from '#lib/client/photo-resize.ts';
+	import Icon from './Icon.svelte';
+
+	let { slug, locale, history: initial }: { slug: string; locale: string; history: CookHistoryView[] } = $props();
+
+	// Follows the page data, and takes the history each POST answers with.
+	let history = $derived(initial);
+	let busy = $state(false);
+	let errorMessage = $state('');
+
+	// The open form: 'new', an entry id, or null.
+	let editing = $state<string | null>(null);
+	let date = $state('');
+	let note = $state('');
+	let photoFile = $state<File | null>(null);
+	let removePhoto = $state(false);
+	let confirmDelete = $state<string | null>(null);
+
+	const dateFormat = $derived(
+		new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
+	);
+
+	function formatDate(value: string): string {
+		return dateFormat.format(new Date(`${value}T00:00:00Z`));
+	}
+
+	function open(entry: CookHistoryView | null): void {
+		errorMessage = '';
+		confirmDelete = null;
+		editing = entry?.id ?? 'new';
+		// "Today" is the device's date: the form opens only after a click, so
+		// this never runs during server rendering.
+		date = entry?.date ?? todayPlanDate();
+		note = entry?.note ?? '';
+		photoFile = null;
+		removePhoto = false;
+	}
+
+	async function uploadPhoto(file: File): Promise<string> {
+		let blob: Blob;
+		try {
+			blob = await resizePhoto(file);
+		} catch {
+			throw new Error('This file could not be read as an image.');
+		}
+		let res: Response;
+		try {
+			res = await fetch('/api/photos', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+		} catch {
+			throw new ListRequestError('No connection to the server. Nothing was saved.', 0);
+		}
+		if (!res.ok) {
+			const body = (await res.json().catch(() => null)) as { message?: string } | null;
+			throw new Error(body?.message ?? `The server refused the photo (HTTP ${res.status}).`);
+		}
+		return ((await res.json()) as { path: string }).path;
+	}
+
+	async function run(op: HistoryOp): Promise<boolean> {
+		busy = true;
+		errorMessage = '';
+		try {
+			const result = await postOp<{ history: CookHistoryView[] }>(`/api/recipes/${encodeURIComponent(slug)}/history`, op);
+			history = result.history;
+			// The header badges (cooked count, last made) come from the page data.
+			void invalidate('dishdown:recipe');
+			return true;
+		} catch (e) {
+			errorMessage =
+				e instanceof ListRequestError && e.status === 0
+					? 'You are offline. The cook history needs a connection.'
+					: e instanceof Error
+						? e.message
+						: String(e);
+			return false;
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function save(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (busy || editing === null) return;
+		busy = true;
+		let photo: string | null | undefined = undefined;
+		try {
+			if (photoFile) photo = await uploadPhoto(photoFile);
+			else if (removePhoto) photo = null;
+		} catch (e) {
+			busy = false;
+			errorMessage =
+				e instanceof ListRequestError && e.status === 0
+					? 'You are offline. The cook history needs a connection.'
+					: e instanceof Error
+						? e.message
+						: String(e);
+			return;
+		}
+		const op: HistoryOp =
+			editing === 'new'
+				? { op: 'add', date, note, photo: photo ?? null }
+				: photo === undefined
+					? { op: 'edit', id: editing, date, note }
+					: { op: 'edit', id: editing, date, note, photo };
+		if (await run(op)) editing = null;
+	}
+
+	async function remove(id: string): Promise<void> {
+		if (confirmDelete !== id) {
+			confirmDelete = id;
+			return;
+		}
+		confirmDelete = null;
+		if (await run({ op: 'delete', id })) editing = null;
+	}
+</script>
+
+{#snippet form(entry: CookHistoryView | null)}
+	<form class="entry-form" onsubmit={save}>
+		<div class="row">
+			<label>
+				<span lang="en">Date</span>
+				<input type="date" bind:value={date} required />
+			</label>
+			<label class="photo">
+				<span lang="en">{entry?.photo ? 'Replace photo' : 'Photo'}</span>
+				<input
+					type="file"
+					accept="image/*"
+					onchange={(e) => (photoFile = e.currentTarget.files?.[0] ?? null)}
+				/>
+			</label>
+		</div>
+		<label class="note">
+			<span lang="en">Note</span>
+			<textarea rows="2" maxlength="2000" bind:value={note} placeholder="How did it go?"></textarea>
+		</label>
+		{#if entry?.photo && !photoFile}
+			<label class="check" lang="en"><input type="checkbox" bind:checked={removePhoto} /> Remove the photo</label>
+		{/if}
+		<div class="row actions" lang="en">
+			<button type="submit" class="btn primary" disabled={busy || date === ''}>
+				{busy ? 'Saving…' : entry ? 'Save' : 'Add to history'}
+			</button>
+			<button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button>
+		</div>
+	</form>
+{/snippet}
+
+<section id="history" class="history" aria-labelledby="history-title">
+	<div class="head">
+		<h2 id="history-title" lang="en">Cook history</h2>
+		{#if editing !== 'new'}
+			<button type="button" class="btn" lang="en" onclick={() => open(null)}>
+				<Icon name="chef" /> Mark as cooked
+			</button>
+		{/if}
+	</div>
+
+	{#if errorMessage}
+		<p class="error" role="alert" lang="en">{errorMessage}</p>
+	{/if}
+
+	{#if editing === 'new'}
+		{@render form(null)}
+	{/if}
+
+	{#if history.length === 0}
+		{#if editing !== 'new'}<p class="muted" lang="en">Not cooked yet.</p>{/if}
+	{:else}
+		<ol class="entries">
+			{#each history as entry (entry.id)}
+				<li>
+					{#if editing === entry.id}
+						{@render form(entry)}
+					{:else}
+						<div class="entry">
+							{#if entry.photoUrl}
+								<a class="thumb" href={entry.photoUrl} target="_blank" rel="noopener">
+									<img src={entry.photoUrl} alt={`Photo from ${formatDate(entry.date)}`} loading="lazy" />
+								</a>
+							{/if}
+							<div class="text">
+								<time datetime={entry.date}>{formatDate(entry.date)}</time>
+								{#if entry.note}<p class="note-text">{entry.note}</p>{/if}
+							</div>
+							<div class="entry-actions" lang="en">
+								<button type="button" class="link-btn" disabled={busy} onclick={() => open(entry)}>Edit</button>
+								<button
+									type="button"
+									class="link-btn danger"
+									disabled={busy}
+									onclick={() => remove(entry.id)}
+									onblur={() => (confirmDelete = null)}
+								>
+									{confirmDelete === entry.id ? 'Click again to delete' : 'Delete'}
+								</button>
+							</div>
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</section>
+
+<style>
+	.history {
+		margin-top: 2rem;
+	}
+
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+	}
+
+	h2 {
+		margin: 0;
+	}
+
+	.muted {
+		color: var(--text-muted);
+	}
+
+	.error {
+		margin: 0.75rem 0 0;
+		padding: 0.6rem 0.9rem;
+		border-radius: var(--radius);
+		background: var(--done-soft);
+		color: var(--done);
+		font-weight: 550;
+	}
+
+	.entries {
+		list-style: none;
+		margin: 0.75rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 0.6rem;
+	}
+
+	.entry {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.85rem;
+		padding: 0.7rem 0.85rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+	}
+
+	.thumb img {
+		display: block;
+		width: 4.5rem;
+		height: 4.5rem;
+		object-fit: cover;
+		border-radius: var(--radius-s);
+	}
+
+	.text {
+		flex: 1;
+		min-width: 0;
+	}
+
+	time {
+		font-weight: 650;
+	}
+
+	.note-text {
+		margin: 0.2rem 0 0;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	.entry-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.15rem;
+	}
+
+	.entry-form {
+		display: grid;
+		gap: 0.6rem;
+		margin-top: 0.75rem;
+		padding: 0.85rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.6rem 1rem;
+	}
+
+	label {
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.9rem;
+		font-weight: 550;
+	}
+
+	label.check {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-weight: 500;
+	}
+
+	.photo {
+		min-width: 0;
+	}
+
+	.photo input {
+		max-width: 100%;
+		font-size: 0.85rem;
+	}
+
+	input[type='date'],
+	textarea {
+		padding: 0.4rem 0.6rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-s);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+	}
+
+	textarea {
+		resize: vertical;
+	}
+
+	.link-btn {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font-size: 0.875rem;
+		font-weight: 600;
+		padding: 0.25rem;
+		cursor: pointer;
+		border-radius: var(--radius-s);
+	}
+
+	.link-btn:hover {
+		text-decoration: underline;
+	}
+
+	.link-btn.danger {
+		color: var(--done);
+	}
+
+	@media (max-width: 30rem) {
+		.entry {
+			flex-wrap: wrap;
+		}
+
+		.entry-actions {
+			flex-direction: row;
+			width: 100%;
+			justify-content: flex-end;
+		}
+	}
+</style>

@@ -16,6 +16,7 @@ import { existsSync } from 'node:fs';
 import { DEFAULT_SETTINGS, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
+import { CookHistoryStore } from './cook-history-store.ts';
 import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
@@ -30,6 +31,7 @@ export interface AppState {
 	watcher: WatchHandle | null;
 	grocery: GroceryStore;
 	plan: PlanStore;
+	history: CookHistoryStore;
 	/** Stops the watcher and closes the database. */
 	close(): void;
 }
@@ -54,7 +56,8 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	}
 
 	const attachments = new AttachmentIndex(config.imagesDir, config.recipesDir);
-	const index = new RecipeIndex(new FsRecipeStore(config.recipesDir), settings, attachments, log);
+	const recipeStore = new FsRecipeStore(config.recipesDir);
+	const index = new RecipeIndex(recipeStore, settings, attachments, log);
 	const started = performance.now();
 	const result = await index.sync();
 	log.info(
@@ -67,6 +70,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const db = openDatabase(options.database ?? config.dbPath);
 	const grocery = new GroceryStore(db, settings, index);
 	const plan = new PlanStore(db, settings, index, grocery);
+	const history = new CookHistoryStore(index, recipeStore, settings, config.dataDir);
 	return {
 		config,
 		settings,
@@ -74,6 +78,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		watcher,
 		grocery,
 		plan,
+		history,
 		close() {
 			watcher?.close();
 			db.close();

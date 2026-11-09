@@ -19,6 +19,7 @@
 	} from '#lib/client/scale.ts';
 	import Icon from './Icon.svelte';
 	import AddToList from './AddToList.svelte';
+	import CookHistory from './CookHistory.svelte';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 
 	/** Keyed by slug in the route, so every recipe gets fresh scale, checks and cook mode. */
@@ -297,6 +298,7 @@
 			<a href="#ingredients">Ingredients</a>
 			<a href="#method">Method</a>
 			{#if notesHeading}<a href="#notes" lang={recipe.locale}>{notesHeading}</a>{/if}
+			<a href="#history">History</a>
 		</nav>
 	{/if}
 
@@ -371,6 +373,8 @@
 					<div class="prose">{@html durationSpansToButtons(section.html)}</div>
 				</section>
 			{/each}
+
+			<CookHistory slug={recipe.slug} locale={recipe.locale} history={recipe.history} />
 		</div>
 	</div>
 </article>

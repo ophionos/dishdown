@@ -6,6 +6,7 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, depends }): Promise<RecipePageData> => {
 	depends('dishdown:list');
+	depends('dishdown:recipe');
 	const { index, config, grocery } = await getApp();
 	const recipe = recipePageView(index, params.slug, config.locale);
 	if (!recipe) error(404, 'Recipe not found');

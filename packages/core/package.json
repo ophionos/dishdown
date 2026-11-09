@@ -16,7 +16,7 @@
 		"typecheck": "tsc -p tsconfig.json",
 		"typecheck:tests": "tsc -p tsconfig.tests.json",
 		"test": "vitest run",
-		"baselines": "vitest run tests/corpus/baselines.test.ts --reporter=verbose"
+		"baselines": "vitest run tests/corpus/ --reporter=verbose"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",

@@ -327,6 +327,18 @@ New in Dishdown:
      Each planned meal is its own source on the list, so removing it from the plan removes
      its lines.
 6. Suggester, import, editing, cook history, sharing.
+   **Decided** (user, 2026-11-09):
+   - **Five commits**, each verified before the next: **6a** cook history and the
+     frontmatter writer, **6b** suggester, **6c** structured editor, **6d** import,
+     **6e** share links. The suggester needs the history ("least recent", "never made").
+   - **A cook history photo is a frontmatter field** of its entry (`photo:
+     images/<file>`, beside `id`, `date` and `note`). The file is in `/data/images`.
+     Dishdown does not write the plugin's generated `## Cook History` body section.
+   - **The suggester works per meal slot.** "Suggest" on a slot of `/plan` ranks recipes
+     with the plugin's modes (stored in SQLite) and hides recipes longer than that
+     slot's window.
+   - **No git auto-commit of `recipes/` for now.** Writes are atomic (temp file, then
+     rename). The `/data` backup is the safety net.
 7. Auth modes beyond `none`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.

@@ -69,11 +69,12 @@ self.addEventListener('fetch', (event) => {
 	const request = event.request;
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;
-	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan')) {
+	const historyOf = /^\/api\/recipes\/([^/]+)\/history$/.exec(url.pathname)?.[1];
+	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || historyOf)) {
 		// Sent as is. A connection failure reaches the page as before.
 		event.respondWith(
 			fetch(request).then((response) => {
-				if (response.ok) event.waitUntil(refreshPages());
+				if (response.ok) event.waitUntil(historyOf ? refreshPage(`/recipes/${historyOf}`) : refreshPages());
 				return response;
 			})
 		);
@@ -252,6 +253,13 @@ function refreshPages(): Promise<void> {
 		refreshing = null;
 	});
 	return refreshing;
+}
+
+/** Saves one page and its `__data.json` afresh (a recipe after a cook history change). */
+async function refreshPage(path: string): Promise<void> {
+	const cache = await caches.open(PAGE_CACHE);
+	await save(cache, path);
+	await save(cache, dataPath(path));
 }
 
 let warming: Promise<void> | null = null;

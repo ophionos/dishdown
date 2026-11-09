@@ -126,6 +126,8 @@ export class AttachmentIndex {
 		const recipeDir = slash > 0 ? recipePath.slice(0, slash) : '';
 		const besideNote = recipeDir ? normaliseRelative(`${recipeDir}/${target}`) : target;
 		if (besideNote && this.has('recipes', besideNote)) return { root: 'recipes', path: besideNote };
+		// A path relative to the data folder: "images/cooked/x.jpg" (cook history photos).
+		if (target.startsWith('images/') && this.has('images', target.slice(7))) return { root: 'images', path: target.slice(7) };
 		if (this.has('images', target)) return { root: 'images', path: target };
 		if (this.has('recipes', target)) return { root: 'recipes', path: target };
 
