@@ -21,7 +21,7 @@ scaffold was committed on `main` as `3bbc69a` (SvelteKit 2), then moved to Svelt
 Node 26), §7 and the AGPL-3.0 licence. Docker is §11 step 8.
 
 §11 step 2 (parser port) is done and committed, 2026-11-09. Ported output matches the
-plugin with 0 differences on all 677 corpus lines. Next: §11 step 3.
+plugin with 0 differences on all 677 corpus lines.
 
 - `packages/core/src/parser/` is the plugin's `src/parser/` (d5c46b3). Its tests are in
   `packages/core/tests/parser/`. `rescaleIngredientLine` came over too
@@ -37,6 +37,35 @@ plugin with 0 differences on all 677 corpus lines. Next: §11 step 3.
   skips with a warning. The scratch vault now holds 71 files (26 CRLF), not 67. 70 of
   them give the 677 lines. The 71st uses `## Ingredientes`, which the plugin harness also
   skipped. The result matches the plugin: 510 / 376 / 0 cup / 0 q.b. / 364 keys.
+
+§11 step 3 (read-only app) is built and verified locally, 2026-11-09. It is not
+committed yet. It has the recipe index, the gallery, the recipe page, scaling, timers and
+cook mode.
+
+- Env: `DISHDOWN_DATA_DIR` (default `./data` from the working directory; recipes in
+  `recipes/**/*.md`, images in `images/`) and `DISHDOWN_LOCALE` (default `en`;
+  the household uses `pt-PT`). An unknown locale stops the server at startup.
+- Dev: `npm run dev` (or `npm run dev:pt`) from the root. `scripts/dev.mjs` points
+  `DISHDOWN_DATA_DIR` at `examples/data` (synthetic recipes; `examples/** -text` keeps the
+  CRLF sample). The runtime default stays `./data`.
+- Server side: `apps/web/src/lib/server/` (index, watcher, markdown-it rendering, slugs,
+  images). The page data types are in `apps/web/src/lib/recipe-types.ts`.
+- Client logic (pure, tested in `*.spec.ts`): `apps/web/src/lib/client/`.
+  `timer-math.ts` (timer arithmetic and storage validation), `timers.svelte.ts` (the
+  module-level tray store; localStorage key `dishdown.timers.v1`), `scale.ts` (`?scale=`
+  and scaled lines through core's `formatScaledIngredient`), `duration-buttons.ts`
+  (turns the server's `span.dd-duration` into buttons), `gallery-query.ts`.
+  Components are in `apps/web/src/lib/components/`.
+- Duration and gallery maths come from core: `packages/core/src/timer/` and
+  `packages/core/src/gallery/`. Do not import `parseFrontmatter` (yaml) on the client.
+- Client state from storage loads after mount (in `$effect`), never during render, or
+  hydration breaks. A recipe page is keyed by slug, because a wikilink between recipes
+  reuses the page component.
+- URL updates without a load use `goto(url, { shallow: true, replace: true })`.
+  `replaceState` is deprecated in SvelteKit 3 (a dev console warning). After a shallow
+  change, `page.url` can keep the old URL: browser-only handlers read `location`.
+  `afterNavigate` re-reads URL state for same-route links and skips shallow navigations.
+  `hydration_mismatch` is logged only in dev, so check hydration with `npm run dev`.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

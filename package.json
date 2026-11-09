@@ -12,7 +12,8 @@
 		"apps/*"
 	],
 	"scripts": {
-		"dev": "npm run dev -w @dishdown/web",
+		"dev": "node scripts/dev.mjs",
+		"dev:pt": "node scripts/dev.mjs --locale=pt-PT",
 		"typecheck": "npm run typecheck --workspaces --if-present",
 		"typecheck:tests": "npm run typecheck:tests --workspaces --if-present",
 		"test": "npm run test --workspaces --if-present",

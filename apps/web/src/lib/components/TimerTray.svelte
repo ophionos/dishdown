@@ -1,0 +1,384 @@
+<script lang="ts">
+	import { formatTime } from '@dishdown/core';
+	import { timerStore } from '#lib/client/timers.svelte.ts';
+	import { progress, remainingSeconds, type TimerRecord } from '#lib/client/timer-math.ts';
+	import Icon from './Icon.svelte';
+
+	let collapsed = $state(false);
+	let trayHeight = $state(0);
+
+	const timers = $derived(timerStore.timers);
+	const doneCount = $derived(timers.filter((t) => t.status === 'done').length);
+	/** The running timer that ends first, for the collapsed summary. */
+	const next = $derived(
+		timers
+			.filter((t) => t.status === 'running')
+			.sort((a, b) => (a.endsAt ?? 0) - (b.endsAt ?? 0))[0] ?? null
+	);
+
+	// Pages pad their bottom by the tray's height, so the tray never covers content.
+	$effect(() => {
+		const space = timers.length > 0 ? `${Math.ceil(trayHeight) + 16}px` : '0px';
+		document.documentElement.style.setProperty('--tray-space', space);
+		return () => document.documentElement.style.setProperty('--tray-space', '0px');
+	});
+
+	function seconds(t: TimerRecord): number {
+		return remainingSeconds(t, timerStore.now);
+	}
+
+	function statusText(t: TimerRecord): string {
+		if (t.status === 'done') return 'Done';
+		if (t.status === 'paused') return 'Paused';
+		return 'Running';
+	}
+</script>
+
+<!-- Live regions exist before any timer, so screen readers announce changes. -->
+<div class="visually-hidden" role="status" aria-live="polite">{timerStore.announcement}</div>
+<div class="visually-hidden" aria-live="assertive">{timerStore.alert}</div>
+
+{#if timers.length > 0}
+	<section class="tray" class:collapsed aria-label="Timers" bind:offsetHeight={trayHeight}>
+		<header class="tray-head">
+			<h2 class="tray-title">
+				<Icon name="timer" />
+				Timers <span class="count">{timers.length}</span>
+			</h2>
+			{#if collapsed && next}
+				<span class="summary" aria-hidden="true">{formatTime(seconds(next))}</span>
+			{:else if collapsed && doneCount > 0}
+				<span class="summary is-done" aria-hidden="true">Done</span>
+			{/if}
+			<div class="tray-actions">
+				{#if doneCount > 0 && !collapsed}
+					<button type="button" class="link-btn" onclick={() => timerStore.clearFinished()}>
+						Clear finished
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="icon-btn small"
+					aria-expanded={!collapsed}
+					aria-controls="timer-list"
+					onclick={() => (collapsed = !collapsed)}
+				>
+					<span class="visually-hidden">{collapsed ? 'Show timers' : 'Hide timers'}</span>
+					<svg viewBox="0 0 24 24" aria-hidden="true" class="chevron" class:up={collapsed}>
+						<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+				</button>
+			</div>
+		</header>
+
+		<ul id="timer-list" class="timer-list" hidden={collapsed}>
+			{#each timers as t (t.id)}
+				{@const secs = seconds(t)}
+				<li class="timer" class:is-done={t.status === 'done'} class:is-paused={t.status === 'paused'}>
+					<div class="timer-main">
+						<span class="time" role="timer" aria-label="{formatTime(secs)} left, {statusText(t)}">
+							{t.status === 'done' ? '00:00' : formatTime(secs)}
+						</span>
+						<div class="timer-text">
+							<a class="recipe" href={t.href}>{t.recipeTitle}</a>
+							<span class="label" title={t.label}>{t.label}</span>
+						</div>
+					</div>
+					<div
+						class="bar"
+						role="progressbar"
+						aria-label="Progress of {t.label}"
+						aria-valuemin={0}
+						aria-valuemax={100}
+						aria-valuenow={Math.round(progress(t, timerStore.now) * 100)}
+					>
+						<span style:transform="scaleX({progress(t, timerStore.now)})"></span>
+					</div>
+					<div class="controls">
+						{#if t.status === 'running'}
+							<button type="button" class="icon-btn small" onclick={() => timerStore.pause(t.id)}>
+								<Icon name="pause" /><span class="visually-hidden">Pause {t.label}</span>
+							</button>
+						{:else if t.status === 'paused'}
+							<button type="button" class="icon-btn small primary" onclick={() => timerStore.resume(t.id)}>
+								<Icon name="play" /><span class="visually-hidden">Resume {t.label}</span>
+							</button>
+						{:else}
+							<span class="done-text">Done</span>
+						{/if}
+						<button type="button" class="chip-btn" onclick={() => timerStore.add(t.id, 60)}>
+							+1 min<span class="visually-hidden">{` for ${t.label}`}</span>
+						</button>
+						<button type="button" class="icon-btn small" onclick={() => timerStore.reset(t.id)}>
+							<Icon name="reset" /><span class="visually-hidden">Reset {t.label}</span>
+						</button>
+						<button type="button" class="icon-btn small" onclick={() => timerStore.dismiss(t.id)}>
+							<Icon name="close" /><span class="visually-hidden">Dismiss {t.label}</span>
+						</button>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+<style>
+	.tray {
+		position: fixed;
+		z-index: 40;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		max-height: min(50vh, 26rem);
+		display: flex;
+		flex-direction: column;
+		background: var(--surface);
+		border-top: 1px solid var(--border);
+		box-shadow: var(--shadow-l);
+		border-radius: var(--radius-l) var(--radius-l) 0 0;
+		padding-bottom: env(safe-area-inset-bottom);
+	}
+
+	@media (min-width: 48rem) {
+		.tray {
+			left: auto;
+			right: 1rem;
+			bottom: 1rem;
+			width: 22rem;
+			border: 1px solid var(--border);
+			border-radius: var(--radius-l);
+			padding-bottom: 0;
+		}
+	}
+
+	.tray-head {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5rem 0.5rem 0.5rem 1rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.collapsed .tray-head {
+		border-bottom: 0;
+	}
+
+	.tray-title {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0;
+		font-size: 0.95rem;
+		font-weight: 650;
+	}
+
+	.count {
+		display: inline-grid;
+		place-items: center;
+		min-width: 1.4rem;
+		height: 1.4rem;
+		padding: 0 0.35rem;
+		border-radius: 999px;
+		background: var(--surface-3);
+		font-size: 0.78rem;
+	}
+
+	.summary {
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+		font-weight: 650;
+	}
+
+	.summary.is-done {
+		color: var(--done);
+	}
+
+	.tray-actions {
+		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+
+	.link-btn {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font-size: 0.85rem;
+		font-weight: 600;
+		padding: 0.5rem;
+		cursor: pointer;
+		border-radius: var(--radius-s);
+	}
+
+	.link-btn:hover {
+		text-decoration: underline;
+	}
+
+	.chevron {
+		width: 1.1rem;
+		height: 1.1rem;
+		transition: transform 0.2s ease;
+	}
+
+	.chevron.up {
+		transform: rotate(180deg);
+	}
+
+	.timer-list {
+		list-style: none;
+		margin: 0;
+		padding: 0.25rem 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.timer {
+		padding: 0.6rem 1rem 0.7rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.timer:last-child {
+		border-bottom: 0;
+	}
+
+	.timer-main {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.time {
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+		font-size: 1.6rem;
+		font-weight: 650;
+		letter-spacing: -0.02em;
+		min-width: 5.2ch;
+	}
+
+	.timer-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.3;
+	}
+
+	.recipe {
+		font-weight: 600;
+		font-size: 0.9rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.label {
+		color: var(--text-muted);
+		font-size: 0.85rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.bar {
+		height: 4px;
+		margin: 0.5rem 0;
+		border-radius: 999px;
+		background: var(--surface-3);
+		overflow: hidden;
+	}
+
+	.bar span {
+		display: block;
+		height: 100%;
+		background: var(--herb);
+		transform-origin: left center;
+		transition: transform 0.25s linear;
+	}
+
+	.is-paused .bar span {
+		background: var(--text-muted);
+	}
+
+	.is-paused .time {
+		color: var(--text-muted);
+	}
+
+	.controls {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	.icon-btn.small {
+		width: 2.25rem;
+		height: 2.25rem;
+	}
+
+	.icon-btn.primary {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+
+	.chip-btn {
+		min-height: 2.25rem;
+		padding: 0 0.75rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		background: var(--surface);
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.chip-btn:hover {
+		background: var(--surface-2);
+	}
+
+	.chip-btn {
+		margin-right: auto;
+	}
+
+	.done-text {
+		display: inline-grid;
+		place-items: center;
+		height: 2.25rem;
+		padding: 0 0.75rem;
+		border-radius: 999px;
+		background: var(--done);
+		color: var(--surface);
+		font-weight: 700;
+		font-size: 0.85rem;
+	}
+
+	.is-done {
+		background: var(--done-soft);
+		animation: ring 1.2s ease-in-out infinite;
+	}
+
+	.is-done .time {
+		color: var(--done);
+	}
+
+	.is-done .bar span {
+		background: var(--done);
+	}
+
+	@keyframes ring {
+		0%,
+		100% {
+			box-shadow: inset 4px 0 0 var(--done);
+		}
+		50% {
+			box-shadow: inset 12px 0 0 var(--done);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.is-done {
+			animation: none;
+			box-shadow: inset 6px 0 0 var(--done);
+		}
+	}
+</style>

@@ -1,0 +1,222 @@
+<script lang="ts">
+	import { formatMinutes } from '@dishdown/core';
+	import type { GalleryCard } from '#lib/recipe-types.ts';
+	import Icon from './Icon.svelte';
+
+	let { recipe, lang }: { recipe: GalleryCard; lang: string } = $props();
+
+	const MAX_TAGS = 3;
+	const shownTags = $derived(recipe.tags.slice(0, MAX_TAGS));
+	const hiddenTags = $derived(recipe.tags.length - shownTags.length);
+	const external = $derived(recipe.image !== null && /^https?:\/\//i.test(recipe.image));
+	/** A stable hue per title, for the placeholder. */
+	const hue = $derived(
+		[...recipe.title].reduce((h, ch) => (h * 31 + ch.codePointAt(0)!) % 360, 17)
+	);
+	const initial = $derived([...recipe.title.trim()][0]?.toLocaleUpperCase(lang) ?? '?');
+</script>
+
+<article class="card" {lang}>
+	<div class="media">
+		{#if recipe.image}
+			<img
+				src={recipe.image}
+				alt=""
+				loading="lazy"
+				decoding="async"
+				referrerpolicy={external ? 'no-referrer' : undefined}
+			/>
+		{:else}
+			<div class="placeholder" style:--hue={hue} aria-hidden="true">
+				<span>{initial}</span>
+			</div>
+		{/if}
+		{#if recipe.meta.favorite}
+			<span class="fav" title="Favourite"><Icon name="heart" filled /><span class="visually-hidden">Favourite</span></span>
+		{/if}
+	</div>
+	<div class="body">
+		<h2 class="title"><a href={recipe.href}>{recipe.title}</a></h2>
+		<div class="meta">
+			{#if recipe.totalTime}
+				<span class="time"><Icon name="clock" /> <span class="visually-hidden">Total time</span>{formatMinutes(recipe.totalTime)}</span>
+			{/if}
+			{#if recipe.servings}
+				<span class="time"><Icon name="users" /> <span class="visually-hidden">Servings</span>{recipe.servings}</span>
+			{/if}
+			{#if recipe.rating > 0}
+				<span class="time"><Icon name="star" filled /> <span class="visually-hidden">Rating</span>{recipe.rating}/5</span>
+			{/if}
+		</div>
+		{#if shownTags.length > 0}
+			<ul class="tags" aria-label="Tags">
+				{#each shownTags as tag (tag)}
+					<li>{tag}</li>
+				{/each}
+				{#if hiddenTags > 0}
+					<li class="more">+{hiddenTags}</li>
+				{/if}
+			</ul>
+		{/if}
+	</div>
+</article>
+
+<style>
+	.card {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		overflow: hidden;
+		box-shadow: var(--shadow-s);
+		transition:
+			box-shadow 0.2s ease,
+			transform 0.2s ease,
+			border-color 0.2s ease;
+	}
+
+	.card:hover {
+		box-shadow: var(--shadow);
+		transform: translateY(-2px);
+		border-color: var(--border-strong);
+	}
+
+	/* The whole card is the link's click target; the focus ring goes on the card. */
+	.card:focus-within {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+
+	.title a:focus-visible {
+		outline: none;
+	}
+
+	.media {
+		position: relative;
+		aspect-ratio: 4 / 3;
+		background: var(--surface-2);
+	}
+
+	.media img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.placeholder {
+		width: 100%;
+		height: 100%;
+		display: grid;
+		place-items: center;
+		background:
+			radial-gradient(circle at 30% 25%, hsl(var(--hue) 55% 88% / 0.9), transparent 60%),
+			linear-gradient(135deg, hsl(var(--hue) 40% 82%), hsl(calc(var(--hue) + 40) 45% 74%));
+	}
+
+	.placeholder span {
+		display: grid;
+		place-items: center;
+		width: 4.5rem;
+		height: 4.5rem;
+		border-radius: 50%;
+		background: rgb(255 255 255 / 0.55);
+		box-shadow: inset 0 0 0 6px rgb(255 255 255 / 0.35);
+		color: hsl(var(--hue) 35% 28%);
+		font-size: 2rem;
+		font-weight: 700;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.placeholder {
+			background:
+				radial-gradient(circle at 30% 25%, hsl(var(--hue) 35% 32% / 0.9), transparent 60%),
+				linear-gradient(135deg, hsl(var(--hue) 25% 22%), hsl(calc(var(--hue) + 40) 25% 18%));
+		}
+
+		.placeholder span {
+			background: rgb(0 0 0 / 0.25);
+			box-shadow: inset 0 0 0 6px rgb(255 255 255 / 0.06);
+			color: hsl(var(--hue) 45% 80%);
+		}
+	}
+
+	.fav {
+		position: absolute;
+		top: 0.6rem;
+		right: 0.6rem;
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 50%;
+		background: var(--surface);
+		color: var(--done);
+		box-shadow: var(--shadow-s);
+	}
+
+	.body {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		padding: 0.85rem 1rem 1rem;
+		flex: 1;
+	}
+
+	.title {
+		margin: 0;
+		font-size: 1.05rem;
+		font-weight: 650;
+	}
+
+	.title a {
+		color: var(--text);
+		text-decoration: none;
+	}
+
+	/* Stretch the link over the whole card. */
+	.title a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.85rem;
+		color: var(--text-muted);
+		font-size: 0.875rem;
+	}
+
+	.time {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+	}
+
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		list-style: none;
+		margin: auto 0 0;
+		padding: 0.2rem 0 0;
+	}
+
+	.tags li {
+		padding: 0.1rem 0.55rem;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--text-muted);
+		font-size: 0.78rem;
+		font-weight: 550;
+	}
+
+	.tags .more {
+		background: transparent;
+	}
+</style>

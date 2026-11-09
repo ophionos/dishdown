@@ -68,3 +68,20 @@ export * from './parser/glycemic-match.ts';
 
 // Line rescaling (from the plugin's src/recipe-export).
 export * from './recipe-export/rescale-ingredient-line.ts';
+
+// Ratings, the generic frontmatter filter engine and wikilink stripping.
+export * from './parser/rating-read.ts';
+export * from './discovery/filter-types.ts';
+export * from './discovery/filter-evaluate.ts';
+export * from './utils/wikilink-strip.ts';
+
+// Gallery sort and filter over plain GalleryItem values (server or browser).
+export * from './gallery/gallery-types.ts';
+export * from './gallery/gallery-item.ts';
+export * from './gallery/gallery-sort.ts';
+export * from './gallery/gallery-filters.ts';
+
+// Timers: duration phrases in step text, timer input, display format.
+export * from './timer/duration-detect.ts';
+export * from './timer/parse-duration-input.ts';
+export * from './timer/time-format.ts';

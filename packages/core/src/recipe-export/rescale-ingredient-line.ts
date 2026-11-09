@@ -35,7 +35,7 @@ const LIST_MARKER_RE = /^(\s*(?:[-*+]|\d+\.)\s+(?:\[[ x?]\]\s*)?)/i;
  * the unit. It is found by looking for a preposition sitting immediately in front
  * of the ingredient name instead.
  */
-function recoverJoiner(raw: string, parsed: ParsedIngredient, prepositions: readonly string[]): string {
+export function recoverJoiner(raw: string, parsed: ParsedIngredient, prepositions: readonly string[]): string {
 	// With no unit there is no unit-to-name joint for a preposition to sit in, and
 	// a leading "de" would belong to the name itself ("pão de ló").
 	if (!parsed.unit || prepositions.length === 0) return "";
@@ -45,6 +45,52 @@ function recoverJoiner(raw: string, parsed: ParsedIngredient, prepositions: read
 
 	const haystack = normalisePhrase(raw);
 	return prepositions.find((p) => haystack.includes(` ${normalisePhrase(p)} ${firstWord}`)) ?? "";
+}
+
+/**
+ * Dishdown: the joiner for a parsed line, with the locale's prepositions. The
+ * server calls this once per ingredient and sends the result to the browser,
+ * so the client can scale with formatScaledIngredient and never needs the
+ * vocabulary tables.
+ */
+export function ingredientJoiner(raw: string, parsed: ParsedIngredient, parserOptions: IngredientParserOptions): string {
+	return recoverJoiner(raw, parsed, vocabularyFor(parserOptions).prepositions);
+}
+
+export interface ScaledIngredientOptions {
+	/** From ingredientJoiner, for example "de". Default "". */
+	joiner?: string;
+	/** Between the bounds of a range. Default "-", as in the rewritten line. */
+	rangeSeparator?: string;
+	/** Append the line's #tags. Default true, as in the rewritten line. */
+	includeTags?: boolean;
+}
+
+/**
+ * Dishdown: the text of a parsed ingredient with every amount multiplied, with
+ * no list marker: "3 dentes de alho (picados)". Extracted from
+ * rescaleIngredientLine, which builds its line with this function, so the two
+ * can never disagree. Numbers go through scaleAmount and formatQuantity.
+ * Unlike rescaleIngredientLine, it also rebuilds at multiplier 1 and for a
+ * line with no quantity; callers that want the author's text then should show
+ * the original line.
+ */
+export function formatScaledIngredient(
+	parsed: ParsedIngredient,
+	multiplier: number,
+	options: ScaledIngredientOptions = {},
+): string {
+	// A range is rebuilt as "2-3" and a second measure as "/ 8 oz" so neither
+	// is dropped or pushed into the name when the line is rescaled.
+	const amount = scaleAmount(parsed, multiplier, options.rangeSeparator ?? "-");
+	const altStr = amount.alt ? `/ ${amount.alt.text} ${amount.alt.unit}` : "";
+
+	let line = [amount.text, parsed.unit, altStr, options.joiner ?? "", parsed.name].filter(Boolean).join(" ");
+	if (parsed.note) line += ` (${parsed.note})`;
+	if (options.includeTags ?? true) {
+		for (const tag of parsed.tags) line += ` #${tag}`;
+	}
+	return line;
 }
 
 // Dishdown: parserOptions is required (no silent English default).
@@ -62,15 +108,6 @@ export function rescaleIngredientLine(raw: string, multiplier: number, parserOpt
 	const markerMatch = raw.match(LIST_MARKER_RE);
 	const marker = markerMatch ? markerMatch[1] : "- ";
 
-	// A range is rebuilt as "2-3" and a second measure as "/ 8 oz" so neither
-	// is dropped or pushed into the name when the line is rescaled.
-	const amount = scaleAmount(parsed, multiplier, "-");
-	const altStr = amount.alt ? `/ ${amount.alt.text} ${amount.alt.unit}` : "";
-	const joiner = recoverJoiner(raw, parsed, vocabularyFor(parserOptions).prepositions);
-
-	let line = [amount.text, parsed.unit, altStr, joiner, parsed.name].filter(Boolean).join(" ");
-	if (parsed.note) line += ` (${parsed.note})`;
-	for (const tag of parsed.tags) line += ` #${tag}`;
-
-	return `${marker}${line}`;
+	const joiner = ingredientJoiner(raw, parsed, parserOptions);
+	return `${marker}${formatScaledIngredient(parsed, multiplier, { joiner })}`;
 }

@@ -1,0 +1,42 @@
+<script lang="ts" module>
+	/** Simple 24×24 stroke icons. Decorative: the parent element carries the accessible name. */
+	const PATHS = {
+		play: 'M7 4.5v15l12-7.5z',
+		pause: 'M8 5v14M16 5v14',
+		reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4',
+		close: 'M6 6l12 12M18 6L6 18',
+		plus: 'M12 5v14M5 12h14',
+		minus: 'M5 12h14',
+		clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+		timer: 'M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z',
+		users: 'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.15a3.5 3.5 0 0 1 0 6.7',
+		search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+		back: 'M15 18l-6-6 6-6',
+		sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+		heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+		star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
+		link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+		chef: 'M6 13.9V20h12v-6.1M6 13.9A4 4 0 0 1 7.5 6a4.5 4.5 0 0 1 9 0A4 4 0 0 1 18 13.9M6 17h12'
+	} as const;
+
+	export type IconName = keyof typeof PATHS;
+</script>
+
+<script lang="ts">
+	let { name, filled = false }: { name: IconName; filled?: boolean } = $props();
+</script>
+
+<svg
+	viewBox="0 0 24 24"
+	width="1em"
+	height="1em"
+	fill={filled || name === 'play' ? 'currentColor' : 'none'}
+	stroke="currentColor"
+	stroke-width="2"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+	focusable="false"
+>
+	<path d={PATHS[name]} />
+</svg>

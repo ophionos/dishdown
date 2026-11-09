@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { parseIngredientLine, ingredientJoiner, type IngredientParserOptions } from '@dishdown/core';
+import {
+	canStep,
+	formatNumber,
+	formatScaleLabel,
+	formatScaleParam,
+	parseScaleParam,
+	scaledLineParts,
+	stepScale,
+	withScaleParam
+} from './scale.ts';
+
+const PT: IngredientParserOptions = { locale: 'pt-PT' };
+const EN: IngredientParserOptions = { locale: 'en' };
+
+function parts(raw: string, effective: number, options: IngredientParserOptions) {
+	const parsed = parseIngredientLine(raw, options);
+	const joiner = parsed ? ingredientJoiner(raw, parsed, options) : '';
+	return scaledLineParts(parsed, effective, joiner, options.locale);
+}
+
+describe('scale query parameter', () => {
+	it('parses valid values', () => {
+		expect(parseScaleParam('2')).toBe(2);
+		expect(parseScaleParam('0.5')).toBe(0.5);
+		expect(parseScaleParam('1,5')).toBe(1.5);
+		expect(parseScaleParam('1/2')).toBe(0.5);
+		expect(parseScaleParam(' 3 ')).toBe(3);
+		expect(parseScaleParam('.25')).toBe(0.25);
+	});
+
+	it('falls back to 1 for missing or malformed values', () => {
+		for (const v of [null, undefined, '', 'abc', '-2', '0', '0/0', '1/0', '2x', 'NaN', 'Infinity', '1e3', '<script>']) {
+			expect(parseScaleParam(v)).toBe(1);
+		}
+	});
+
+	it('clamps to 0.1..20 and rounds to 3 decimals', () => {
+		expect(parseScaleParam('0.01')).toBe(0.1);
+		expect(parseScaleParam('500')).toBe(20);
+		expect(parseScaleParam('1/3')).toBe(0.333);
+	});
+
+	it('formats back, leaving out scale 1', () => {
+		expect(formatScaleParam(1)).toBeNull();
+		expect(formatScaleParam(2)).toBe('2');
+		expect(formatScaleParam(0.3333333)).toBe('0.333');
+		const url = withScaleParam('http://x.test/recipes/a?foo=1#method', 2);
+		expect(url.search).toBe('?foo=1&scale=2');
+		expect(url.hash).toBe('#method');
+		expect(withScaleParam(url, 1).search).toBe('?foo=1');
+	});
+});
+
+describe('servings steps', () => {
+	it('steps one serving of the displayed count', () => {
+		expect(stepScale(1, 1, 4, 1)).toBe(1.25);
+		expect(stepScale(1, -1, 4, 1)).toBe(0.75);
+		expect(stepScale(0.25, -1, 4, 1)).toBe(0.25);
+		expect(canStep(0.25, -1, 4, 1)).toBe(false);
+		// 4 servings at x0.625 shows 2.5: + goes to 3, - goes to 2.
+		expect(stepScale(0.625, 1, 4, 1)).toBe(0.75);
+		expect(stepScale(0.625, -1, 4, 1)).toBe(0.5);
+	});
+
+	it('counts the note multiplier in the displayed servings', () => {
+		// 4 servings with multiplier 2 shows 8; + shows 9 = 4 * 2 * 1.125.
+		expect(stepScale(1, 1, 4, 2)).toBe(1.125);
+	});
+
+	it('moves along the ladder without a servings count', () => {
+		expect(stepScale(1, 1, null, 1)).toBe(1.5);
+		expect(stepScale(1, -1, null, 1)).toBe(0.75);
+		expect(stepScale(1.25, 1, null, 1)).toBe(1.5);
+		expect(stepScale(20, 1, null, 1)).toBe(20);
+		expect(stepScale(0.1, -1, null, 1)).toBe(0.1);
+	});
+
+	it('formats numbers with the locale decimal separator', () => {
+		expect(formatNumber(1.5, 'pt-PT')).toBe('1,5');
+		expect(formatNumber(1.5, 'en')).toBe('1.5');
+		expect(formatNumber(2.3333, 'en')).toBe('2.33');
+		expect(formatScaleLabel(0.5, 'pt-PT')).toBe('×0,5');
+	});
+});
+
+describe('scaled ingredient lines', () => {
+	it('keeps the author line at an effective multiplier of 1 or without a quantity', () => {
+		expect(parts('- *200 g* de farinha', 1, PT)).toBeNull();
+		expect(parts('- Sal q.b.', 2, PT)).toBeNull();
+		expect(scaledLineParts(null, 2, '', 'pt-PT')).toBeNull();
+	});
+
+	it('splits the scaled amount from the rest, with the pt-PT joiner', () => {
+		expect(parts('- *200 g* de farinha', 1.5, PT)).toEqual({ amount: '300 g', rest: 'de farinha' });
+		expect(parts('- 2 dentes de alho (picados)', 2, PT)).toEqual({ amount: '4 dente', rest: 'de alho (picados)' });
+	});
+
+	it('uses the pt-PT decimal comma for metric decimals', () => {
+		expect(parts('- *1 kg* de batatas', 1.5, PT)?.amount).toBe('1,5 kg');
+		expect(parts('- 1 kg potatoes', 1.5, EN)?.amount).toBe('1.5 kg');
+	});
+
+	it('shows a range with an en dash', () => {
+		expect(parts('- 2-3 bananas', 2, EN)?.amount).toBe('4–6');
+	});
+
+	it('drops #tags from the display', () => {
+		expect(parts('- 2 eggs #fridge', 2, EN)?.rest).not.toContain('#');
+	});
+
+	it('handles a CRLF source line like an LF one', () => {
+		expect(parts('- *200 g* de farinha\r', 2, PT)).toEqual(parts('- *200 g* de farinha', 2, PT));
+	});
+});

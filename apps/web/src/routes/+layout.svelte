@@ -1,12 +1,171 @@
 <script lang="ts">
+	import '#lib/styles/app.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import { page } from '$app/state';
+	import TimerTray from '#lib/components/TimerTray.svelte';
+	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname.startsWith('/recipes/'));
+
+	// Saved timers load after mount, so the server HTML (no timers) matches the first render.
+	$effect(() => {
+		timerStore.init();
+	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)" />
+	<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)" />
 </svelte:head>
 
-{@render children()}
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+	<div class="header-inner">
+		<a class="brand" href="/">
+			<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+				<circle cx="16" cy="17" r="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+				<circle cx="16" cy="17" r="7" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.6" />
+				<path d="M16 3v4" stroke="var(--herb)" stroke-width="2.5" stroke-linecap="round" />
+				<path d="M16 6c2-3 5-3 6-2-1 2-3 3-6 2z" fill="var(--herb)" />
+			</svg>
+			<span class="brand-name">Dishdown<span class="brand-sep">:</span></span>
+			<span class="brand-sub">Redom Kitchen</span>
+		</a>
+		<nav aria-label="Main">
+			<ul>
+				<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>Recipes</a></li>
+			</ul>
+		</nav>
+	</div>
+</header>
+
+<main id="main" tabindex="-1">
+	{@render children()}
+</main>
+
+<TimerTray />
+
+<style>
+	.skip-link {
+		position: absolute;
+		left: 0.75rem;
+		top: -3rem;
+		z-index: 100;
+		padding: 0.6rem 1rem;
+		border-radius: var(--radius-s);
+		background: var(--accent);
+		color: var(--on-accent);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.skip-link:focus {
+		top: 0.75rem;
+	}
+
+	.site-header {
+		background: color-mix(in srgb, var(--bg) 88%, transparent);
+		border-bottom: 1px solid var(--border);
+	}
+
+	.header-inner {
+		max-width: var(--content-max);
+		margin: 0 auto;
+		min-height: var(--header-h);
+		padding: 0 var(--gutter);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.brand {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3rem;
+		color: var(--text);
+		text-decoration: none;
+		min-width: 0;
+	}
+
+	.brand:hover {
+		color: var(--text);
+	}
+
+	.brand-mark {
+		width: 1.75rem;
+		height: 1.75rem;
+		align-self: center;
+		margin-right: 0.25rem;
+		flex: none;
+	}
+
+	.brand-name {
+		font-weight: 750;
+		font-size: 1.15rem;
+		letter-spacing: -0.01em;
+	}
+
+	.brand-sep {
+		color: var(--text-muted);
+	}
+
+	.brand-sub {
+		color: var(--text-muted);
+		font-size: 0.95rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	nav ul {
+		display: flex;
+		gap: 0.25rem;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	nav a {
+		display: inline-block;
+		padding: 0.45rem 0.85rem;
+		border-radius: 999px;
+		color: var(--text-muted);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	nav a:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	nav a[aria-current='page'] {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+
+	main {
+		display: block;
+		padding-bottom: calc(var(--tray-space, 0px) + 2rem);
+	}
+
+	main:focus {
+		outline: none;
+	}
+
+	@media (max-width: 26rem) {
+		.brand-sub {
+			display: none;
+		}
+
+		.brand-sep {
+			display: none;
+		}
+	}
+</style>

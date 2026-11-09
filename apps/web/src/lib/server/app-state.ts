@@ -1,0 +1,74 @@
+/**
+ * The process-wide app state: configuration, the recipe index and the watcher.
+ *
+ * Started by the `init` hook in hooks.server.ts, which SvelteKit runs before
+ * the first request (adapter-node awaits it at startup, so a bad DISHDOWN_LOCALE
+ * stops the process before it listens). The hook skips this while building,
+ * so `vite build` never needs a data folder. `getApp()` also starts it lazily,
+ * as a fallback for code paths that run before or without the hook.
+ *
+ * The state lives on globalThis, not in a module variable: in `vite dev` a
+ * server module can be evaluated again on reload, and a module variable would
+ * start a second index and a second watcher each time.
+ */
+import { existsSync } from 'node:fs';
+import { DEFAULT_SETTINGS, type RecipeBoxSettings } from '@dishdown/core';
+import { parseConfig, type DishdownConfig } from './config.ts';
+import { FsRecipeStore } from './recipe-store.ts';
+import { AttachmentIndex } from './attachments.ts';
+import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
+import { watchFolders, type WatchHandle } from './watcher.ts';
+
+export interface AppState {
+	config: DishdownConfig;
+	settings: RecipeBoxSettings;
+	index: RecipeIndex;
+	watcher: WatchHandle | null;
+}
+
+export interface StartOptions {
+	env?: Readonly<Record<string, string | undefined>>;
+	cwd?: string;
+	watch?: boolean;
+	log?: Logger;
+}
+
+/** Builds and fills an index and, unless `watch` is false, starts the watcher. */
+export async function startApp(options: StartOptions = {}): Promise<AppState> {
+	const log = options.log ?? consoleLogger;
+	const config = parseConfig(options.env ?? process.env, options.cwd);
+	const settings: RecipeBoxSettings = { ...DEFAULT_SETTINGS, recipeLocale: config.locale };
+
+	if (!existsSync(config.recipesDir)) {
+		log.warn(`No recipes folder at ${config.recipesDir}. The index is empty. Set DISHDOWN_DATA_DIR to the folder that holds recipes/.`);
+	}
+
+	const attachments = new AttachmentIndex(config.imagesDir, config.recipesDir);
+	const index = new RecipeIndex(new FsRecipeStore(config.recipesDir), settings, attachments, log);
+	const started = performance.now();
+	const result = await index.sync();
+	log.info(
+		`Indexed ${index.size} recipes from ${config.recipesDir} in ${Math.round(performance.now() - started)} ms` +
+			` (locale ${config.locale}${result.failed.length ? `, ${result.failed.length} failed` : ''}).`
+	);
+
+	const watchDirs = [config.recipesDir, config.imagesDir].filter((dir) => existsSync(dir));
+	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
+	return { config, settings, index, watcher };
+}
+
+const KEY = Symbol.for('dishdown.app-state');
+
+type GlobalWithState = typeof globalThis & { [KEY]?: Promise<AppState> };
+
+/** The shared app state, started on first use. A failed start is not cached, so the error repeats. */
+export function getApp(): Promise<AppState> {
+	const g = globalThis as GlobalWithState;
+	if (!g[KEY]) {
+		g[KEY] = startApp().catch((e: unknown) => {
+			delete g[KEY];
+			throw e;
+		});
+	}
+	return g[KEY];
+}

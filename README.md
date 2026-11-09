@@ -5,15 +5,47 @@ The recipes are plain Markdown files on disk.
 
 ## Status
 
-Repository scaffold only. Nothing works yet beyond a placeholder page and a health
-check. `DESIGN.md` is the specification and holds the plan of work.
+The read-only app works (`DESIGN.md` §11 step 3):
+
+- a recipe gallery with search, tag and folder filters, and sorting;
+- a recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
+  ingredient checkboxes;
+- timers started from duration phrases in the steps ("cozer 10 minutos", "bake for
+  25-30 minutes"). Several can run at once. They survive navigation and a reload;
+- cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or
+  localhost) and enlarges the text.
+
+The shopping list, the meal plan, editing and auth come later. `DESIGN.md` is the
+specification and holds the plan of work.
 
 ## Layout
 
-- `packages/core`: the domain logic. Pure TypeScript, no framework, no runtime
-  dependencies.
+- `packages/core`: the domain logic. Pure TypeScript, no framework. One runtime
+  dependency (`yaml`).
 - `apps/web`: the SvelteKit 3 app (`adapter-node`). It serves the UI and the API from one
   Node process.
+- `examples/data`: a few synthetic recipes for development.
+
+## Recipes on disk
+
+```
+$DISHDOWN_DATA_DIR/
+  recipes/**/*.md   one recipe per file; subfolders are allowed
+  images/           images referenced from the notes (they can also sit next to a note)
+```
+
+Both formats work: RecipeMD (`---` dividers) and heading-based notes (`## Ingredients` /
+`## Instructions`). The server watches the folder, so new or changed files show up after a
+page reload. If the `recipes/` folder did not exist when the server started, restart the
+server once after you create it.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DISHDOWN_DATA_DIR` | `./data` (from the working directory) | Folder that holds `recipes/` and `images/` |
+| `DISHDOWN_LOCALE` | `en` | Recipe language for parsing and number format: `en` or `pt-PT`. Another value stops the server at startup |
+| `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address (`adapter-node`) |
 
 ## Development
 
@@ -22,13 +54,27 @@ version fails `npm install`.
 
 ```sh
 npm install
-npm run dev              # dev server for apps/web
+npm run dev              # dev server with the example recipes (examples/data), locale en
+npm run dev:pt           # the same with DISHDOWN_LOCALE=pt-PT
+npm run dev -- --port 5174   # extra arguments go to vite
 npm run typecheck        # source: tsc for core, svelte-check for web
 npm run typecheck:tests  # tests/ folders, checked separately
 npm test                 # vitest in every workspace
+npm run baselines        # parser baselines over fixtures/corpus/ (skips without it)
 npm run build            # production build into apps/web/build
-PORT=3000 npm start      # run the build; GET /health answers with JSON
 ```
+
+`npm run dev` sets `DISHDOWN_DATA_DIR` to `examples/data` unless you set it yourself.
+
+## Running the build
+
+`apps/web/build` has no runtime dependencies. It runs with plain Node:
+
+```sh
+DISHDOWN_DATA_DIR=/srv/dishdown/data DISHDOWN_LOCALE=pt-PT PORT=3000 node apps/web/build
+```
+
+`GET /health` answers with JSON (`status`, versions and the recipe count).
 
 ## Licence
 
