@@ -1,6 +1,5 @@
 <script lang="ts">
 	import '#lib/styles/app.css';
-	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import TimerTray from '#lib/components/TimerTray.svelte';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
@@ -14,10 +13,17 @@
 	$effect(() => {
 		timerStore.init();
 	});
+
+	// Ask the service worker to refresh its offline copy of the pages. It skips
+	// the request when its last pass is recent.
+	$effect(() => {
+		void navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: 'warm' }));
+	});
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+	<link rel="manifest" href="/manifest.webmanifest" />
 	<meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)" />
 	<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)" />
 </svelte:head>

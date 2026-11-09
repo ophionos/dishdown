@@ -14,6 +14,9 @@ export class ListRequestError extends Error {
 	}
 }
 
+/** A request that takes longer counts as no connection (weak signal often stalls). */
+export const LIST_REQUEST_TIMEOUT_MS = 10_000;
+
 /** Sends one operation and returns the list after it. */
 export async function postListOp(op: ListOp, fetcher: typeof fetch = fetch): Promise<GroceryListData> {
 	let res: Response;
@@ -21,7 +24,8 @@ export async function postListOp(op: ListOp, fetcher: typeof fetch = fetch): Pro
 		res = await fetcher('/api/list', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(op)
+			body: JSON.stringify(op),
+			signal: AbortSignal.timeout(LIST_REQUEST_TIMEOUT_MS)
 		});
 	} catch {
 		throw new ListRequestError('No connection to the server. The change was not saved.', 0);

@@ -1,0 +1,11 @@
+{
+	"name": "Dishdown",
+	"short_name": "Dishdown",
+	"description": "Markdown recipes, meal plans and a shopping list.",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#faf7f2",
+	"theme_color": "#faf7f2",
+	"icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

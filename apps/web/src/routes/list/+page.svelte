@@ -5,21 +5,36 @@
 	import type { GroceryListData, ListOp } from '#lib/grocery-types.ts';
 	import {
 		GROUPING_STORAGE_KEY,
+		ListRequestError,
 		parseGrouping,
 		postListOp,
 		uncheckedFirst,
-		withChecked,
 		type ListGrouping
 	} from '#lib/client/grocery-client.ts';
+	import {
+		QUEUE_STORAGE_KEY,
+		applyPending,
+		enqueueCheck,
+		flushQueue,
+		readQueue,
+		removeSent,
+		singleFlight,
+		writeQueue,
+		type PendingCheck
+	} from '#lib/client/list-queue.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Writable derived: follows the load data (SSR, invalidate) and takes the
-	// list that each POST answers with.
-	let list = $derived<GroceryListData>(data.list);
+	// Writable derived: follows the load data (SSR, invalidate, or the service
+	// worker's cache when offline) and takes the list that each POST answers with.
+	let serverList = $derived<GroceryListData>(data.list);
+	// Check-offs not on the server yet. They load after mount (hydration).
+	let pending = $state<PendingCheck[]>([]);
+	// What the page shows: the server's list with the pending check-offs on top.
+	const list = $derived(applyPending(serverList, pending));
 
 	let grouping = $state<ListGrouping>('category');
 	let errorMessage = $state('');
@@ -28,7 +43,11 @@
 	let confirmClear = $state(false);
 	let copied = $state(false);
 	let live = $state<'connecting' | 'live' | 'offline'>('connecting');
+	// False after a request failed for lack of a connection, until one succeeds.
+	let reachable = $state(true);
+	let flushing = $state(false);
 
+	const status = $derived(reachable ? live : 'offline');
 	const remaining = $derived(list.items.filter((i) => !i.checked).length);
 	const checkedCount = $derived(list.items.length - remaining);
 	const groups = $derived(
@@ -36,28 +55,73 @@
 	);
 
 	// Requests can finish out of order. Only the newest one's answer replaces the
-	// list; an older answer would undo a newer optimistic change.
+	// server list; an older answer would undo a newer change.
 	let requestSeq = 0;
 
-	async function run(op: ListOp, optimistic?: GroceryListData): Promise<boolean> {
-		const seq = ++requestSeq;
-		const before = list;
-		if (optimistic) list = optimistic;
+	function storage(): Storage | null {
+		try {
+			return localStorage;
+		} catch {
+			return null;
+		}
+	}
+
+	function setPending(next: PendingCheck[]): void {
+		pending = next;
+		writeQueue(storage(), next);
+	}
+
+	// Sends the queued check-offs. One flush at a time; a second call waits for
+	// the running one. Checks queued during a flush go in the next round.
+	const flush = singleFlight(async () => {
+		flushing = true;
+		try {
+			while (pending.length > 0) {
+				const seq = ++requestSeq;
+				const result = await flushQueue(pending, (c) =>
+					postListOp({ op: 'check', key: c.key, checked: c.checked })
+				);
+				if (result.list && seq === requestSeq) serverList = result.list;
+				setPending(removeSent(pending, result.done));
+				if (result.refused > 0) errorMessage = 'The server refused a saved check-off. It was dropped.';
+				if (result.offline) {
+					reachable = false;
+					break;
+				}
+				reachable = true;
+				if (result.done.length === 0) break;
+			}
+		} finally {
+			flushing = false;
+		}
+	});
+
+	async function run(op: ListOp): Promise<boolean> {
 		errorMessage = '';
+		// Send saved check-offs first, so "Remove checked" and "Uncheck all" see them.
+		await flush();
+		const seq = ++requestSeq;
 		try {
 			const next = await postListOp(op);
-			if (seq === requestSeq) list = next;
+			if (seq === requestSeq) serverList = next;
+			reachable = true;
 			return true;
 		} catch (e) {
+			if (e instanceof ListRequestError && e.status === 0) {
+				reachable = false;
+				errorMessage = 'You are offline. Check-offs are saved on this device; other changes need a connection.';
+				return false;
+			}
 			errorMessage = e instanceof Error ? e.message : String(e);
-			if (seq === requestSeq) list = before;
 			await invalidate('dishdown:list');
 			return false;
 		}
 	}
 
 	function setChecked(key: string, checked: boolean): void {
-		void run({ op: 'check', key, checked }, withChecked(list, key, checked));
+		errorMessage = '';
+		setPending(enqueueCheck(pending, key, checked));
+		void flush();
 	}
 
 	async function addItem(event: SubmitEvent): Promise<void> {
@@ -103,30 +167,52 @@
 	}
 
 	onMount(() => {
-		// Stored choices load after mount, so the server HTML matches the first render.
+		// Stored state loads after mount, so the server HTML matches the first render.
 		try {
 			grouping = parseGrouping(localStorage.getItem(GROUPING_STORAGE_KEY));
 		} catch {
 			// Storage blocked: keep the default.
 		}
+		pending = readQueue(storage());
+		void flush();
+
+		// Another tab changed the queue.
+		const onStorage = (event: StorageEvent) => {
+			if (event.key === QUEUE_STORAGE_KEY) pending = readQueue(storage());
+		};
+		const onOnline = () => void flush();
+		const onOffline = () => (reachable = false);
+		window.addEventListener('storage', onStorage);
+		window.addEventListener('online', onOnline);
+		window.addEventListener('offline', onOffline);
 
 		// Live updates from other devices (SSE). EventSource reconnects by itself.
 		const source = new EventSource('/api/list/events');
-		const onRevision = (event: MessageEvent<string>) => {
+		const onRevision = async (event: MessageEvent<string>) => {
 			live = 'live';
+			reachable = true;
+			// Saved check-offs go first, so the reloaded list already has them.
+			await flush();
 			try {
 				const { revision } = JSON.parse(event.data) as { revision: number };
-				if (revision !== list.revision) void invalidate('dishdown:list');
+				if (revision !== serverList.revision) void invalidate('dishdown:list');
 			} catch {
 				void invalidate('dishdown:list');
 			}
 		};
 		source.addEventListener('hello', onRevision);
 		source.addEventListener('change', onRevision);
+		// An error means the connection is down now. EventSource keeps retrying,
+		// and the next `hello` sets the badge back to Live.
 		source.onerror = () => {
-			live = source.readyState === EventSource.CLOSED ? 'offline' : 'connecting';
+			live = 'offline';
 		};
-		return () => source.close();
+		return () => {
+			source.close();
+			window.removeEventListener('storage', onStorage);
+			window.removeEventListener('online', onOnline);
+			window.removeEventListener('offline', onOffline);
+		};
 	});
 </script>
 
@@ -144,8 +230,8 @@
 				{:else}
 					{remaining} to buy{#if checkedCount > 0}, {checkedCount} in the basket{/if}.
 				{/if}
-				<span class="live" data-state={live} title="Changes from other devices appear here automatically.">
-					{live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting…' : 'Offline'}
+				<span class="live" data-state={status} title="Changes from other devices appear here automatically.">
+					{status === 'live' ? 'Live' : status === 'connecting' ? 'Connecting…' : 'Offline'}
 				</span>
 			</p>
 		</div>
@@ -177,6 +263,12 @@
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
+	{/if}
+	{#if pending.length > 0 && !flushing}
+		<p class="pending" role="status">
+			{pending.length === 1 ? '1 check-off is' : `${pending.length} check-offs are`} saved on this device. They are
+			sent when the connection returns.
+		</p>
 	{/if}
 
 	{#if list.items.length > 0}
@@ -339,6 +431,15 @@
 
 	.add .btn {
 		min-height: 2.75rem;
+	}
+
+	.pending {
+		margin: 0 0 0.75rem;
+		padding: 0.6rem 0.9rem;
+		border-radius: var(--radius);
+		background: var(--warn-soft);
+		color: var(--warn);
+		font-weight: 550;
 	}
 
 	.error {

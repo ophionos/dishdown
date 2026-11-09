@@ -66,13 +66,10 @@ recipe index, the gallery, the recipe page, scaling, timers and cook mode.
   `afterNavigate` re-reads URL state for same-route links and skips shallow navigations.
   `hydration_mismatch` is logged only in dev, so check hydration with `npm run dev`.
 
-§11 step 4a (shopping list, without the service worker) is built, 2026-11-09. Not
-committed yet. Verified: core and server tests, typechecks, baselines, the API and SSE
-over HTTP against `npm run dev:pt`, server-rendered HTML, and `node apps/web/build` with
-`node:sqlite`. **Not yet run in a browser:** the list page's client code (optimistic
-checks, EventSource, grouping toggle) and the recipe page's "Add to list" dialog. Check
-them with `npm run dev:pt` (hydration errors show only in dev) before step 4b, which
-builds on that client code.
+§11 step 4a (shopping list, without the service worker) is done and committed
+(`9007e6d`), 2026-11-09. Its client code was then checked in headless Chrome against
+`npm run dev:pt`: the "Add to list" dialog, check-offs, live updates between two tabs,
+grouping, and no hydration warnings.
 
 - SQLite: `apps/web/src/lib/server/db.ts` opens `<data>/dishdown.db` with `node:sqlite`.
   The schema version is `PRAGMA user_version`. Add a migration to `MIGRATIONS`; never
@@ -99,6 +96,38 @@ builds on that client code.
   hyphens), with plurals; never substring (`alecrim` matched "ale"). `npm run baselines`
   reports keys in "Outros" (1 of 364) with a ratchet. A low count is not correctness:
   review the per-category list when you change the table.
+
+§11 step 4b (service worker, offline cache, offline check-off queue) is built,
+2026-11-09. Not committed yet. Verified in headless Chrome against `node apps/web/build`
+with the server stopped and restarted (the reliable way to go offline: CDP offline
+emulation does not cover the worker's own requests).
+
+- The worker is `apps/web/src/service-worker/index.ts`. SvelteKit 3 moved its imports:
+  `self` from `$app/service-worker`, `immutable`/`assets` from `$app/manifest`, `version`
+  from `$app/env` (`$service-worker` no longer exists). The folder has its own
+  `tsconfig.json` (extends `$app/tsconfig/service-worker`, WebWorker lib) and is excluded
+  from `apps/web/tsconfig.json`. `npm run typecheck` runs `tsc -p src/service-worker`
+  after svelte-check. In dev, `immutable` is empty: test the worker on the build.
+- Caches: `dishdown-shell-<version>` (cache-first), `dishdown-pages-<version>` (pages,
+  `__data.json`, `GET /api/list`: network-first, saved copy after 4 s),
+  `dishdown-images` (stale-while-revalidate, at most 300). After install, and when a
+  page asks and the last pass is over 6 h old, it saves every page listed by
+  `GET /api/offline-pages` with its `__data.json`.
+- Cache keys drop `x-sveltekit-invalidated` (it changes per call). A `__data.json`
+  answer is saved only when its last digit (the page node) is `1`: for a skipped node
+  the client keeps its old data, so a skipped page node would show another page.
+- After each accepted `POST /api/list`, the worker saves `/list` afresh. Without that,
+  an offline reload shows the list HTML from the first visit.
+- Offline check-offs: `lib/client/list-queue.ts`. Every check-off goes into the queue
+  (localStorage `dishdown.list.queue.v1`, last state per key) and the page shows the
+  server list with the queue on top. The queue is sent on mount, on `online`, on the SSE
+  `hello`, and before any other op. Only `check` is queued: `add` is not idempotent
+  (autoincrement ids). Other ops offline show "You are offline".
+- Trap: `x ??= (async () => { …; finally { x = null } })()` breaks when the task ends
+  without an `await` (empty queue). The `finally` runs first, then `??=` stores the
+  finished promise, and later calls never run. Use `singleFlight` (clears in a chained
+  `.finally`).
+- Auth (step 7) must clear the `dishdown-pages-*` caches and the queue on sign-out.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

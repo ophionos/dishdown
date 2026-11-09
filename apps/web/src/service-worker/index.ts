@@ -1,0 +1,273 @@
+/**
+ * Dishdown's service worker (DESIGN.md §9): the app works offline with the
+ * recipes and the shopping list as they were last seen.
+ *
+ * - The app shell (the build's immutable files and `static/`) is cache-first,
+ *   in a cache named after the build version.
+ * - Pages, their `__data.json` and `GET /api/list` are network-first. A slow
+ *   network falls back to the saved copy after NETWORK_TIMEOUT_MS; the
+ *   request still finishes and refreshes the copy.
+ * - Images are served from the cache and refreshed in the background.
+ * - Every page is saved once after install, and again when a page asks and the
+ *   last pass is older than WARM_INTERVAL_MS.
+ * - POST requests and the SSE stream always go to the network. Check-offs made
+ *   offline are queued by the list page, not here (iOS has no Background Sync).
+ * - The saved `/list` page is refreshed after every accepted change to the list
+ *   and after a newer `/list/__data.json` arrives. Otherwise an offline reload
+ *   would show the list from the first visit.
+ */
+import { self } from '$app/service-worker';
+import { assets, immutable } from '$app/manifest';
+import { version } from '$app/env';
+
+const SHELL_CACHE = `dishdown-shell-${version}`;
+const PAGE_CACHE = `dishdown-pages-${version}`;
+const IMAGE_CACHE = 'dishdown-images';
+const KEEP = new Set([SHELL_CACHE, PAGE_CACHE, IMAGE_CACHE]);
+
+const NETWORK_TIMEOUT_MS = 4000;
+const WARM_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const WARM_CONCURRENCY = 4;
+const MAX_IMAGES = 300;
+const WARM_STAMP = '/__dishdown/warmed';
+/** SvelteKit adds this to `__data.json` requests. Its value changes per call, so it is not part of the cache key. */
+const INVALIDATED_PARAM = 'x-sveltekit-invalidated';
+
+const toPath = (p: string) => new URL(p, `${self.location.origin}/`).pathname;
+const SHELL = [...immutable, ...assets].map((f) => toPath(f.path));
+const SHELL_SET = new Set(SHELL);
+
+self.addEventListener('install', (event) => {
+	event.waitUntil(
+		(async () => {
+			const cache = await caches.open(SHELL_CACHE);
+			await cache.addAll(SHELL);
+			// Pages are best effort: an install never fails because a page did.
+			await warm(true).catch(() => undefined);
+		})()
+	);
+});
+
+self.addEventListener('activate', (event) => {
+	event.waitUntil(
+		(async () => {
+			for (const name of await caches.keys()) {
+				if (name.startsWith('dishdown-') && !KEEP.has(name)) await caches.delete(name);
+			}
+			await self.clients.claim();
+		})()
+	);
+});
+
+self.addEventListener('message', (event) => {
+	const data = event.data as { type?: unknown } | null;
+	if (data?.type === 'warm') event.waitUntil(warm(false).catch(() => undefined));
+});
+
+self.addEventListener('fetch', (event) => {
+	const request = event.request;
+	const url = new URL(request.url);
+	if (url.origin !== self.location.origin) return;
+	if (request.method === 'POST' && url.pathname === '/api/list') {
+		// Sent as is. A connection failure reaches the page as before.
+		event.respondWith(
+			fetch(request).then((response) => {
+				if (response.ok) event.waitUntil(refreshList());
+				return response;
+			})
+		);
+		return;
+	}
+	if (request.method !== 'GET') return;
+	if (url.pathname === '/api/list/events' || url.pathname === '/health' || url.pathname.startsWith('/__dishdown/')) {
+		return;
+	}
+
+	// Immutable files of a newer build are in the waiting worker's shell cache.
+	if (SHELL_SET.has(url.pathname) || url.pathname.startsWith('/_app/immutable/')) {
+		event.respondWith(cacheFirst(request));
+	} else if (url.pathname.startsWith('/images/')) {
+		event.respondWith(staleWhileRevalidate(event, request));
+	} else if (request.mode === 'navigate' || url.pathname.endsWith('/__data.json') || url.pathname === '/api/list') {
+		event.respondWith(networkFirst(event, request, url));
+	}
+	// Anything else (the dev server's modules, other API routes) goes to the network as usual.
+});
+
+async function cacheFirst(request: Request): Promise<Response> {
+	// Any cache: after a deploy, the new build's files are in the next version's cache.
+	const hit = await caches.match(request);
+	if (hit) return hit;
+	const response = await fetch(request);
+	if (response.ok) await (await caches.open(SHELL_CACHE)).put(request, response.clone());
+	return response;
+}
+
+/** The cache key: the URL without SvelteKit's invalidation parameter. */
+function pageKey(url: URL): string {
+	const key = new URL(url);
+	key.searchParams.delete(INVALIDATED_PARAM);
+	return key.href;
+}
+
+/** A response worth saving. A redirected response cannot answer a navigation later. */
+function saveable(response: Response): boolean {
+	return response.ok && response.type === 'basic' && !response.redirected;
+}
+
+/**
+ * A `__data.json` answer can skip nodes: one digit per node (layouts, then the
+ * page), `0` for a skipped one. For a skipped node the client keeps the data it
+ * has, so a skipped layout is harmless in a saved answer. A skipped page node
+ * is not: on another page it would keep that page's data. The client always
+ * asks for the page node on navigation, so this keeps nearly every answer.
+ */
+function pageNodeLoaded(url: URL): boolean {
+	const invalidated = url.searchParams.get(INVALIDATED_PARAM);
+	return invalidated === null || invalidated.endsWith('1');
+}
+
+async function networkFirst(event: FetchEvent, request: Request, url: URL): Promise<Response> {
+	const cache = await caches.open(PAGE_CACHE);
+	const key = pageKey(url);
+	const network = fetch(request).then(async (response) => {
+		if (saveable(response) && (!url.pathname.endsWith('/__data.json') || pageNodeLoaded(url))) {
+			await cache.put(key, response.clone());
+			// In the background: the page should not wait for a second render.
+			if (url.pathname === '/list/__data.json') event.waitUntil(refreshList());
+		}
+		return response;
+	});
+	// The request keeps running after a timeout, to refresh the saved copy.
+	event.waitUntil(network.then(
+		() => undefined,
+		() => undefined
+	));
+
+	try {
+		return await withTimeout(network, NETWORK_TIMEOUT_MS);
+	} catch {
+		const saved = (await cache.match(key)) ?? (await cache.match(key, { ignoreSearch: true }));
+		if (saved) return saved;
+		try {
+			// Nothing saved: wait for a slow network after all.
+			return await network;
+		} catch {
+			return offlineResponse(request, url);
+		}
+	}
+}
+
+async function staleWhileRevalidate(event: FetchEvent, request: Request): Promise<Response> {
+	const cache = await caches.open(IMAGE_CACHE);
+	const saved = await cache.match(request);
+	const network = fetch(request).then(async (response) => {
+		if (saveable(response)) {
+			await cache.put(request, response.clone());
+			await trimCache(cache, MAX_IMAGES);
+		}
+		return response;
+	});
+	if (saved) {
+		event.waitUntil(network.then(
+			() => undefined,
+			() => undefined
+		));
+		return saved;
+	}
+	return network;
+}
+
+/** Deletes the oldest entries. Cache keys come back in insertion order. */
+async function trimCache(cache: Cache, max: number): Promise<void> {
+	const keys = await cache.keys();
+	for (const key of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(key);
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error('timeout')), ms);
+		promise.then(
+			(value) => {
+				clearTimeout(timer);
+				resolve(value);
+			},
+			(error: unknown) => {
+				clearTimeout(timer);
+				reject(error instanceof Error ? error : new Error(String(error)));
+			}
+		);
+	});
+}
+
+function offlineResponse(request: Request, url: URL): Response {
+	if (request.mode === 'navigate') {
+		const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline · Dishdown</title><style>body{font:1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#2b2420;background:#faf7f2}a{color:#a3401b}@media (prefers-color-scheme:dark){body{color:#eee6dc;background:#161412}a{color:#f0936a}}</style></head><body><h1>You are offline</h1><p>This page is not saved on this device. Pages you opened before are saved.</p><p><a href="/list">Shopping list</a> · <a href="/">Recipes</a></p></body></html>`;
+		return new Response(html, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
+	}
+	const body = JSON.stringify({ message: `You are offline and ${url.pathname} is not saved on this device.` });
+	return new Response(body, { status: 503, headers: { 'content-type': 'application/json' } });
+}
+
+/** `/recipes/x` → `/recipes/x/__data.json`, `/` → `/__data.json`. */
+function dataPath(page: string): string {
+	return page === '/' ? '/__data.json' : `${page}/__data.json`;
+}
+
+/** Fetches and saves one page or data URL. Failures are ignored: the old copy stays. */
+async function save(cache: Cache, path: string): Promise<void> {
+	const url = new URL(path, self.location.origin);
+	try {
+		const response = await fetch(url, { cache: 'no-store' });
+		if (saveable(response)) await cache.put(pageKey(url), response);
+	} catch {
+		// Offline or a server error.
+	}
+}
+
+let refreshing: Promise<void> | null = null;
+let refreshAgain = false;
+
+/** Saves `/list` (the HTML) afresh. Calls during a refresh cause one more refresh. */
+function refreshList(): Promise<void> {
+	if (refreshing) {
+		refreshAgain = true;
+		return refreshing;
+	}
+	refreshing = (async () => {
+		const cache = await caches.open(PAGE_CACHE);
+		do {
+			refreshAgain = false;
+			await save(cache, '/list');
+		} while (refreshAgain);
+	})().finally(() => {
+		refreshing = null;
+	});
+	return refreshing;
+}
+
+let warming: Promise<void> | null = null;
+
+/** Saves every page and its data. Skipped when the last pass is recent, unless forced. */
+function warm(force: boolean): Promise<void> {
+	warming ??= (async () => {
+		const cache = await caches.open(PAGE_CACHE);
+		if (!force) {
+			const stamp = await cache.match(WARM_STAMP);
+			if (stamp && Date.now() - Number(await stamp.text()) < WARM_INTERVAL_MS) return;
+		}
+		const res = await fetch('/api/offline-pages', { cache: 'no-store' });
+		if (!res.ok) return;
+		const { pages } = (await res.json()) as { pages: string[] };
+		const urls = pages.flatMap((p) => [p, dataPath(p)]);
+		let next = 0;
+		const worker = async () => {
+			while (next < urls.length) await save(cache, urls[next++]!);
+		};
+		await Promise.all(Array.from({ length: WARM_CONCURRENCY }, worker));
+		await cache.put(WARM_STAMP, new Response(String(Date.now())));
+	})().finally(() => {
+		warming = null;
+	});
+	return warming;
+}

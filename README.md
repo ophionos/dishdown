@@ -21,8 +21,16 @@ The read-only app works (`DESIGN.md` §11 step 3):
   appear on other open devices at once (Server-Sent Events). "Copy" puts the list on the
   clipboard as text.
 
-Offline use of the list, the meal plan, editing and auth come later. `DESIGN.md` is the
-specification and holds the plan of work.
+- offline use: a service worker saves the app, every recipe page and the shopping list.
+  Images are saved after they are viewed once. With no connection, saved pages open and
+  check-offs still work. They are saved on the device and sent when the connection
+  returns. Adding or removing items needs a connection. A service worker runs only over
+  HTTPS or on `localhost`, so serve it with `tailscale serve` or another HTTPS proxy.
+  The web manifest has only an SVG icon: Chrome can install the app, but iOS needs a PNG
+  icon, which is not there yet.
+
+The meal plan, editing and auth come later. `DESIGN.md` is the specification and holds
+the plan of work.
 
 ## Layout
 
@@ -69,7 +77,7 @@ npm install
 npm run dev              # dev server with the example recipes (examples/data), locale en
 npm run dev:pt           # the same with DISHDOWN_LOCALE=pt-PT
 npm run dev -- --port 5174   # extra arguments go to vite
-npm run typecheck        # source: tsc for core, svelte-check for web
+npm run typecheck        # source: tsc for core, svelte-check and the service worker for web
 npm run typecheck:tests  # tests/ folders, checked separately
 npm test                 # vitest in every workspace
 npm run baselines        # parser baselines over fixtures/corpus/ (skips without it)
