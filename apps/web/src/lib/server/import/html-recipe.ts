@@ -126,3 +126,29 @@ export function findRecipeInHtml(html: string): JsonObject | null {
 	const $ = load(html);
 	return recipeFromJsonLd($) ?? recipeFromMicrodata($);
 }
+
+/** Elements that are never the recipe: code, page furniture, forms. */
+const NOT_CONTENT = 'script, style, noscript, template, nav, header, footer, aside, form, iframe, svg, button, select';
+
+/**
+ * The page's main text, one block per line, for the pasted-text parser
+ * (DESIGN.md §11 step 6, **Decided**: the fallback for a page without recipe
+ * data). `main`, else `article`, else the body.
+ */
+export function pageMainText(html: string): { title: string; text: string; image: string | null } {
+	const $ = load(html);
+	const image =
+		['og:image', 'og:image:url', 'twitter:image']
+			.map((key) => $(`meta[property="${key}"], meta[name="${key}"]`).first().attr('content')?.trim())
+			.find((v) => v) ?? null;
+	$(NOT_CONTENT).remove();
+	const root = [$('main').first(), $('article').first(), $('body').first()].find((r) => r.length > 0 && r.text().trim() !== '');
+	const node = root?.[0];
+	const text = (node ? blockText(node) : '')
+		.split('\n')
+		.map((line) => line.replace(/\s+/g, ' ').trim())
+		.filter((line) => line !== '')
+		.join('\n');
+	const title = (root?.find('h1').first().text() || $('h1').first().text()).replace(/\s+/g, ' ').trim();
+	return { title, text, image };
+}

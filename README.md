@@ -59,7 +59,8 @@ These parts work (`DESIGN.md` §11 steps 3 to 6c):
   in a folder, in RecipeMD format by default. Editing needs a connection.
 - recipe import: the New recipe form reads a recipe from a web address (pages with
   schema.org Recipe data, which most recipe sites have, and YouTube or TikTok
-  descriptions) or from pasted text, with the Portuguese section words. The form shows
+  descriptions) or from pasted text, with the Portuguese section words. A page without
+  recipe data is read as text, with a warning to check every field. The form shows
   the result to check before the note is created. The image is saved into `images/`.
   Import reads only public addresses (no local network), with limits of 5 MB and 15 s.
 

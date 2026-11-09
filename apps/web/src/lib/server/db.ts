@@ -116,6 +116,14 @@ const MIGRATIONS: readonly string[] = [
 		rules TEXT NOT NULL DEFAULT '[]',
 		updated_at TEXT NOT NULL
 	);
+	`,
+	// 4: the last known content hash of each note that the plan or the list
+	// refers to, so a rename outside Dishdown can be followed (RecipeRelinker).
+	`
+	CREATE TABLE recipe_ref (
+		path TEXT PRIMARY KEY,
+		hash TEXT NOT NULL
+	);
 	`
 ];
 

@@ -26,6 +26,7 @@ import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
 import { PlanStore } from './plan-store.ts';
+import { RecipeRelinker } from './recipe-relink.ts';
 import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
 import { fetchPublic } from './import/safe-fetch.ts';
 
@@ -91,6 +92,12 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		saveImportedImage(url, title, config.dataDir, fetcher)
 	);
 	const suggest = new SuggestStore(db, settings, index, plan);
+	const relinker = new RecipeRelinker(db, index, (moves) => {
+		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
+		grocery.notifyChanged(); // the plan store listens to the list too
+	});
+	relinker.run();
+	const stopRelink = index.onSynced((result) => relinker.run(result));
 	return {
 		config,
 		settings,
@@ -107,6 +114,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		},
 		close() {
 			watcher?.close();
+			stopRelink();
 			db.close();
 		}
 	};

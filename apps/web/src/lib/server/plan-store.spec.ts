@@ -262,8 +262,8 @@ describe('PlanStore: a note that left the index', () => {
 			const dinner = addDinner(MON);
 			apply({ op: 'addToList', from: MON, to: MON });
 			expect(quantity(CEBOLA)).toBe(1);
-			// Renamed outside Dishdown (in Obsidian, or a sync tool's temp name).
-			await rename(join(dir, 'recipes', 'Sopa de legumes.md'), join(dir, 'recipes', 'Sopa.md'));
+			// Gone outside Dishdown (moved out of the folder; a rename is followed, see recipe-relink.spec.ts).
+			await rename(join(dir, 'recipes', 'Sopa de legumes.md'), join(dir, 'Sopa.md'));
 			await app.index.sync();
 			for (const op of [
 				{ op: 'setScale', id: dinner, scale: 2 },

@@ -63,10 +63,23 @@ describe('importFromUrl', () => {
 		const fetcher = fakeFetcher({ 'https://blog.pt/': { body: '<p>Olá</p>' }, 'https://a.pt/foto.jpg': { body: PNG, contentType: 'image/png' } });
 		expect((await importError(importFromUrl('https://www.instagram.com/p/abc/', 'pt-PT', fetcher))).message).toMatch(/^Instagram/);
 		expect(fetcher.asked).toEqual([]);
-		expect((await importError(importFromUrl('https://blog.pt/', 'pt-PT', fetcher))).message).toMatch(/no recipe data/);
+		expect((await importError(importFromUrl('https://blog.pt/', 'pt-PT', fetcher))).message).toMatch(/could not find a recipe/);
 		expect((await importError(importFromUrl('https://a.pt/foto.jpg', 'pt-PT', fetcher))).message).toBe('That address is not a web page.');
 		const refused = await importError(importFromUrl('http://10.0.0.1/', 'pt-PT', fetcher));
 		expect([refused.status, refused.message]).toEqual([422, 'Import only reads public web addresses.']);
+	});
+
+	it('reads a page without recipe data as text, with a warning and the share image', async () => {
+		const html = `<html><head><meta property="og:image" content="/bolo.jpg"></head><body><nav>Início</nav><article>
+			<h1>Bolo de laranja</h1><h2>Ingredientes</h2><ul><li>3 ovos</li><li>200 g de açúcar</li></ul>
+			<h2>Preparação</h2><ol><li>Bata os ovos com o açúcar.</li><li>Leve ao forno.</li></ol></article></body></html>`;
+		const { recipe, warning } = await importFromUrl('https://blog.pt/bolo', 'pt-PT', fakeFetcher({ 'https://blog.pt/bolo': { body: html } }));
+		expect(recipe.title).toBe('Bolo de laranja');
+		expect(recipe.ingredientGroups.flatMap((g) => g.items)).toEqual(['3 ovos', '200 g de açúcar']);
+		expect(recipe.instructionGroups.flatMap((g) => g.items)).toEqual(['Bata os ovos com o açúcar.', 'Leve ao forno.']);
+		expect(recipe.sourceUrl).toBe('https://blog.pt/bolo');
+		expect(recipe.heroImage).toBe('https://blog.pt/bolo.jpg');
+		expect(warning).toMatch(/no recipe data, so Dishdown read its text/);
 	});
 
 	it('reads a YouTube description with the locale section words', async () => {

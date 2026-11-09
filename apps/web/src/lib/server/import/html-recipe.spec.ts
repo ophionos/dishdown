@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { schemaRecipeToExtracted } from '@dishdown/core';
-import { decodeHtml, findRecipeInHtml } from './html-recipe.ts';
+import { decodeHtml, findRecipeInHtml, pageMainText } from './html-recipe.ts';
 
 const page = (head: string, body = '') => `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
 
@@ -87,5 +87,28 @@ describe('decodeHtml', () => {
 		expect(decodeHtml(meta, 'text/html')).toContain('Pão');
 		expect(decodeHtml(Buffer.from('<p>Pão'), 'text/html')).toBe('<p>Pão');
 		expect(decodeHtml(Buffer.from('<p>Pão'), 'text/html; charset=nonsense')).toBe('<p>Pão');
+	});
+});
+
+describe('pageMainText', () => {
+	it('reads main without page furniture, one block per line, with the share image', () => {
+		const html = page(
+			`<meta content="/img/bolo.jpg" property="og:image">`,
+			`<header><h1>Site</h1><nav>Receitas</nav></header>
+			<main><h1>Bolo  de laranja</h1><script>var x = 1;</script>
+			<h2>Ingredientes</h2><ul><li>3 ovos</li><li>200 g de açúcar</li></ul>
+			<p>Bata os <b>ovos</b>.</p><form><button>Comentar</button></form></main>
+			<footer>© Site</footer>`
+		);
+		expect(pageMainText(html)).toEqual({
+			title: 'Bolo de laranja',
+			text: 'Bolo de laranja\nIngredientes\n3 ovos\n200 g de açúcar\nBata os ovos.',
+			image: '/img/bolo.jpg'
+		});
+	});
+
+	it('falls back to article, then the body', () => {
+		expect(pageMainText(page('', '<nav>x</nav><article><p>Sopa</p></article><p>Outro</p>')).text).toBe('Sopa');
+		expect(pageMainText(page('', '<main> </main><p>Só o corpo</p>'))).toEqual({ title: '', text: 'Só o corpo', image: null });
 	});
 });

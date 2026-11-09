@@ -289,6 +289,23 @@ import, image saved), and offline against the build.
 - Page: `/new` keeps its fields in one `$state` object (`lib/client/import-form.ts`).
   `postOp` takes a time limit; import and a create with an image use 45 s, because the
   server's fetch alone can take 15 s.
+- Text fallback (**Decided** after the bug bash): a page without schema.org data goes
+  through `pageMainText` (`main`, else `article`, else the body, without scripts, nav,
+  header, footer, forms) and the pasted-text parser. It is used only when it finds
+  ingredients or steps, always with a warning; the image is the page's `og:image`. On
+  real PT sites the counts include page noise: per-site rules run before this fallback.
+
+Renames outside Dishdown (**Decided** after the bug bash), 2026-11-09:
+
+- `lib/server/recipe-relink.ts` (`RecipeRelinker`). Migration 4 adds `recipe_ref`
+  (path, SHA-256) for every note that the plan or the list refers to. The index keeps
+  `IndexedRecipe.hash`; `SyncResult.removedHashes` has the hash of each removed note;
+  `index.onSynced` runs the relinker after each sync (and once at startup).
+- A missing referred note moves to a new path only when exactly one unreferred note has
+  its saved hash, and only one missing note has that hash. A copy or an edit is not
+  followed. Rows in `plan_entry` and `grocery_contribution` get the new path and title.
+- A spec that needs a missing note must move it out of `recipes/` (or change it): a
+  plain rename inside the folder is now followed.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

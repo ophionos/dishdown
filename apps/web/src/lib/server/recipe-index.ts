@@ -7,6 +7,7 @@
  * A file that fails to read or parse is logged and skipped (its previous good
  * version, if any, stays). One broken file never takes the index down.
  */
+import { createHash } from 'node:crypto';
 import type { RecipeBoxSettings } from '@dishdown/core';
 import type { RecipeStore } from './recipe-store.ts';
 import { assignSlugs } from './slug.ts';
@@ -17,12 +18,16 @@ export interface IndexedRecipe extends ParsedRecipe {
 	slug: string;
 	mtimeMs: number;
 	size: number;
+	/** SHA-256 of the file's text: finds a note again after a rename outside Dishdown. */
+	hash: string;
 }
 
 export interface SyncResult {
 	added: string[];
 	changed: string[];
 	removed: string[];
+	/** The content hash of each removed note, by path. */
+	removedHashes: Map<string, string>;
 	failed: string[];
 	attachmentsChanged: boolean;
 }
@@ -49,6 +54,7 @@ export class RecipeIndex {
 	/** Size and mtime of files that failed, so they are not retried until they change. */
 	private failedStamp = new Map<string, string>();
 	private running: Promise<SyncResult> | null = null;
+	private syncListeners = new Set<(result: SyncResult) => void>();
 	private queued: Promise<SyncResult> | null = null;
 
 	/** Increases on every change to the recipes or the attachments. Caches key on it. */
@@ -89,6 +95,12 @@ export class RecipeIndex {
 		return this.byLinkPath.get(key) ?? this.byTitle.get(key)?.[0] ?? null;
 	}
 
+	/** Runs after each sync that changed the recipes, before the sync's promise settles. */
+	onSynced(listener: (result: SyncResult) => void): () => void {
+		this.syncListeners.add(listener);
+		return () => this.syncListeners.delete(listener);
+	}
+
 	/**
 	 * Brings the index up to date with the files. Calls never overlap: a call
 	 * made while one runs waits for it and then runs once more.
@@ -114,7 +126,7 @@ export class RecipeIndex {
 	}
 
 	private async runSync(): Promise<SyncResult> {
-		const result: SyncResult = { added: [], changed: [], removed: [], failed: [], attachmentsChanged: false };
+		const result: SyncResult = { added: [], changed: [], removed: [], removedHashes: new Map(), failed: [], attachmentsChanged: false };
 		const files = await this.store.list();
 		const seen = new Set<string>();
 
@@ -129,7 +141,8 @@ export class RecipeIndex {
 				const text = await this.store.read(file.path);
 				const parsed = parseRecipeText(file.path, text, this.settings, file.mtimeMs);
 				for (const warning of parsed.warnings) this.log.warn(`${file.path}: ${warning}`);
-				this.byPath.set(file.path, { ...parsed, slug: known?.slug ?? '', mtimeMs: file.mtimeMs, size: file.size });
+				const hash = createHash('sha256').update(text, 'utf8').digest('hex');
+				this.byPath.set(file.path, { ...parsed, slug: known?.slug ?? '', mtimeMs: file.mtimeMs, size: file.size, hash });
 				this.failedStamp.delete(file.path);
 				(known ? result.changed : result.added).push(file.path);
 			} catch (e) {
@@ -145,6 +158,7 @@ export class RecipeIndex {
 
 		for (const path of [...this.byPath.keys()]) {
 			if (!seen.has(path)) {
+				result.removedHashes.set(path, this.byPath.get(path)!.hash);
 				this.byPath.delete(path);
 				result.removed.push(path);
 			}
@@ -158,6 +172,15 @@ export class RecipeIndex {
 		const recipesChanged = result.added.length + result.changed.length + result.removed.length > 0;
 		if (recipesChanged) this.rebuildLookups();
 		if (recipesChanged || result.attachmentsChanged) this.generation++;
+		if (recipesChanged) {
+			for (const listener of this.syncListeners) {
+				try {
+					listener(result);
+				} catch (e) {
+					this.log.error('A listener after the index sync failed.', e);
+				}
+			}
+		}
 		return result;
 	}
 

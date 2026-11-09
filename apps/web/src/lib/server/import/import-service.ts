@@ -6,7 +6,9 @@
  *
  * The flow follows the plugin's import-submit.ts: Instagram is refused,
  * YouTube and TikTok are read from the page's meta description with the text
- * parser, and every other page from its schema.org Recipe data.
+ * parser, and every other page from its schema.org Recipe data. A page without
+ * that data is read as text (`pageMainText`), only when the text parser finds
+ * ingredients or steps, and always with a warning.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,7 +24,7 @@ import {
 } from '@dishdown/core';
 import { MAX_ITEM, MAX_ITEMS, MAX_TITLE } from '#lib/recipe-edit-types.ts';
 import { SNIFFED_EXTENSION, sniffImage } from '../image-sniff.ts';
-import { decodeHtml, findRecipeInHtml } from './html-recipe.ts';
+import { decodeHtml, findRecipeInHtml, pageMainText } from './html-recipe.ts';
 import { FetchError, fetchPublic } from './safe-fetch.ts';
 
 export class ImportError extends Error {
@@ -130,11 +132,26 @@ export async function importFromUrl(raw: string, locale: string, fetcher: Fetche
 
 	const node = findRecipeInHtml(html);
 	const extracted = node ? schemaRecipeToExtracted(node, url) : null;
-	if (!extracted) {
-		throw new ImportError('This page has no recipe data that Dishdown can read. Copy the recipe text and use "Read text".');
+	if (extracted) {
+		const recipe = fitExtracted(extracted, page.url);
+		return { recipe, warning: emptyListsWarning(recipe) };
 	}
-	const recipe = fitExtracted(extracted, page.url);
-	return { recipe, warning: emptyListsWarning(recipe) };
+
+	// No recipe data: read the page's main text as pasted text (**Decided**).
+	const main = pageMainText(html);
+	const title = main.title || extractSocialMeta(html).title;
+	const fromText = fitExtracted(
+		{ ...extractRecipeFromText(main.text.slice(0, MAX_IMPORT_TEXT), title || undefined, resolveImportLabels(locale)), sourceUrl: url },
+		page.url
+	);
+	if (fromText.ingredientGroups.every((g) => g.items.length === 0) && fromText.instructionGroups.every((g) => g.items.length === 0)) {
+		throw new ImportError('Dishdown could not find a recipe on this page. Copy the recipe text and use "Read text".');
+	}
+	return {
+		// The text has no image; the page's share image is the best guess.
+		recipe: { ...fromText, heroImage: fromText.heroImage ?? absoluteHttpUrl(main.image, page.url), description: fromText.description.slice(0, 2000) },
+		warning: 'This page has no recipe data, so Dishdown read its text. Check every field before you save.'
+	};
 }
 
 export function importFromText(text: string, title: string, locale: string): ImportResult {

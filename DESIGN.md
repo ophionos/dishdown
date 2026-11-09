@@ -398,6 +398,23 @@ New in Dishdown:
      from the file's first bytes; SVG is refused). When the download fails, the note
      keeps the URL. A name that is taken is checked before the download. The form
      also has Image, Source and Nutrition fields. Import needs a connection.
+   - **Decided** (the user left these three to Claude, 2026-11-09, after the bug bash):
+     - A note renamed or moved outside Dishdown (Obsidian, a sync tool) keeps its plan
+       entries and list items: after each index sync, a note that the plan or the list
+       refers to and that is gone is linked to the new path when exactly one note that
+       nothing refers to has the same bytes (SHA-256). A rename does not change the
+       bytes, so the match never guesses. A note that is renamed and edited in the same
+       moment stays "no longer in the recipes folder"; nothing is matched by title.
+     - Saved pages of recipe sites are other people's content: they are not committed.
+       They go in `fixtures/pages/` (gitignored, like `fixtures/corpus/`), and their
+       tests skip with a warning without them. Each per-site rule also has a small
+       hand-made page in the repository that copies only the page structure, so the
+       rule is tested in every run.
+     - A page without schema.org Recipe data is read as text: the main text of the
+       page (`main`, `article` or the body, without scripts, navigation, header and
+       footer) goes through the pasted-text parser. The result is used only when it
+       has ingredients or steps, always with a warning to check every field. Per-site
+       rules, when they come, run before this fallback.
    - **Decided** (user, 2026-11-09): when a note has frontmatter cook history, the
      recipe page hides the plugin's generated `## Cook History` body section. The file
      is not changed.
