@@ -13,6 +13,10 @@ dist
 # it is personal data. Copy it from the scratch vault, never from the live vault.
 /fixtures/corpus/
 
+# Saved pages of recipe sites, for the per-site import rules (DESIGN.md §11 step 6).
+# Gitignored on purpose: they are other people's content.
+/fixtures/pages/
+
 # Env
 .env
 .env.*

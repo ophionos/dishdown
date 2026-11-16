@@ -339,7 +339,7 @@ New in Dishdown:
      slot's window.
    - **No git auto-commit of `recipes/` for now.** Writes are atomic (temp file, then
      rename). The `/data` backup is the safety net.
-   - **Proposed** (built in 6b, 2026-11-09): the three built-in modes are seeded once into SQLite
+   - **Decided** (built in 6b, 2026-11-09; confirmed by the user 2026-11-16): the three built-in modes are seeded once into SQLite
      (`suggester_mode`, migration 3). The panel opens from a slot's add form, and the
      mode choice is remembered per device. A recipe without a total time is not hidden
      by a window. An "away" slot gets no suggestions.
@@ -366,7 +366,7 @@ New in Dishdown:
      rule (only list items and sub-headings) and its per-section conflict check.
    - **Decided** (user, 2026-11-09): the "New recipe" form has a "RecipeMD format"
      checkbox, checked by default, so new notes match the household's notes.
-   - **Proposed** (built in 6c, 2026-11-09): the edit page is `/recipes/<slug>/edit` and
+   - **Decided** (built in 6c, 2026-11-09; confirmed by the user 2026-11-16): the edit page is `/recipes/<slug>/edit` and
      the New recipe form is `/new`, not `/recipes/new`, which would hide a recipe whose
      slug is `new`. A section is one textarea (one item per line, `## Name` for a
      group); a section that is not a simple list is read-only there, with a pointer to
@@ -387,7 +387,7 @@ New in Dishdown:
    - **Decided** (user, 2026-11-09): the import fetch takes only `http` and `https`, and
      refuses loopback, private and link-local addresses, also after a redirect. Limits:
      5 MB and 15 s. The recipe image is saved into `images/` as it is, without resizing.
-   - **Proposed** (built in 6d, 2026-11-09): the import section is at the top of `/new`.
+   - **Decided** (built in 6d, 2026-11-09; confirmed by the user 2026-11-16): the import section is at the top of `/new`.
      An import fills the form and writes nothing; when the form already has text, it
      asks before it replaces it. The folder and the format stay as chosen. Instagram is
      refused; a YouTube or TikTok page is read from its meta description with the
@@ -422,7 +422,20 @@ New in Dishdown:
      when its entry is deleted, or an edit replaces or removes it, and no other
      entry refers to it. A file left by an upload whose history save then failed is
      not cleaned up.
+   - **Decided** (user, 2026-11-16): 6e share links.
+     - The public address is `/s/<token>`. The token is 128 random bits.
+     - A link expires after 1 day, 7 days or 30 days, or never. The default is 7 days.
+     - A link is created and revoked on the recipe page. `/settings` lists the active
+       links, each with a revoke button.
+     - The shared page shows only that recipe, with scaling and timers, and serves only
+       that recipe's images. It has no navigation into the app, no editing, no cook
+       history and no list or plan actions.
+   - **Decided** (user, 2026-11-16): the order of the remaining work is the per-site
+     import rules and 6e, then step 7, then step 8. The import of schema.org JSON files
+     and Mealie exports fits between them.
 7. Auth modes beyond `none`.
+   **Decided** (user, 2026-11-16): step 7 builds `basic` and `header`. `oidc` stays for a
+   later step.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.
 
