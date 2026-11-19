@@ -240,7 +240,7 @@ export class RecipeEditStore {
 		const title = to.slice(to.lastIndexOf('/') + 1).replace(/\.md$/i, '').normalize('NFC');
 		try {
 			transaction(this.db, () => {
-				for (const table of ['plan_entry', 'grocery_contribution']) {
+				for (const table of ['plan_entry', 'grocery_contribution', 'share_link']) {
 					this.db.prepare(`UPDATE ${table} SET recipe_path = ?, recipe_title = ? WHERE recipe_path = ?`).run(to, title, from);
 				}
 			});

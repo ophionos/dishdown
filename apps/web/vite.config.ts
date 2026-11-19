@@ -12,7 +12,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// The layout registers the worker itself, so the public page of a share
+			// link (/s/<token>) never installs it (DESIGN.md §11 step 6e).
+			serviceWorker: { register: false }
 		})
 	],
 	// @dishdown/core ships TypeScript source. adapter-node 6 already bundles everything

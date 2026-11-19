@@ -263,7 +263,7 @@ New in Dishdown:
 - **Per-site import selectors for Portuguese sites.** In the plugin, `recipe-scrapers`
   resolved 1 of 6 Portuguese domains in the corpus (only `pingodoce.pt` has real Recipe
   JSON-LD). The others need site selectors: `pescanova.pt` (microdata),
-  `dietaeasyslim.com`, `alimentacaosaudavel.dgs.pt`, `dieta3passos.pt` (Yoast only) and
+  `dietaeasyslim.com` (now `nutricaoeasyslim.com`; the old host redirects), `alimentacaosaudavel.dgs.pt`, `dieta3passos.pt` (Yoast only) and
   `milaneza.pt` (no structured data). DGS never closes its `<li>` tags, so take only the
   direct text nodes. Pingo Doce's `HowToStep` has both `name` ("Passo 1") and `text`; use
   only `text`.
@@ -430,6 +430,20 @@ New in Dishdown:
      - The shared page shows only that recipe, with scaling and timers, and serves only
        that recipe's images. It has no navigation into the app, no editing, no cook
        history and no list or plan actions.
+   - **Decided** (user, 2026-11-19; built in 6e):
+     - The token is stored as it is in `share_link`, so `/settings` can show the address
+       again. Revoke deletes the row. An expired row is deleted at the next listing.
+     - An unknown, revoked or expired token and a note that is gone give the same 404.
+     - The shared page data leaves out the cook history, the cooked count, the last-made
+       date, the favourite mark, the rating, the note's path and every frontmatter key
+       but the source and the four nutrition numbers. A wikilink is plain text.
+     - Images are served at `/s/<token>/images/...`, and only the paths that the shared
+       page refers to. Cook photos are not among them.
+     - A share link follows a rename of its note, in Dishdown and outside it.
+     - A recipe has at most 20 active links.
+     - The shared page sends `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`,
+       is not cached, and does not install the service worker. The layout registers the
+       worker on every other page.
    - **Decided** (user, 2026-11-16): the order of the remaining work is the per-site
      import rules and 6e, then step 7, then step 8. The import of schema.org JSON files
      and Mealie exports fits between them.

@@ -20,6 +20,7 @@ import { CookHistoryStore } from './cook-history-store.ts';
 import { RecipeEditStore } from './recipe-edit-store.ts';
 import { NoteLocks } from './note-locks.ts';
 import { SuggestStore } from './suggest-store.ts';
+import { ShareStore } from './share-store.ts';
 import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
@@ -40,6 +41,8 @@ export interface AppState {
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
 	suggest: SuggestStore;
+	/** 6e: share links and the public view of a shared recipe. */
+	shares: ShareStore;
 	/** 6d: recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
@@ -58,6 +61,8 @@ export interface StartOptions {
 	database?: string;
 	/** Replaces the public-host fetch for import; specs serve pages from loopback with it. */
 	fetcher?: Fetcher;
+	/** The clock of the share links; specs move it to pass an expiry. */
+	now?: () => Date;
 }
 
 /** Builds and fills an index and, unless `watch` is false, starts the watcher. */
@@ -92,6 +97,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		saveImportedImage(url, title, config.dataDir, fetcher)
 	);
 	const suggest = new SuggestStore(db, settings, index, plan);
+	const shares = new ShareStore(db, index, config.locale, options.now);
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
 		grocery.notifyChanged(); // the plan store listens to the list too
@@ -108,6 +114,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		history,
 		editor,
 		suggest,
+		shares,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
 			fromText: (text, title) => importFromText(text, title, config.locale)

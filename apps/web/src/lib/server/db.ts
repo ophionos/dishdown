@@ -124,6 +124,22 @@ const MIGRATIONS: readonly string[] = [
 		path TEXT PRIMARY KEY,
 		hash TEXT NOT NULL
 	);
+	`,
+	// 5: share links (§11 step 6e). `/s/<token>` is a public page of one recipe.
+	// Revoke deletes the row. The columns recipe_path and recipe_title have the
+	// names that a rename rewrites in the plan and the list tables.
+	`
+	CREATE TABLE share_link (
+		-- 128 random bits as base64url.
+		token TEXT PRIMARY KEY,
+		recipe_path TEXT NOT NULL,
+		recipe_title TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		created_by TEXT,
+		-- ISO timestamp in UTC, or NULL for a link that never expires.
+		expires_at TEXT
+	);
+	CREATE INDEX share_link_recipe ON share_link (recipe_path);
 	`
 ];
 

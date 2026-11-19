@@ -20,19 +20,34 @@ export function recipeHref(slug: string): string {
 	return `/recipes/${encodeURIComponent(slug)}`;
 }
 
-function heroUrl(index: RecipeIndex, recipe: IndexedRecipe): string | null {
-	if (!recipe.heroValue) return null;
-	return index.attachments?.resolveUrl(recipe.heroValue, recipe.path) ?? null;
+/**
+ * Builds the view for a share link (DESIGN.md §11 step 6e): no links to other
+ * recipes, no cook history, and every image URL goes through `mapImage`, which
+ * also tells the ShareStore which images the page refers to.
+ */
+export interface ShareViewOptions {
+	mapImage(url: string): string;
 }
 
-function renderEnv(index: RecipeIndex, recipe: IndexedRecipe, durations: boolean): RenderEnv {
+function heroUrl(index: RecipeIndex, recipe: IndexedRecipe, share?: ShareViewOptions): string | null {
+	if (!recipe.heroValue) return null;
+	const url = index.attachments?.resolveUrl(recipe.heroValue, recipe.path) ?? null;
+	return url && share ? share.mapImage(url) : url;
+}
+
+function renderEnv(index: RecipeIndex, recipe: IndexedRecipe, durations: boolean, share?: ShareViewOptions): RenderEnv {
 	return {
 		durations,
 		resolveRecipe: (target) => {
+			// A shared page shows a wikilink as plain text.
+			if (share) return null;
 			const found = index.resolveWikilink(target);
 			return found ? recipeHref(found.slug) : null;
 		},
-		resolveImage: (target) => index.attachments?.resolveUrl(target, recipe.path) ?? null
+		resolveImage: (target) => {
+			const url = index.attachments?.resolveUrl(target, recipe.path) ?? null;
+			return url && share ? share.mapImage(url) : url;
+		}
 	};
 }
 
@@ -81,9 +96,9 @@ export function isPluginHistoryHeading(heading: string | null): boolean {
 	return heading !== null && heading.trim().toLowerCase() === PLUGIN_HISTORY_HEADING;
 }
 
-export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, locale: string): RecipeView {
-	const plain = renderEnv(index, recipe, false);
-	const timed = renderEnv(index, recipe, true);
+export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, locale: string, share?: ShareViewOptions): RecipeView {
+	const plain = renderEnv(index, recipe, false, share);
+	const timed = renderEnv(index, recipe, true, share);
 
 	const instructionGroups: InstructionGroupView[] = recipe.instructionGroups.map((group) => ({
 		heading: group.heading,
@@ -91,12 +106,12 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 		steps: group.steps.map((step) => ({ html: renderMarkdown(step, timed) }))
 	}));
 
-	const history = cookHistoryView(index, recipe);
+	const history = share ? [] : cookHistoryView(index, recipe);
 	const sections: RecipeSectionView[] = splitSections(recipe.trailingMd)
 		// The plugin's generated body section repeats the frontmatter history
 		// (DESIGN.md §11 step 6, Decided): hide it on the page when the history
-		// shows. The note itself is not changed.
-		.filter((s) => history.length === 0 || !isPluginHistoryHeading(s.heading))
+		// shows. The note itself is not changed. A shared page never shows it.
+		.filter((s) => (!share && history.length === 0) || !isPluginHistoryHeading(s.heading))
 		.map((s) => ({
 			heading: s.heading,
 			level: s.level,
@@ -109,7 +124,7 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 		title: recipe.title,
 		tags: recipe.tags,
 		frontmatter: recipe.frontmatter,
-		image: heroUrl(index, recipe),
+		image: heroUrl(index, recipe, share),
 		servings: recipe.servings,
 		multiplier: recipe.multiplier,
 		meta: recipe.meta,

@@ -3,11 +3,14 @@
 	import { page } from '$app/state';
 	import TimerTray from '#lib/components/TimerTray.svelte';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
+	import { isSharePath } from '#lib/share-types.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname === '/new' || page.url.pathname.startsWith('/recipes/'));
+	// The public page of a share link (DESIGN.md §11 step 6e) has no way into the app.
+	const shared = $derived(isSharePath(page.url.pathname));
 
 	// Saved timers load after mount, so the server HTML (no timers) matches the first render.
 	$effect(() => {
@@ -16,14 +19,19 @@
 
 	// Ask the service worker to refresh its offline copy of the pages. It skips
 	// the request when its last pass is recent.
+	// The worker is registered here, not by SvelteKit (`serviceWorker.register` is
+	// false): a visitor of a share link must not get a worker that saves the
+	// household's pages on their device.
 	$effect(() => {
-		void navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: 'warm' }));
+		if (shared || !('serviceWorker' in navigator)) return;
+		void navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => undefined);
+		void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'warm' }));
 	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href="/icon.svg" type="image/svg+xml" />
-	<link rel="manifest" href="/manifest.webmanifest" />
+	{#if !shared}<link rel="manifest" href="/manifest.webmanifest" />{/if}
 	<meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)" />
 	<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)" />
 </svelte:head>
@@ -32,7 +40,7 @@
 
 <header class="site-header">
 	<div class="header-inner">
-		<a class="brand" href="/">
+		<svelte:element this={shared ? 'div' : 'a'} class="brand" href={shared ? undefined : '/'}>
 			<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
 				<circle cx="16" cy="17" r="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
 				<circle cx="16" cy="17" r="7" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.6" />
@@ -41,15 +49,17 @@
 			</svg>
 			<span class="brand-name">Dishdown<span class="brand-sep">:</span></span>
 			<span class="brand-sub">Redom Kitchen</span>
-		</a>
-		<nav aria-label="Main">
-			<ul>
-				<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>Recipes</a></li>
-				<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}>Plan</a></li>
-				<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}>List</a></li>
-				<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>Settings</a></li>
-			</ul>
-		</nav>
+		</svelte:element>
+		{#if !shared}
+			<nav aria-label="Main">
+				<ul>
+					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>Recipes</a></li>
+					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}>Plan</a></li>
+					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}>List</a></li>
+					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>Settings</a></li>
+				</ul>
+			</nav>
+		{/if}
 	</div>
 </header>
 

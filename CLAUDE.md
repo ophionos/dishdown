@@ -307,6 +307,30 @@ Renames outside Dishdown (**Decided** after the bug bash), 2026-11-09:
 - A spec that needs a missing note must move it out of `recipes/` (or change it): a
   plain rename inside the folder is now followed.
 
+Per-site import rules and §11 step 6e (share links) are done, 2026-11-19. Checked in
+Chrome against `npm run dev:pt` and the build, each on a temp copy of the data.
+
+- `lib/server/import/site-rules.ts`: one rule per host (the host or a subdomain, never a
+  substring), for pescanova, EasySlim, DGS, Dieta 3 Passos and Milaneza. Only pescanova
+  runs before the schema.org reader; all run before the text fallback. A rule is found by
+  the address given or the final one after redirects. EasySlim moved to
+  `nutricaoeasyslim.com` (the old host answers 301): both hosts are in the table.
+  Hand-made pages are in `lib/server/import/fixtures/`; saved real pages are in the root
+  `fixtures/pages/` (gitignored), tested only when present.
+- Share links: migration 5 (`share_link`), `lib/server/share-store.ts`,
+  `lib/share-types.ts` (`isSharePath`: the public paths that step 7's auth must let
+  through), `POST`/`GET /api/shares`, the page `/s/[token]` and its images at
+  `/s/[token]/images/[...path]` (only paths the shared view refers to).
+- A rename rewrites `share_link` with the plan and list tables, in Dishdown
+  (`recipe-edit-store.ts`) and outside it (`recipe-relink.ts`). A new table that holds
+  `recipe_path` must be added to both.
+- The layout registers the service worker itself (`serviceWorker.register: false` in
+  `vite.config.ts`) and skips it, the manifest and the nav on `/s/`. The worker never
+  handles `/s/`. Shared images are `private, no-cache`, so a revoked link stops at once.
+- `hooks.server.ts` sets `no-referrer`, `noindex` and `no-store` on `/s/`.
+- Open: the scaled display gives "4 dente de alho" (core `formatScaledIngredient` does
+  not plural the unit; the plugin's `rescaleIngredientLine` does). It predates 6e.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

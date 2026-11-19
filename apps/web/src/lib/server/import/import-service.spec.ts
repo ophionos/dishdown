@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,6 +81,40 @@ describe('importFromUrl', () => {
 		expect(recipe.sourceUrl).toBe('https://blog.pt/bolo');
 		expect(recipe.heroImage).toBe('https://blog.pt/bolo.jpg');
 		expect(warning).toMatch(/no recipe data, so Dishdown read its text/);
+	});
+
+	it('uses the site rule for its host without the text warning, and not for another host', async () => {
+		const html = readFileSync(new URL('./fixtures/milaneza.html', import.meta.url), 'utf8');
+		const fetcher = fakeFetcher({
+			'https://milaneza.pt/receitas/massa': { body: html },
+			'https://blog.pt/massa': { body: html },
+			'https://short.link/m': { url: 'https://www.milaneza.pt/receitas/massa', body: html }
+		});
+		const site = await importFromUrl('https://milaneza.pt/receitas/massa', 'pt-PT', fetcher);
+		expect(site.warning).toBeNull();
+		expect(site.recipe.title).toBe('Massa de teste com atum');
+		expect(site.recipe.servings).toBe('2 pessoas');
+		expect(site.recipe.heroImage).toBe('https://milaneza.pt/recipe_images/massa-de-teste_large.jpg');
+		expect(site.recipe.ingredientGroups.flatMap((g) => g.items)).toEqual(['250 g de massa de teste', '1 lata de atum', 'Sal q.b.']);
+		expect(site.recipe.sourceUrl).toBe('https://milaneza.pt/receitas/massa');
+
+		const other = await importFromUrl('https://blog.pt/massa', 'pt-PT', fetcher);
+		expect(other.warning).toMatch(/no recipe data, so Dishdown read its text/);
+		expect(other.recipe.heroImage).toBeNull();
+
+		// A redirect to the site: the final address picks the rule; the source stays as given.
+		const redirected = await importFromUrl('https://short.link/m', 'pt-PT', fetcher);
+		expect([redirected.warning, redirected.recipe.title, redirected.recipe.sourceUrl]).toEqual([null, 'Massa de teste com atum', 'https://short.link/m']);
+	});
+
+	it('runs the pescanova rule before the page microdata', async () => {
+		const html = readFileSync(new URL('./fixtures/pescanova.html', import.meta.url), 'utf8');
+		const fetcher = fakeFetcher({ 'https://www.pescanova.pt/receitas/peixe': { body: html }, 'https://blog.pt/peixe': { body: html } });
+		const site = await importFromUrl('https://www.pescanova.pt/receitas/peixe', 'pt-PT', fetcher);
+		expect(site.recipe.ingredientGroups[0]!.items[0]).toBe('2 postas de peixe de teste');
+		// The generic microdata reader keeps the bullet.
+		const generic = await importFromUrl('https://blog.pt/peixe', 'pt-PT', fetcher);
+		expect(generic.recipe.ingredientGroups[0]!.items[0]).toBe('•2 postas de peixe de teste');
 	});
 
 	it('reads a YouTube description with the locale section words', async () => {

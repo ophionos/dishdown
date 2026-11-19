@@ -7,9 +7,10 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, depends }): Promise<RecipePageData> => {
 	depends('dishdown:list');
 	depends('dishdown:recipe');
-	const { index, config, grocery } = await getApp();
+	depends('dishdown:shares');
+	const { index, config, grocery, shares } = await getApp();
 	const recipe = recipePageView(index, params.slug, config.locale);
 	if (!recipe) error(404, 'Recipe not found');
 	const onList = grocery.list().recipes.find((r) => r.path === recipe.path) ?? null;
-	return { recipe, onList };
+	return { recipe, onList, shares: shares.forRecipe(recipe.path) };
 };

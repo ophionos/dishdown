@@ -5,6 +5,7 @@
 	import { directionPhrase, fieldType } from '#lib/client/mode-draft.ts';
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -169,6 +170,14 @@
 			<button type="submit" class="btn small primary" disabled={busy || newName.trim() === ''}>Add a mode</button>
 		</form>
 	</section>
+
+	<section class="shares" aria-labelledby="shares-title">
+		<h2 id="shares-title">Share links</h2>
+		<p class="intro">
+			Anyone with an active link can read that recipe, without the cook history. Create a link on the recipe page.
+		</p>
+		<ShareLinks slug={null} links={data.shares} />
+	</section>
 </div>
 
 <style>
@@ -184,6 +193,10 @@
 
 	h2 {
 		margin: 0 0 0.4rem;
+	}
+
+	.shares {
+		margin-top: 2.5rem;
 	}
 
 	.intro {

@@ -1,6 +1,7 @@
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { getApp } from '#lib/server/app-state.ts';
+import { isSharePath } from '#lib/share-types.ts';
 
 /**
  * Runs once before the first request. adapter-node awaits it at startup, so an
@@ -20,5 +21,14 @@ export const init: ServerInit = async () => {
  */
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.userId = null;
-	return resolve(event);
+	const response = await resolve(event);
+	if (isSharePath(event.url.pathname)) {
+		// The token is in the address: it must not reach another site in a Referer
+		// header (a note can show an external image or link), and no search engine
+		// or shared cache keeps the page.
+		response.headers.set('referrer-policy', 'no-referrer');
+		response.headers.set('x-robots-tag', 'noindex, nofollow');
+		if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-store');
+	}
+	return response;
 };

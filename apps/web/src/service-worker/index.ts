@@ -99,6 +99,9 @@ self.addEventListener('fetch', (event) => {
 	if (url.pathname === '/api/list/events' || url.pathname === '/health' || url.pathname.startsWith('/__dishdown/')) {
 		return;
 	}
+	// A share link's page and images are never saved: a revoked link must stop
+	// working, also on a device that has this worker (DESIGN.md §11 step 6e).
+	if (url.pathname.startsWith('/s/')) return;
 
 	if (isEditorPage(url.pathname)) {
 		event.respondWith(fetch(request).catch(() => offlineResponse(request, url)));

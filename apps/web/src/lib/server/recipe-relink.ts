@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './db.ts';
 import type { RecipeIndex, SyncResult } from './recipe-index.ts';
 
-const TABLES = ['plan_entry', 'grocery_contribution'] as const;
+const TABLES = ['plan_entry', 'grocery_contribution', 'share_link'] as const;
 
 export interface Relinked {
 	from: string;
@@ -31,7 +31,8 @@ export class RecipeRelinker {
 		const rows = this.db
 			.prepare(
 				`SELECT recipe_path AS path FROM plan_entry WHERE recipe_path IS NOT NULL
-				 UNION SELECT recipe_path FROM grocery_contribution WHERE recipe_path IS NOT NULL`
+				 UNION SELECT recipe_path FROM grocery_contribution WHERE recipe_path IS NOT NULL
+				 UNION SELECT recipe_path FROM share_link`
 			)
 			.all() as unknown as { path: string }[];
 		return new Set(rows.map((r) => r.path));

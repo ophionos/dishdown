@@ -20,10 +20,22 @@
 	import Icon from './Icon.svelte';
 	import AddToList from './AddToList.svelte';
 	import CookHistory from './CookHistory.svelte';
+	import ShareLinks from './ShareLinks.svelte';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
+	import type { ShareLinkView } from '#lib/share-types.ts';
 
 	/** Keyed by slug in the route, so every recipe gets fresh scale, checks and cook mode. */
-	let { recipe, onList }: { recipe: RecipeView; onList: ListRecipe | null } = $props();
+	/**
+	 * `shared`: the public page of a share link (DESIGN.md §11 step 6e). It has
+	 * no links into the app, no list action and no cook history. The server
+	 * already left the private data out of `recipe`.
+	 */
+	let {
+		recipe,
+		onList,
+		shared = false,
+		shares = []
+	}: { recipe: RecipeView; onList: ListRecipe | null; shared?: boolean; shares?: ShareLinkView[] } = $props();
 
 	// --- Scaling -------------------------------------------------------------
 	// Read from the URL during render, so the server HTML already shows scaled amounts.
@@ -170,10 +182,15 @@
 </script>
 
 <article class="recipe" class:cook-mode={cookMode} lang={recipe.locale} {@attach timerButtons}>
-	<div class="top-links">
-		<a class="back" href="/"><Icon name="back" /> All recipes</a>
-		<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> Edit</a>
-	</div>
+	{#if !shared}
+		<div class="top-links">
+			<a class="back" href="/"><Icon name="back" /> All recipes</a>
+			<div class="top-actions">
+				<ShareLinks slug={recipe.slug} links={shares} />
+				<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> Edit</a>
+			</div>
+		</div>
+	{/if}
 
 	<header class="hero" class:has-image={!!recipe.image}>
 		{#if recipe.image}
@@ -191,7 +208,7 @@
 			{#if recipe.tags.length > 0}
 				<ul class="tags" aria-label="Tags" lang="en">
 					{#each recipe.tags as tag (tag)}
-						<li><a href="/?tag={encodeURIComponent(tag)}">{tag}</a></li>
+						<li>{#if shared}<span>{tag}</span>{:else}<a href="/?tag={encodeURIComponent(tag)}">{tag}</a>{/if}</li>
 					{/each}
 				</ul>
 			{/if}
@@ -301,7 +318,7 @@
 			<a href="#ingredients">Ingredients</a>
 			<a href="#method">Method</a>
 			{#if notesHeading}<a href="#notes" lang={recipe.locale}>{notesHeading}</a>{/if}
-			<a href="#history">History</a>
+			{#if !shared}<a href="#history">History</a>{/if}
 		</nav>
 	{/if}
 
@@ -314,9 +331,11 @@
 						<button type="button" class="link-btn" lang="en" onclick={clearChecks}>Uncheck all</button>
 					{/if}
 				</div>
-				<div class="list-action" lang="en">
-					<AddToList {recipe} {scale} {onList} />
-				</div>
+				{#if !shared}
+					<div class="list-action" lang="en">
+						<AddToList {recipe} {scale} {onList} />
+					</div>
+				{/if}
 				{#each recipe.ingredientGroups as group, gi (gi)}
 					{#if group.heading}<h3>{group.heading}</h3>{/if}
 					{#if group.lines.length > 0}
@@ -377,7 +396,7 @@
 				</section>
 			{/each}
 
-			<CookHistory slug={recipe.slug} locale={recipe.locale} history={recipe.history} />
+			{#if !shared}<CookHistory slug={recipe.slug} locale={recipe.locale} history={recipe.history} />{/if}
 		</div>
 	</div>
 </article>
@@ -397,7 +416,13 @@
 		margin-bottom: 1rem;
 	}
 
-	.cook-mode .edit-link {
+	.top-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.cook-mode .top-actions {
 		display: none;
 	}
 
@@ -478,7 +503,8 @@
 		padding: 0;
 	}
 
-	.tags a {
+	.tags a,
+	.tags span {
 		display: inline-block;
 		padding: 0.15rem 0.65rem;
 		border-radius: 999px;

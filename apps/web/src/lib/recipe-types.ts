@@ -10,6 +10,7 @@
 import type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
 import type { ListRecipe } from './grocery-types.ts';
 import type { CookHistoryView } from './history-types.ts';
+import type { ShareLinkView } from './share-types.ts';
 
 export type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta };
 
@@ -121,4 +122,6 @@ export interface RecipePageData {
 	recipe: RecipeView;
 	/** This recipe's entry on the shopping list, or null when it has no rows there. */
 	onList: ListRecipe | null;
+	/** The active share links of this recipe, newest first (§11 step 6e). */
+	shares: ShareLinkView[];
 }

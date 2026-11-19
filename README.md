@@ -5,7 +5,7 @@ The recipes are plain Markdown files on disk.
 
 ## Status
 
-These parts work (`DESIGN.md` §11 steps 3 to 6c):
+These parts work (`DESIGN.md` §11 steps 3 to 6e):
 
 - a recipe gallery with search, tag and folder filters, and sorting;
 - a recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
@@ -64,8 +64,14 @@ These parts work (`DESIGN.md` §11 steps 3 to 6c):
   the result to check before the note is created. The image is saved into `images/`.
   Import reads only public addresses (no local network), with limits of 5 MB and 15 s.
 
-Share links and auth come later. `DESIGN.md` is the specification and holds
-the plan of work.
+- share links: "Share" on a recipe page makes a public, read-only address
+  (`/s/<random token>`) for that one recipe. A link expires after 1 day, 7 days or 30
+  days, or never, and can be revoked on the recipe page or on `/settings`. The shared
+  page has the recipe with scaling and timers. It has no cook history, no way into the
+  rest of the app, and it serves only that recipe's images. Anyone who has the address
+  can read the recipe, so treat it like a password.
+
+Auth comes later. `DESIGN.md` is the specification and holds the plan of work.
 
 ## Layout
 

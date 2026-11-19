@@ -6,8 +6,9 @@
  *
  * The flow follows the plugin's import-submit.ts: Instagram is refused,
  * YouTube and TikTok are read from the page's meta description with the text
- * parser, and every other page from its schema.org Recipe data. A page without
- * that data is read as text (`pageMainText`), only when the text parser finds
+ * parser, and every other page from its schema.org Recipe data. Five
+ * Portuguese sites have a per-site rule (`site-rules.ts`). A page without
+ * either is read as text (`pageMainText`), only when the text parser finds
  * ingredients or steps, and always with a warning.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -26,6 +27,7 @@ import { MAX_ITEM, MAX_ITEMS, MAX_TITLE } from '#lib/recipe-edit-types.ts';
 import { SNIFFED_EXTENSION, sniffImage } from '../image-sniff.ts';
 import { decodeHtml, findRecipeInHtml, pageMainText } from './html-recipe.ts';
 import { FetchError, fetchPublic } from './safe-fetch.ts';
+import { extractWithSiteRule, siteRuleFor } from './site-rules.ts';
 
 export class ImportError extends Error {
 	constructor(
@@ -130,11 +132,31 @@ export async function importFromUrl(raw: string, locale: string, fetcher: Fetche
 		return { recipe, warning };
 	}
 
+	// A per-site rule (DESIGN.md §11 step 6, **Decided**) for the address given
+	// or the final one. Each rule says whether it runs before the schema.org
+	// reader (site-rules.ts); all run before the text fallback.
+	const site = siteRuleFor(url, page.url);
+	const fromSite = (): ImportResult | null => {
+		const extracted = extractWithSiteRule(html, url, site);
+		if (!extracted) return null;
+		const recipe = fitExtracted(extracted, page.url);
+		return { recipe, warning: emptyListsWarning(recipe) };
+	};
+	if (site?.beforeSchema) {
+		const result = fromSite();
+		if (result) return result;
+	}
+
 	const node = findRecipeInHtml(html);
 	const extracted = node ? schemaRecipeToExtracted(node, url) : null;
 	if (extracted) {
 		const recipe = fitExtracted(extracted, page.url);
 		return { recipe, warning: emptyListsWarning(recipe) };
+	}
+
+	if (site && !site.beforeSchema) {
+		const result = fromSite();
+		if (result) return result;
 	}
 
 	// No recipe data: read the page's main text as pasted text (**Decided**).
