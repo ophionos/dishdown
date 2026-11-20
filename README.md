@@ -76,7 +76,10 @@ These parts work (`DESIGN.md` §11 steps 3 to 6e):
   rest of the app, and it serves only that recipe's images. Anyone who has the address
   can read the recipe, so treat it like a password.
 
-Auth comes later. `DESIGN.md` is the specification and holds the plan of work.
+- sign-in (optional): a shared password (`basic`), or the user from a reverse proxy
+  such as `tailscale serve` (`header`). See "Authentication" below.
+
+`DESIGN.md` is the specification and holds the plan of work.
 
 ## Layout
 
@@ -116,6 +119,52 @@ server once after you create it.
 | `DISHDOWN_LOCALE` | `en` | Recipe language for parsing and number format: `en` or `pt-PT`. Another value stops the server at startup |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address (`adapter-node`) |
 | `BODY_SIZE_LIMIT` | `512K` | Largest request body (`adapter-node`). Cook photos are resized to fit the default; the server refuses a photo above 512 KB in any case |
+| `DISHDOWN_AUTH` | `none` | `none`, `basic` or `header` (see "Authentication"). Another value stops the server at startup |
+| `DISHDOWN_BASIC_PASSWORD_HASH` | | `basic`: the hash from `npm run hash-password` |
+| `DISHDOWN_BASIC_PASSWORD_HASH_FILE` | | `basic`: a file that holds the hash (Docker secrets). Set this or the variable above, not both |
+| `DISHDOWN_TRUSTED_PROXIES` | | `header`: required. The proxy addresses or CIDRs, comma-separated |
+| `DISHDOWN_AUTH_HEADER` | `Tailscale-User-Login` | `header`: the header that holds the user |
+
+## Authentication
+
+Share links (`/s/...`) and `/health` never ask for a login. Everything else follows
+`DISHDOWN_AUTH`.
+
+**`none`** (the default): no login. Use it only where the network itself keeps strangers
+out, for example on a Tailscale network.
+
+**`basic`**: one shared password for the household, with any user name. Make the hash
+and give it to the server:
+
+```sh
+npm run hash-password            # asks for the password twice, without echo
+DISHDOWN_AUTH=basic DISHDOWN_BASIC_PASSWORD_HASH='scrypt$15$8$1$...' node apps/web/build
+```
+
+Quote the hash with single quotes: it contains `$`. Basic auth sends the password with
+every request, so use it **only over HTTPS** (`tailscale serve` gives you HTTPS). A
+wrong password is answered after one second. Actions in this mode are not linked to a
+person.
+
+**`header`**: a reverse proxy signs people in and passes the user in a header, for
+example `tailscale serve` (`Tailscale-User-Login`), Authelia or Authentik (often
+`Remote-User`). Dishdown records that user on check-offs and cook history.
+
+> **Warning.** Any client can send a header. Dishdown accepts the user header only from
+> the addresses in `DISHDOWN_TRUSTED_PROXIES`, and refuses every request from any other
+> address, with or without the header. Make sure that the proxy is the only way to
+> reach Dishdown, and that the proxy removes the header from incoming requests and sets
+> it itself. If the proxy is misconfigured, anyone who can reach it can act as any user.
+
+Dishdown checks the address of the connection itself. It never reads
+`X-Forwarded-For`, and adapter-node's `ADDRESS_HEADER` does not change the check.
+With `tailscale serve` on the same host, use `DISHDOWN_TRUSTED_PROXIES=127.0.0.1,::1`.
+In Docker, use the address that the proxy connects from (for example the bridge
+network, `172.17.0.1`).
+
+When the signed-in user on a device changes, Dishdown deletes the earlier user's offline
+pages and unsent check-offs on that device. There is no sign-out button: sign out at the
+proxy, or close the browser in `basic` mode.
 
 ## Development
 

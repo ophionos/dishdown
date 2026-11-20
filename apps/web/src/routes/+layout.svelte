@@ -1,12 +1,32 @@
 <script lang="ts">
 	import '#lib/styles/app.css';
+	import { untrack } from 'svelte';
+	import { browser } from '$app/env';
 	import { page } from '$app/state';
+	import { noteUser } from '#lib/client/user-change.ts';
 	import TimerTray from '#lib/components/TimerTray.svelte';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { isSharePath } from '#lib/share-types.ts';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
+
+	// Step 7: the offline data of another user goes first (lib/client/user-change.ts).
+	// This runs while the layout starts, before any page's effects, because the list
+	// page sends the check-off queue when it mounts. A share link's page is skipped:
+	// it carries no user, and opening one must not clear a signed-in user's data.
+	const userChange: Promise<void> =
+		browser && !isSharePath(page.url.pathname)
+			? noteUser(untrack(() => data.userId), { storage: safeLocalStorage(), caches: 'caches' in window ? window.caches : null }).done
+			: Promise.resolve();
+
+	function safeLocalStorage(): Storage | null {
+		try {
+			return window.localStorage;
+		} catch {
+			return null;
+		}
+	}
 
 	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname === '/new' || page.url.pathname.startsWith('/recipes/'));
 	// The public page of a share link (DESIGN.md §11 step 6e) has no way into the app.
@@ -25,7 +45,9 @@
 	$effect(() => {
 		if (shared || !('serviceWorker' in navigator)) return;
 		void navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => undefined);
-		void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'warm' }));
+		void userChange
+			.then(() => navigator.serviceWorker.ready)
+			.then((registration) => registration.active?.postMessage({ type: 'warm' }));
 	});
 </script>
 

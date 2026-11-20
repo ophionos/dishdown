@@ -88,8 +88,8 @@ grouping, and no hydration warnings.
 - API: `GET`/`POST /api/list`, SSE at `GET /api/list/events` (`lib/server/sse.ts`,
   keepalive comment every 25 s for proxies). Pages that show list data call
   `depends('dishdown:list')`; the client calls `invalidate('dishdown:list')`.
-- `locals.userId` is set in `hooks.server.ts` (`handle`). It is always null until §11
-  step 7.
+- `locals.userId` is set in `hooks.server.ts` (`handle`): the proxy's user in `header`
+  mode, null in `none` and `basic` (step 7).
 - Categories: `packages/core/src/grocery/`. `categorize(name, { locale })` needs a locale
   and throws for an unknown one. pt-PT names and keywords are in
   `category-dictionary-pt.ts`. Matching is whole-word on folded text (no accents, no
@@ -128,7 +128,8 @@ emulation does not cover the worker's own requests).
   without an `await` (empty queue). The `finally` runs first, then `??=` stores the
   finished promise, and later calls never run. Use `singleFlight` (clears in a chained
   `.finally`).
-- Auth (step 7) must clear the `dishdown-pages-*` caches and the queue on sign-out.
+- A change of the signed-in user clears the `dishdown-pages-*` caches and the queue
+  (step 7, `lib/client/user-change.ts`).
 
 §11 step 5 (dated meal plan, time windows, Redom) is done and committed (`abb8fe3`),
 2026-11-09. Checked in headless Chrome against `npm run dev:pt` (no hydration warnings) and
@@ -356,6 +357,32 @@ form"). The offline behaviour of `/import` was not checked in a browser.
 - A bundled image that fails to resize or upload gives a warning, and the recipe imports
   without it. "Review in the form" uploads the image first; if the user then abandons
   the form, the upload stays in `images/imported/` (no cleanup).
+
+§11 step 7 (auth: `basic` and `header`) is built, 2026-11-20. Checked with curl against
+the build in both modes, and in Chrome through a test proxy for the user change.
+
+- `lib/server/auth.ts`: `parseAuthConfig` (a bad setting is a `ConfigError` at startup),
+  scrypt hashes (`hashPassword`, `parsePasswordHash`, `verifyPassword`),
+  `parseTrustedProxies`, `isPublicPath` (`/s/...` and `/health`), `peerAddress` and
+  `Authenticator`. `AppState.auth` holds it; `handle` in `hooks.server.ts` is the only
+  caller. A new mode is one branch in `Authenticator.check`.
+- **The peer address is the Node socket** (`event.platform.req.socket`). Never use
+  `getClientAddress()` in production: adapter-node answers it from `ADDRESS_HEADER`,
+  which a client can send. It is the fallback only in vite dev (no `platform`).
+- Trusted proxies: IPv4 and IPv6 rules are in separate `BlockList`s, and a peer written
+  `::ffff:a.b.c.d` is read as IPv4 (the BlockList trap above).
+- `basic`: one shared password, any user name, no user id. A verified `Authorization`
+  value is kept by its SHA-256 (at most 64), so scrypt runs once per value. A wrong
+  password answers 401 after 1 s; there is no lockout.
+- `apps/web/scripts/hash-password.mjs` (`npm run hash-password`) makes the same format
+  as `hashPassword` without app imports; a spec runs it and checks the result. Trap:
+  curl on Windows does not send `-u` as UTF-8. Test non-ASCII passwords with a header
+  built in Node.
+- `routes/+layout.server.ts` returns `userId`. The layout calls `noteUser` while it
+  starts (not in `$effect`), because the list page sends the queue when it mounts. A
+  share page skips it. Saved user: localStorage `dishdown.user.v1`.
+- Build assets and `static/` are served by adapter-node before `handle`, so they never
+  need a login. In vite dev they never reach the hook either.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

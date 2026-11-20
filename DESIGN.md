@@ -475,6 +475,38 @@ New in Dishdown:
 7. Auth modes beyond `none`.
    **Decided** (user, 2026-11-16): step 7 builds `basic` and `header`. `oidc` stays for a
    later step.
+   - **Decided** (user, 2026-11-20):
+     - `basic` has one shared password. Any user name is accepted, and actions carry no
+       user id (as in `none`).
+     - The password hash is scrypt from `node:crypto`. A script prints a hash, so no
+       runtime dependency is added.
+     - When the signed-in user on a device changes, the page clears the
+       `dishdown-pages-*` caches and the check-off queue before it does anything else.
+       There is no Sign out button.
+     - `header` mode needs `DISHDOWN_TRUSTED_PROXIES` (addresses or CIDRs). Without it
+       the server does not start. The check uses the socket address, never
+       `X-Forwarded-For` or adapter-node's `ADDRESS_HEADER`.
+   - **Decided** (user, 2026-11-20; built in step 7):
+     - Variables: `DISHDOWN_AUTH` (`none`, `basic`, `header`; another value stops the
+       server). `basic`: `DISHDOWN_BASIC_PASSWORD_HASH` or
+       `DISHDOWN_BASIC_PASSWORD_HASH_FILE` (Docker secrets), exactly one.
+       `header`: `DISHDOWN_TRUSTED_PROXIES` and `DISHDOWN_AUTH_HEADER` (default
+       `Tailscale-User-Login`).
+     - Hash format `scrypt$<log2 N>$<r>$<p>$<salt>$<hash>` (base64url). The check uses
+       `timingSafeEqual`. A verified `Authorization` value is kept in memory (by its
+       SHA-256), so scrypt does not run on every request.
+     - A wrong password answers 401 after a 1 s delay. There is no lockout: behind a
+       proxy every client has the proxy's address, so a lockout would lock out the
+       household.
+     - `header`: a request from an address that is not trusted gets 403, with or
+       without the header. A trusted request without the header, or with a value that
+       is empty or longer than 200 characters, gets 403. The user id is the trimmed
+       header value.
+     - Without auth: `/s/...` (share links) and `/health`. Build assets and the files
+       in `static/` are served by adapter-node before the hook and hold no household
+       data.
+     - The layout data carries the user id. The device keeps the last one in
+       localStorage `dishdown.user.v1`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.
 

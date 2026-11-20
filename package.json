@@ -19,6 +19,7 @@
 		"test": "npm run test --workspaces --if-present",
 		"build": "npm run build --workspaces --if-present",
 		"baselines": "npm run baselines -w @dishdown/core",
-		"start": "node apps/web/build"
+		"start": "node apps/web/build",
+		"hash-password": "node apps/web/scripts/hash-password.mjs"
 	}
 }

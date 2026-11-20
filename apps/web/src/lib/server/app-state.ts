@@ -30,6 +30,7 @@ import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
 import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
 import { fetchPublic } from './import/safe-fetch.ts';
+import { Authenticator, parseAuthConfig } from './auth.ts';
 
 export interface AppState {
 	config: DishdownConfig;
@@ -43,6 +44,8 @@ export interface AppState {
 	suggest: SuggestStore;
 	/** 6e: share links and the public view of a shared recipe. */
 	shares: ShareStore;
+	/** Step 7: who may use the app (DESIGN.md §7). Checked in hooks.server.ts. */
+	auth: Authenticator;
 	/** 6d: recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
@@ -69,6 +72,9 @@ export interface StartOptions {
 export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const log = options.log ?? consoleLogger;
 	const config = parseConfig(options.env ?? process.env, options.cwd);
+	// Step 7: a bad auth setting stops the server before it does anything else.
+	const auth = new Authenticator(parseAuthConfig(options.env ?? process.env));
+	if (auth.mode !== 'none') log.info(`Auth mode: ${auth.mode}.`);
 	const settings: RecipeBoxSettings = { ...DEFAULT_SETTINGS, recipeLocale: config.locale };
 
 	if (!existsSync(config.recipesDir)) {
@@ -116,6 +122,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		editor,
 		suggest,
 		shares,
+		auth,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
 			fromText: (text, title) => importFromText(text, title, config.locale)

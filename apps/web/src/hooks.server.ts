@@ -2,6 +2,7 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { getApp } from '#lib/server/app-state.ts';
 import { isSharePath } from '#lib/share-types.ts';
+import { peerAddress } from '#lib/server/auth.ts';
 
 /**
  * Runs once before the first request. adapter-node awaits it at startup, so an
@@ -15,12 +16,24 @@ export const init: ServerInit = async () => {
 	await getApp();
 };
 
+const NO_STORE_TEXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
+
 /**
- * Auth goes here, in one handler (DESIGN.md §7), so a new mode is one branch.
- * Mode "none" is the only one so far: no login, no user id.
+ * All auth is here, in one handler (DESIGN.md §7): `Authenticator` in
+ * `lib/server/auth.ts` decides, so a new mode is one branch there. Build
+ * assets and `static/` files are served by adapter-node before this hook.
  */
 export const handle: Handle = async ({ event, resolve }) => {
-	event.locals.userId = null;
+	const { auth } = await getApp();
+	const result = await auth.check(event.url.pathname, event.request.headers, peerAddress(event));
+	if (result.kind === 'challenge') {
+		return new Response('Sign in to use Dishdown.', {
+			status: 401,
+			headers: { ...NO_STORE_TEXT, 'www-authenticate': 'Basic realm="Dishdown", charset="UTF-8"' }
+		});
+	}
+	if (result.kind === 'forbidden') return new Response(result.message, { status: 403, headers: NO_STORE_TEXT });
+	event.locals.userId = result.userId;
 	const response = await resolve(event);
 	if (isSharePath(event.url.pathname)) {
 		// The token is in the address: it must not reach another site in a Referer
