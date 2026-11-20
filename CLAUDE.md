@@ -331,6 +331,32 @@ Chrome against `npm run dev:pt` and the build, each on a temp copy of the data.
 - Open: the scaled display gives "4 dente de alho" (core `formatScaledIngredient` does
   not plural the unit; the plugin's `rescaleIngredientLine` does). It predates 6e.
 
+File import (schema.org JSON and Mealie exports) is built, 2026-11-19. Checked in Chrome
+against `npm run dev:pt` on a temp copy of the data (a Mealie zip with its image, a
+schema.org file, an array with a taken name, a full backup, bad files, "Review in the
+form"). The offline behaviour of `/import` was not checked in a browser.
+
+- Core: `packages/core/src/importer/file-import/` is the plugin's `file-import/` without
+  Obsidian and without recipe-scrapers. `detectFormat` (Mealie first), `groupIntoUnits`
+  and `expandRecipes` (arrays, `@graph`, one zip image per folder), `mealieToExtracted`,
+  `schemaOrgToExtracted` (core's `findSchemaRecipe` + `schemaRecipeToExtracted`, no
+  synthetic HTML) and `convertUnit`. `expandZip` takes already-unzipped entries and
+  refuses `database.json`. The unzip call (`fflate`, a devDependency, bundled) is client
+  code. Core declares `TextDecoder` locally (no DOM lib there).
+- Server: `POST /api/images?title=` (raw body, sniffed, at most `MAX_PHOTO_BYTES`) saves
+  into `images/imported/<slug>-<hex>.<ext>` (`UPLOAD_PATH`, `lib/recipe-edit-types.ts`).
+  `CreateRequest.image` takes that path as well as an http(s) URL, and
+  `ifTaken: 'number'` picks the first free `Name (n)` (to 99, then 409) under the
+  note lock on the base name. `create` answers `{ slug, title }`. A failed create deletes
+  its upload unless an indexed note's `heroValue` is that path.
+- Client: `lib/client/file-import.ts` (`readPickedFiles`, `prepareImport`, `runImport`;
+  `fetch` and the resizer are injected) and `import-handoff.ts` (sessionStorage key
+  `dishdown.import.handoff.v1`, read and removed by `/new` after mount, inside
+  `untrack`). Page: `/import`. The worker never saves it (`isEditorPage`).
+- A bundled image that fails to resize or upload gives a warning, and the recipe imports
+  without it. "Review in the form" uploads the image first; if the user then abandons
+  the form, the upload stays in `images/imported/` (no cleanup).
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

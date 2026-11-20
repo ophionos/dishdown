@@ -94,7 +94,8 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
 	const fetcher = options.fetcher ?? fetchPublic;
 	const editor = new RecipeEditStore(locks, index, recipeStore, settings, db, grocery, undefined, (url, title) =>
-		saveImportedImage(url, title, config.dataDir, fetcher)
+		saveImportedImage(url, title, config.dataDir, fetcher),
+		config.dataDir
 	);
 	const suggest = new SuggestStore(db, settings, index, plan);
 	const shares = new ShareStore(db, index, config.locale, options.now);

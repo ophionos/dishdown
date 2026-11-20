@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '#lib/styles/recipe-form.css';
+	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import { takeHandoff } from '#lib/client/import-handoff.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
@@ -35,6 +37,23 @@
 	let pending = $state<ImportResponse | null>(null);
 
 	const dirty = $derived(hasContent(form));
+
+	// "Review in the form" from /import: the recipe waits in sessionStorage. It loads
+	// after mount, never during render, and the key is removed so a reload starts empty.
+	$effect(() => {
+		untrack(() => {
+			let handed = null;
+			try {
+				handed = takeHandoff(window.sessionStorage);
+			} catch {
+				// Storage is blocked: the form stays empty.
+			}
+			if (handed) {
+				form = formFromImport(form, handed);
+				importWarning = 'The recipe comes from a file. Check every field before you save.';
+			}
+		});
+	});
 
 	function offlineOr(e: unknown, offline: string): string {
 		return e instanceof ListRequestError && e.status === 0 ? offline : e instanceof Error ? e.message : String(e);
@@ -130,6 +149,7 @@
 			<button type="submit" class="btn" disabled={importing || importUrl.trim() === ''}>{importing ? 'Reading…' : 'Import'}</button>
 		</form>
 		<p class="hint">A page with recipe data (most recipe sites), or a YouTube or TikTok video with the recipe in its description.</p>
+		<p class="hint"><a href="/import">Import files (JSON, Mealie)</a></p>
 		<details>
 			<summary>Paste the recipe text instead</summary>
 			<label class="field">

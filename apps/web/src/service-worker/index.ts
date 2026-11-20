@@ -285,10 +285,10 @@ async function refreshPage(path: string): Promise<void> {
 	await save(cache, dataPath(path));
 }
 
-/** `/new` and `/recipes/x/edit`, with their `__data.json`. */
+/** `/new`, `/import` and `/recipes/x/edit`, with their `__data.json`. */
 function isEditorPage(pathname: string): boolean {
 	const page = pathname.replace(/\/__data\.json$/, '') || '/';
-	return page === '/new' || /^\/recipes\/[^/]+\/edit$/.test(page);
+	return page === '/new' || page === '/import' || /^\/recipes\/[^/]+\/edit$/.test(page);
 }
 
 /** After a saved edit (`oldSlug` set) or a create: save the pages that show the recipe. */

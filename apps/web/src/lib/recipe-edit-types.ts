@@ -41,17 +41,35 @@ export interface CreateRequest {
 	notes: string;
 	/** 6d: the page a recipe was imported from (http or https), or "". */
 	sourceUrl: string;
-	/** 6d: an http(s) image URL. The server downloads it into images/; on failure the note keeps the URL. */
+	/**
+	 * 6d: an http(s) image URL. The server downloads it into images/; on failure the note keeps the URL.
+	 * File import: or the path that `POST /api/images` answered (`UPLOAD_PATH`), used as it is.
+	 */
 	image: string;
 	calories: number | null;
 	protein: number | null;
 	fat: number | null;
 	carbs: number | null;
+	/**
+	 * File import: what to do when the name is taken. 'refuse' (the default) answers 409;
+	 * 'number' takes the first free `Title (2)`, `Title (3)`, ...
+	 */
+	ifTaken?: 'refuse' | 'number';
 }
+
+/** Where imported images go, below the data folder. */
+export const IMPORT_IMAGE_DIR = 'images/imported';
+/** The path of an image that file import uploaded (`POST /api/images`). */
+export const UPLOAD_PATH = /^images\/imported\/[a-z0-9-]{1,60}\.(?:jpg|webp|png)$/;
 
 /** What a save or a create answers: the recipe's slug (new after a rename). */
 export interface EditResult {
 	slug: string;
+}
+
+/** What a create answers: the slug and the final title (numbered when `ifTaken` is 'number'). */
+export interface CreateResult extends EditResult {
+	title: string;
 }
 
 /** The 409 answer when the note changed since the page loaded. Only this one needs a reload. */
@@ -227,8 +245,11 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 	if (typeof steps === 'string') return steps;
 	const sourceUrl = webUrl(body['sourceUrl'], 'The source');
 	if (sourceUrl instanceof Bad) return sourceUrl.message;
-	const image = webUrl(body['image'], 'The image');
+	const rawImage = body['image'];
+	const image = typeof rawImage === 'string' && UPLOAD_PATH.test(rawImage) ? rawImage : webUrl(rawImage, 'The image');
 	if (image instanceof Bad) return image.message;
+	const ifTaken = body['ifTaken'] ?? 'refuse';
+	if (ifTaken !== 'refuse' && ifTaken !== 'number') return 'The name option is not valid.';
 	const nutrition: Record<string, number | null> = {};
 	for (const key of ['calories', 'protein', 'fat', 'carbs'] as const) {
 		const n = nutrientValue(body[key]);
@@ -252,6 +273,7 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 		calories: nutrition['calories'] ?? null,
 		protein: nutrition['protein'] ?? null,
 		fat: nutrition['fat'] ?? null,
-		carbs: nutrition['carbs'] ?? null
+		carbs: nutrition['carbs'] ?? null,
+		ifTaken
 	};
 }

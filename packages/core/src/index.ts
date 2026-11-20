@@ -129,6 +129,15 @@ export * from './importer/schema-recipe.ts';
 export * from './importer/nutrient-parse.ts';
 export * from './importer/parse-import-duration.ts';
 export * from './parser/nutrition-fields.ts';
+// File import (schema.org JSON and Mealie exports; the browser reads the files).
+export * from './importer/file-import/file-import-types.ts';
+export * from './importer/file-import/file-import-detect.ts';
+export * from './importer/file-import/file-import-units.ts';
+export * from './importer/file-import/file-import-zip.ts';
+export * from './importer/file-import/file-import-convert.ts';
+export * from './importer/file-import/image-filename.ts';
+export * from './importer/file-import/adapters/mealie-to-extracted.ts';
+export * from './importer/file-import/adapters/schema-org-to-extracted.ts';
 
 // The structured recipe editor (§11 step 6c).
 export * from './recipe-edit/section-locate.ts';

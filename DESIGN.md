@@ -444,6 +444,31 @@ New in Dishdown:
      - The shared page sends `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`,
        is not cached, and does not install the service worker. The layout registers the
        worker on every other page.
+   - **Decided** (user, 2026-11-19): file import (schema.org JSON and Mealie exports).
+     - The browser reads the files: `.json` files and `.zip` files (a Mealie recipe
+       export with its image). It converts them with core code and creates each recipe
+       through the normal create. Bundled images are resized in the browser.
+     - A batch page `/import`, linked from `/new`: pick files, see "N recipes found, M
+       not recognized", choose the options, import, then see one result per recipe. One
+       recipe from the files can open in the `/new` form for review instead.
+     - A taken name: the user chooses "Skip" (the default) or "Keep both" (`Name (2)`).
+       An existing note is never overwritten.
+     - The folder is chosen on the page, with the existing folders as suggestions. The
+       default is the root of `recipes/`.
+   - **Decided** (user, 2026-11-20; built with the file import):
+     - Core ports the plugin's `file-import/` without Obsidian: unit grouping (arrays,
+       `@graph`, one bundled image per zip folder), format detection (Mealie first), and
+       the Mealie adapter. A schema.org file goes through `schemaRecipeToExtracted`. The
+       zip reader (`fflate`, bundled) is client code. A Mealie full backup
+       (`database.json`) is refused with the plugin's message.
+     - A bundled image is uploaded first (`POST /api/images`, the raw body, checked by its
+       first bytes) into `images/imported/` with a server-made name. The create takes
+       that path in `image`. When the create fails, the server deletes the upload.
+     - "Keep both" is a create option (`ifTaken: 'number'`): the server picks the first
+       free `Name (n)` under the note lock, so two tabs cannot take the same name.
+     - Recipes are created one at a time, in file order. One failure does not stop the
+       batch. The page has a Stop button.
+     - `/import` is not saved by the service worker, like `/new`.
    - **Decided** (user, 2026-11-16): the order of the remaining work is the per-site
      import rules and 6e, then step 7, then step 8. The import of schema.org JSON files
      and Mealie exports fits between them.

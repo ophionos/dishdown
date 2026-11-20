@@ -11,7 +11,9 @@
  * `recipe_title` in the plan and the shopping list in one transaction. When
  * that transaction fails, the file is moved back.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
 	FrontmatterWriteError,
@@ -27,9 +29,20 @@ import {
 	type ExtractedRecipe,
 	type RecipeBoxSettings
 } from '@dishdown/core';
-import { CONFLICT_MESSAGE, type CreateRequest, type EditData, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
+import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '#lib/history-types.ts';
+import {
+	CONFLICT_MESSAGE,
+	IMPORT_IMAGE_DIR,
+	UPLOAD_PATH,
+	type CreateRequest,
+	type CreateResult,
+	type EditData,
+	type EditOp,
+	type EditResult
+} from '#lib/recipe-edit-types.ts';
 import { transaction } from './db.ts';
 import type { GroceryStore } from './grocery-store.ts';
+import { sniffImage } from './image-sniff.ts';
 import type { NoteLocks } from './note-locks.ts';
 import type { RecipeIndex } from './recipe-index.ts';
 import { checkRecipePath, RecipePathError, type RecipeStore } from './recipe-store.ts';
@@ -79,7 +92,9 @@ export class RecipeEditStore {
 		private readonly grocery: GroceryStore,
 		private readonly timeZone?: string,
 		/** 6d: downloads an imported image into images/; answers its note path, or null to keep the URL. */
-		private readonly saveImage?: (url: string, title: string) => Promise<string | null>
+		private readonly saveImage?: (url: string, title: string) => Promise<string | null>,
+		/** File import: the data folder, for uploaded images (`saveUpload`). */
+		private readonly dataDir?: string
 	) {}
 
 	/** The form data for the recipe with this slug, read from the file now. */
@@ -149,23 +164,117 @@ export class RecipeEditStore {
 		return { slug: now.slug };
 	}
 
-	async create(req: CreateRequest): Promise<EditResult> {
-		const folder = req.folder;
-		const path = joinPath(folder, `${titleToFilename(req.title)}.md`);
+	/**
+	 * Saves an image for file import under `images/imported/` with a server-made
+	 * name, and answers its path for a CreateRequest. The bytes must be a JPEG,
+	 * WebP or PNG, and their type must be the declared one.
+	 */
+	async saveUpload(bytes: Uint8Array, contentType: string | null, title: string): Promise<{ path: string }> {
+		if (!this.dataDir) throw new Error('RecipeEditStore has no data folder.');
+		if (bytes.length === 0) throw new EditError('The image is empty.');
+		if (bytes.length > MAX_PHOTO_BYTES) throw new EditError(`The image is larger than ${MAX_PHOTO_BYTES / 1024} KB.`, 413);
+		const sniffed = sniffImage(bytes);
+		const declared = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+		if (!sniffed || sniffed !== declared || !Object.hasOwn(PHOTO_TYPES, sniffed)) throw new EditError('The image must be a JPEG, WebP or PNG image.', 415);
+		const stem =
+			title
+				.normalize('NFD')
+				.replace(/\p{M}/gu, '')
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/g, '-')
+				.replace(/^-+|-+$/g, '')
+				.slice(0, 40)
+				.replace(/-+$/, '') || 'recipe';
+		const name = `${stem}-${randomBytes(4).toString('hex')}.${PHOTO_TYPES[sniffed]}`;
+		await mkdir(join(this.dataDir, ...IMPORT_IMAGE_DIR.split('/')), { recursive: true });
+		await writeFile(join(this.dataDir, ...IMPORT_IMAGE_DIR.split('/'), name), bytes, { flag: 'wx' });
+		await this.index.sync(); // the attachment scan learns the new file
+		return { path: `${IMPORT_IMAGE_DIR}/${name}` };
+	}
+
+	/** Deletes an uploaded image that no indexed note refers to. Never throws. */
+	private async discardUpload(path: string): Promise<void> {
+		if (!this.dataDir || !UPLOAD_PATH.test(path)) return;
 		try {
-			checkRecipePath(path);
+			await this.index.sync();
+			if (this.index.all().some((r) => r.heroValue === path)) return;
+			await unlink(join(this.dataDir, ...path.split('/')));
+			await this.index.sync(); // the attachment scan forgets the file
+		} catch {
+			// Already gone, or locked: the create failed either way.
+		}
+	}
+
+	async create(req: CreateRequest): Promise<CreateResult> {
+		const upload = UPLOAD_PATH.test(req.image) ? req.image : null;
+		const state = { written: false };
+		try {
+			return await this.createNote(req, upload, state);
+		} catch (e) {
+			// A failed create leaves no upload behind (a written note keeps its image).
+			if (upload && !state.written) await this.discardUpload(upload);
+			throw e;
+		}
+	}
+
+	private async createNote(req: CreateRequest, upload: string | null, state: { written: boolean }): Promise<CreateResult> {
+		const folder = req.folder;
+		const baseName = titleToFilename(req.title);
+		const pathFor = (n: number): string => joinPath(folder, `${n === 1 ? baseName : `${baseName} (${n})`}.md`);
+		const titleFor = (n: number): string => (n === 1 ? baseName : `${baseName} (${n})`);
+		const maxTries = req.ifTaken === 'number' ? 99 : 1;
+		try {
+			checkRecipePath(pathFor(1));
 		} catch (e) {
 			if (e instanceof RecipePathError) throw new EditError('The folder or the title has characters that a file name cannot have.');
 			throw e;
 		}
-		// Checked before the download, so a bad name leaves no image file behind.
-		await this.locks.serial(path, async () => {
-			if ((await this.store.mtime(path)) !== null) throw new EditError('A recipe with this name already exists in that folder.', 409);
+		if (upload && !(await this.uploadExists(upload))) throw new EditError('The image is not on the server. Upload it again.');
+
+		// One queue per base name: the choice of a free name and the write happen in
+		// it, so two requests for the same title cannot take the same number.
+		const { path, title } = await this.locks.serial(pathFor(1), async () => {
+			let heroImage: string | null = null;
+			let downloaded = false;
+			for (let n = 1; n <= maxTries; n++) {
+				const path = pathFor(n);
+				if ((await this.store.mtime(path)) !== null) continue;
+				// Checked before the download, so a taken name leaves no image file behind.
+				if (!downloaded) {
+					heroImage = req.image || null;
+					if (heroImage && !upload && this.saveImage) heroImage = (await this.saveImage(heroImage, req.title)) ?? heroImage;
+					downloaded = true;
+				}
+				const note = this.buildNote(req, titleFor(n), heroImage);
+				try {
+					await this.store.create(path, note);
+				} catch (e) {
+					if (isExists(e)) continue; // another writer took the name since the check
+					throw e;
+				}
+				state.written = true;
+				return { path, title: titleFor(n) };
+			}
+			throw new EditError('A recipe with this name already exists in that folder.', 409);
 		});
-		let heroImage: string | null = req.image || null;
-		if (heroImage && this.saveImage) heroImage = (await this.saveImage(heroImage, req.title)) ?? heroImage;
+		await this.index.sync();
+		const now = this.index.byFilePath(path);
+		if (!now) throw new EditError('The recipe was created, but it could not be read back. Check the file.', 500);
+		return { slug: now.slug, title };
+	}
+
+	private async uploadExists(path: string): Promise<boolean> {
+		if (!this.dataDir) return false;
+		try {
+			return (await stat(join(this.dataDir, ...path.split('/')))).isFile();
+		} catch {
+			return false;
+		}
+	}
+
+	private buildNote(req: CreateRequest, title: string, heroImage: string | null): string {
 		const recipe: ExtractedRecipe = {
-			title: titleToFilename(req.title),
+			title,
 			description: req.description,
 			heroImage,
 			servings: req.servings || null,
@@ -183,18 +292,7 @@ export class RecipeEditStore {
 		};
 		let note = buildRecipeNote(recipe, this.settings, { useRecipeMd: req.recipeMd, today: todayPlanDate(new Date(), this.timeZone) });
 		if (req.notes) note = `${note.replace(/\n*$/, '\n')}\n## ${this.settings.notesHeading}\n\n${req.notes}\n`;
-		await this.locks.serial(path, async () => {
-			try {
-				await this.store.create(path, note);
-			} catch (e) {
-				if (isExists(e)) throw new EditError('A recipe with this name already exists in that folder.', 409);
-				throw e;
-			}
-		});
-		await this.index.sync();
-		const now = this.index.byFilePath(path);
-		if (!now) throw new EditError('The recipe was created, but it could not be read back. Check the file.', 500);
-		return { slug: now.slug };
+		return note;
 	}
 
 	private renamedPath(path: string, title: string): string {

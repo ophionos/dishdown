@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SectionEdit } from '@dishdown/core';
-import { parseCreateRequest, parseEditOp, type CreateRequest } from '#lib/recipe-edit-types.ts';
+import { MAX_PHOTO_BYTES } from '#lib/history-types.ts';
+import { parseCreateRequest, parseEditOp, UPLOAD_PATH, type CreateRequest } from '#lib/recipe-edit-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { EditError, textHash } from './recipe-edit-store.ts';
 import { recipePageView } from './recipe-view.ts';
@@ -209,6 +210,124 @@ describe('RecipeEditStore: create', () => {
 
 	it('lists the folders', () => {
 		expect(app.editor.folders()).toEqual(['', 'Sobremesas']);
+	});
+});
+
+describe('file import: uploaded images and numbered names', () => {
+	const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+	const req = (over: Partial<CreateRequest> = {}): CreateRequest => ({
+		title: 'Bolo importado',
+		folder: '',
+		recipeMd: true,
+		description: '',
+		servings: '',
+		prepTime: '',
+		cookTime: '',
+		totalTime: '',
+		ingredients: [{ name: null, items: ['*1* ovo'] }],
+		steps: [{ name: null, items: ['Misture.'] }],
+		notes: '',
+		sourceUrl: '',
+		image: '',
+		calories: null,
+		protein: null,
+		fat: null,
+		carbs: null,
+		...over
+	});
+
+	it('saves an upload under images/imported with a server-made name', async () => {
+		const { path } = await app.editor.saveUpload(JPEG, 'image/jpeg', 'Bolo de Maçã!');
+		expect(path).toMatch(UPLOAD_PATH);
+		expect(path.startsWith('images/imported/bolo-de-maca-')).toBe(true);
+		expect(new Uint8Array(await readFile(join(dir, ...path.split('/'))))).toEqual(JPEG);
+	});
+
+	it('refuses bytes that are not a JPEG, WebP or PNG, and a file that is too large', async () => {
+		expect((await rejects(app.editor.saveUpload(new TextEncoder().encode('<svg/>'), 'image/jpeg', 'x'))).status).toBe(415);
+		expect((await rejects(app.editor.saveUpload(JPEG, 'image/png', 'x'))).status).toBe(415);
+		expect((await rejects(app.editor.saveUpload(new Uint8Array(0), 'image/jpeg', 'x'))).status).toBe(400);
+		const big = new Uint8Array(MAX_PHOTO_BYTES + 1);
+		big.set(JPEG);
+		expect((await rejects(app.editor.saveUpload(big, 'image/jpeg', 'x'))).status).toBe(413);
+	});
+
+	it('uses a title that has no letters for the name', async () => {
+		const { path } = await app.editor.saveUpload(JPEG, 'image/jpeg', '???');
+		expect(path).toMatch(UPLOAD_PATH);
+	});
+
+	it('creates a note with the uploaded image in the same form as a saved URL image', async () => {
+		const { path } = await app.editor.saveUpload(JPEG, 'image/jpeg', 'Bolo importado');
+		const result = await app.editor.create(req({ image: path }));
+		expect(result).toEqual({ slug: 'bolo-importado', title: 'Bolo importado' });
+		expect(app.index.bySlug(result.slug)!.heroValue).toBe(path);
+		expect(await readFile(file('Bolo importado.md'), 'utf8')).toContain(`image: ${path}`);
+		expect(existsSync(join(dir, ...path.split('/')))).toBe(true);
+	});
+
+	it('answers 400 when the uploaded file is not there, and writes nothing', async () => {
+		const e = await rejects(app.editor.create(req({ image: 'images/imported/gone-abc123.jpg' })));
+		expect(e.status).toBe(400);
+		expect(existsSync(file('Bolo importado.md'))).toBe(false);
+	});
+
+	it('numbers a taken name: (2), then (3), and the title and the file agree', async () => {
+		const a = await app.editor.create(req({ title: 'Lemon Yogurt Cake', ifTaken: 'number' }));
+		expect(a.title).toBe('Lemon Yogurt Cake (2)');
+		expect(existsSync(file('Lemon Yogurt Cake (2).md'))).toBe(true);
+		const b = await app.editor.create(req({ title: 'Lemon Yogurt Cake', ifTaken: 'number' }));
+		expect(b.title).toBe('Lemon Yogurt Cake (3)');
+		expect(b.slug).not.toBe(a.slug);
+		expect(app.index.bySlug(b.slug)!.title).toBe('Lemon Yogurt Cake (3)');
+		expect(await readFile(file('Lemon Yogurt Cake (3).md'), 'utf8')).toContain('# Lemon Yogurt Cake (3)\n');
+	});
+
+	it('does not number a free name, and counts a CRLF note as taken', async () => {
+		expect((await app.editor.create(req({ title: 'Prato livre', ifTaken: 'number' }))).title).toBe('Prato livre');
+		expect((await app.editor.create(req({ title: 'Sopa de legumes', ifTaken: 'number' }))).title).toBe('Sopa de legumes (2)');
+	});
+
+	it('gives two parallel creates two different names', async () => {
+		const [a, b] = await Promise.all([
+			app.editor.create(req({ title: 'Lemon Yogurt Cake', ifTaken: 'number' })),
+			app.editor.create(req({ title: 'Lemon Yogurt Cake', ifTaken: 'number' }))
+		]);
+		expect([a.title, b.title].sort()).toEqual(['Lemon Yogurt Cake (2)', 'Lemon Yogurt Cake (3)']);
+	});
+
+	it('stops numbering at 99 with a 409', async () => {
+		for (let n = 2; n <= 99; n++) await writeFile(file(`Cheio (${n}).md`), '# x\n');
+		await writeFile(file('Cheio.md'), '# x\n');
+		await app.index.sync();
+		const e = await rejects(app.editor.create(req({ title: 'Cheio', ifTaken: 'number' })));
+		expect(e.status).toBe(409);
+	});
+
+	it('refuses a taken name by default (409) and deletes the upload', async () => {
+		const { path } = await app.editor.saveUpload(JPEG, 'image/jpeg', 'Lemon');
+		const e = await rejects(app.editor.create(req({ title: 'Lemon Yogurt Cake', image: path })));
+		expect(e.status).toBe(409);
+		expect(existsSync(join(dir, ...path.split('/')))).toBe(false);
+	});
+
+	it('keeps an upload that another note refers to', async () => {
+		const { path } = await app.editor.saveUpload(JPEG, 'image/jpeg', 'Bolo');
+		await app.editor.create(req({ image: path }));
+		await rejects(app.editor.create(req({ image: path })));
+		expect(existsSync(join(dir, ...path.split('/')))).toBe(true);
+	});
+
+	it('validates the new request fields', () => {
+		const base = { title: 'X', recipeMd: true };
+		expect(parseCreateRequest({ ...base })).toMatchObject({ ifTaken: 'refuse', image: '' });
+		expect(parseCreateRequest({ ...base, ifTaken: 'number' })).toMatchObject({ ifTaken: 'number' });
+		expect(typeof parseCreateRequest({ ...base, ifTaken: 'overwrite' })).toBe('string');
+		expect(parseCreateRequest({ ...base, image: 'images/imported/a-b1.png' })).toMatchObject({ image: 'images/imported/a-b1.png' });
+		for (const bad of ['images/imported/../x.png', 'images/other/a.png', 'images/imported/A.png', 'images/imported/a.gif', '/images/imported/a.png']) {
+			expect(typeof parseCreateRequest({ ...base, image: bad })).toBe('string');
+		}
+		expect(parseCreateRequest({ ...base, image: 'https://example.com/a.jpg' })).toMatchObject({ image: 'https://example.com/a.jpg' });
 	});
 });
 

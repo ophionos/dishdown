@@ -64,6 +64,11 @@ These parts work (`DESIGN.md` §11 steps 3 to 6e):
   the result to check before the note is created. The image is saved into `images/`.
   Import reads only public addresses (no local network), with limits of 5 MB and 15 s.
 
+- file import: `/import` (linked from New recipe) reads schema.org JSON files and Mealie
+  recipe exports (`.json`, or a `.zip` with its image) in the browser. It shows how many
+  recipes it found, then creates them one by one in a folder you choose. A taken name is
+  skipped, or kept with a number ("Name (2)"). One recipe can open in the New recipe form
+  to check first. A Mealie full backup is refused.
 - share links: "Share" on a recipe page makes a public, read-only address
   (`/s/<random token>`) for that one recipe. A link expires after 1 day, 7 days or 30
   days, or never, and can be revoked on the recipe page or on `/settings`. The shared
