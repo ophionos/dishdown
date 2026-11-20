@@ -31,6 +31,11 @@
 	--radius-s: 6px;
 	--radius: 12px;
 	--radius-l: 18px;
+	/* Every interactive control (field, select, button, icon button) uses
+	   these. Pills (999px) are only for chips, tags and badges. */
+	--control-radius: 8px;
+	--control-h: 2.5rem;
+	--control-h-s: 2.25rem;
 	--shadow-s: 0 1px 2px rgb(60 40 20 / 0.06), 0 1px 3px rgb(60 40 20 / 0.08);
 	--shadow: 0 2px 6px rgb(60 40 20 / 0.06), 0 8px 24px rgb(60 40 20 / 0.08);
 	--shadow-l: 0 8px 32px rgb(40 25 10 / 0.18);
@@ -122,10 +127,68 @@ textarea {
 	color: inherit;
 }
 
+/* The outline follows the element's own border-radius. Do not set a radius
+   here: it changed the shape of every field and button on focus. */
 :focus-visible {
 	outline: 3px solid var(--focus);
 	outline-offset: 2px;
-	border-radius: 4px;
+}
+
+/* Shared field look. :where() keeps the specificity at 0, so a component
+   can still set width, flex or a smaller font without !important. */
+:where(
+		input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden']),
+		select,
+		textarea
+	) {
+	/* The `font: inherit` rule above sets line-height 1.55 (specificity 1
+	   beats :where), so the padding is sized for that: 24.8 + 11.2 + 2 < 40. */
+	min-height: var(--control-h);
+	padding: 0.35rem 0.75rem;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--control-radius);
+	background-color: var(--surface);
+	color: var(--text);
+}
+
+:where(textarea) {
+	padding-top: 0.5rem;
+	padding-bottom: 0.5rem;
+	resize: vertical;
+}
+
+:where(input, textarea)::placeholder {
+	color: var(--text-muted);
+	opacity: 1;
+}
+
+:where(input, select, textarea):hover:not(:disabled, [readonly]) {
+	border-color: var(--text-muted);
+}
+
+:where(input, select, textarea):disabled,
+:where(input, textarea)[readonly] {
+	background-color: var(--surface-2);
+	color: var(--text-muted);
+}
+
+/* A drawn arrow, so a select has the same padding and corners as a field. */
+:where(select:not([multiple])) {
+	appearance: none;
+	padding-right: 2.25rem;
+	background-image:
+		linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+		linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+	background-position:
+		calc(100% - 1.05rem) 52%,
+		calc(100% - 0.75rem) 52%;
+	background-size: 0.3rem 0.3rem;
+	background-repeat: no-repeat;
+	cursor: pointer;
+}
+
+:where(input[type='checkbox'], input[type='radio']) {
+	accent-color: var(--accent);
 }
 
 ::selection {
@@ -151,10 +214,10 @@ textarea {
 	align-items: center;
 	justify-content: center;
 	gap: 0.4rem;
-	min-height: 2.5rem;
+	min-height: var(--control-h);
 	padding: 0.4rem 0.9rem;
 	border: 1px solid var(--border-strong);
-	border-radius: 999px;
+	border-radius: var(--control-radius);
 	background: var(--surface);
 	color: var(--text);
 	font-weight: 550;
@@ -194,11 +257,11 @@ textarea {
 .icon-btn {
 	display: inline-grid;
 	place-items: center;
-	width: 2.5rem;
-	height: 2.5rem;
+	width: var(--control-h);
+	height: var(--control-h);
 	padding: 0;
 	border: 1px solid var(--border-strong);
-	border-radius: 999px;
+	border-radius: var(--control-radius);
 	background: var(--surface);
 	color: var(--text);
 	cursor: pointer;
@@ -217,6 +280,37 @@ textarea {
 .icon-btn svg {
 	width: 1.15rem;
 	height: 1.15rem;
+}
+
+/* Compact size for dense rows (plan, settings, timers, dialogs). */
+.btn.small {
+	min-height: var(--control-h-s);
+	padding: 0.3rem 0.75rem;
+	font-size: 0.9rem;
+}
+
+.icon-btn.small {
+	width: var(--control-h-s);
+	height: var(--control-h-s);
+}
+
+:where(input, select, textarea).small {
+	min-height: var(--control-h-s);
+	padding-top: 0.3rem;
+	padding-bottom: 0.3rem;
+	font-size: 0.9rem;
+}
+
+/* An icon button without a border, for reorder and remove actions in lists. */
+.icon-btn.ghost {
+	border-color: transparent;
+	background: none;
+	color: var(--text-muted);
+}
+
+.icon-btn.ghost:hover:not(:disabled) {
+	background: var(--surface-2);
+	color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {

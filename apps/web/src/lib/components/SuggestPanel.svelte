@@ -127,7 +127,7 @@
 				</select>
 			</label>
 		{/if}
-		<button type="button" class="icon-btn" aria-label="Close the suggestions" title="Close" onclick={onclose}>
+		<button type="button" class="icon-btn ghost small" aria-label="Close the suggestions" title="Close" onclick={onclose}>
 			<Icon name="close" />
 		</button>
 	</div>
@@ -198,13 +198,10 @@
 	select {
 		width: 100%;
 		max-width: 16rem;
-		padding: 0.25rem 0.4rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
-		font-size: 0.85rem;
+		min-height: var(--control-h-s);
+		padding-top: 0.3rem;
+		padding-bottom: 0.3rem;
+		font-size: 0.9rem;
 	}
 
 	.results {
@@ -255,12 +252,4 @@
 		font-size: 0.875rem;
 	}
 
-	.icon-btn {
-		border: 0;
-		background: none;
-		color: var(--text-muted);
-		padding: 0.2rem;
-		border-radius: var(--radius-s);
-		cursor: pointer;
-	}
 </style>

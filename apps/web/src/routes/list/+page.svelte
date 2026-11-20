@@ -448,15 +448,6 @@
 	.add input {
 		flex: 1;
 		min-width: 0;
-		min-height: 2.75rem;
-		padding: 0.5rem 0.9rem;
-		border: 1px solid var(--border-strong);
-		border-radius: 999px;
-		background: var(--surface);
-	}
-
-	.add .btn {
-		min-height: 2.75rem;
 	}
 
 	.pending {

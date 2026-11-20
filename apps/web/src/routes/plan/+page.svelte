@@ -705,12 +705,6 @@
 		transform: rotate(180deg);
 	}
 
-	.btn.small {
-		min-height: 2.25rem;
-		padding: 0.3rem 0.8rem;
-		font-size: 0.9rem;
-	}
-
 	.error,
 	.notice {
 		margin: 1rem 0 0;
@@ -818,8 +812,8 @@
 
 	.add-btn {
 		margin-left: auto;
-		width: 2rem;
-		height: 2rem;
+		width: var(--control-h-s);
+		height: var(--control-h-s);
 	}
 
 	.window-form,
@@ -842,12 +836,9 @@
 	input[type='time'],
 	input[type='number'],
 	select {
-		min-height: 2.25rem;
-		padding: 0.3rem 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
+		min-height: var(--control-h-s);
+		padding-top: 0.3rem;
+		padding-bottom: 0.3rem;
 	}
 
 	input[type='number'] {
@@ -929,8 +920,8 @@
 
 	.edit {
 		margin-left: auto;
-		width: 2rem;
-		height: 2rem;
+		width: var(--control-h-s);
+		height: var(--control-h-s);
 	}
 
 	.warn {
@@ -1007,8 +998,8 @@
 	}
 
 	.type-list .icon-btn {
-		width: 2.25rem;
-		height: 2.25rem;
+		width: var(--control-h-s);
+		height: var(--control-h-s);
 	}
 
 	.arrow {

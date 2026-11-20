@@ -327,20 +327,6 @@
 		font-size: 0.85rem;
 	}
 
-	input[type='date'],
-	textarea {
-		padding: 0.4rem 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
-	}
-
-	textarea {
-		resize: vertical;
-	}
-
 	.link-btn {
 		border: 0;
 		background: none;

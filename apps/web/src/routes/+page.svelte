@@ -247,25 +247,12 @@
 		pointer-events: none;
 	}
 
-	input[type='search'],
-	select {
-		min-height: 2.75rem;
-		border: 1px solid var(--border-strong);
-		border-radius: 999px;
-		background: var(--surface);
-	}
-
 	input[type='search'] {
 		width: 100%;
-		padding: 0.5rem 1rem 0.5rem 2.5rem;
-	}
-
-	input[type='search']::placeholder {
-		color: var(--text-muted);
+		padding-left: 2.5rem;
 	}
 
 	select {
-		padding: 0.4rem 2rem 0.4rem 0.9rem;
 		max-width: 14rem;
 	}
 

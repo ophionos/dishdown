@@ -44,10 +44,6 @@
 		width: 100%;
 		min-height: 24rem;
 		padding: 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
 		font: 0.92rem/1.5 var(--font-mono, ui-monospace, monospace);
 	}
 

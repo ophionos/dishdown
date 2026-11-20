@@ -141,7 +141,7 @@
 						</datalist>
 					{/if}
 				{/if}
-				<button type="button" class="icon-btn" aria-label="Remove this filter" title="Remove" onclick={() => filters.splice(i, 1)}>
+				<button type="button" class="icon-btn ghost small" aria-label="Remove this filter" title="Remove" onclick={() => filters.splice(i, 1)}>
 					<Icon name="close" />
 				</button>
 			</div>
@@ -168,12 +168,12 @@
 						{/each}
 					</select>
 				</label>
-				<button type="button" class="icon-btn" aria-label="Move up" title="Move up" disabled={i === 0} onclick={() => (rules = moveItem(rules, i, -1))}>
+				<button type="button" class="icon-btn ghost small" aria-label="Move up" title="Move up" disabled={i === 0} onclick={() => (rules = moveItem(rules, i, -1))}>
 					<span class="arrow up"><Icon name="back" /></span>
 				</button>
 				<button
 					type="button"
-					class="icon-btn"
+					class="icon-btn ghost small"
 					aria-label="Move down"
 					title="Move down"
 					disabled={i === rules.length - 1}
@@ -181,7 +181,7 @@
 				>
 					<span class="arrow down"><Icon name="back" /></span>
 				</button>
-				<button type="button" class="icon-btn" aria-label="Remove this rule" title="Remove" onclick={() => rules.splice(i, 1)}>
+				<button type="button" class="icon-btn ghost small" aria-label="Remove this rule" title="Remove" onclick={() => rules.splice(i, 1)}>
 					<Icon name="close" />
 				</button>
 			</div>
@@ -272,14 +272,10 @@
 
 	input,
 	select {
-		min-height: 2rem;
+		min-height: var(--control-h-s);
 		max-width: 100%;
-		padding: 0.25rem 0.45rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
+		padding-top: 0.3rem;
+		padding-bottom: 0.3rem;
 		font-size: 0.9rem;
 	}
 
@@ -289,20 +285,6 @@
 
 	input[type='number'] {
 		width: 7rem;
-	}
-
-	.icon-btn {
-		border: 0;
-		background: none;
-		color: var(--text-muted);
-		padding: 0.25rem;
-		border-radius: var(--radius-s);
-		cursor: pointer;
-	}
-
-	.icon-btn:disabled {
-		opacity: 0.35;
-		cursor: default;
 	}
 
 	.arrow {

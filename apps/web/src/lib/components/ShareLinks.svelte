@@ -265,13 +265,9 @@
 
 	select,
 	.url {
-		min-height: 2.25rem;
-		padding: 0.3rem 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
+		min-height: var(--control-h-s);
+		padding-top: 0.3rem;
+		padding-bottom: 0.3rem;
 	}
 
 	.links {

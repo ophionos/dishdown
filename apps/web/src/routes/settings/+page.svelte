@@ -95,7 +95,7 @@
 						<div class="actions">
 							<button
 								type="button"
-								class="icon-btn"
+								class="icon-btn ghost small"
 								aria-label={`Move ${m.name} up`}
 								title="Move up"
 								disabled={busy || i === 0}
@@ -105,7 +105,7 @@
 							</button>
 							<button
 								type="button"
-								class="icon-btn"
+								class="icon-btn ghost small"
 								aria-label={`Move ${m.name} down`}
 								title="Move down"
 								disabled={busy || i === suggester.modes.length - 1}
@@ -167,7 +167,7 @@
 				<span class="visually-hidden">New mode name</span>
 				<input type="text" placeholder="New mode name" maxlength={MAX_MODE_NAME} bind:value={newName} />
 			</label>
-			<button type="submit" class="btn small primary" disabled={busy || newName.trim() === ''}>Add a mode</button>
+			<button type="submit" class="btn primary" disabled={busy || newName.trim() === ''}>Add a mode</button>
 		</form>
 	</section>
 
@@ -269,20 +269,6 @@
 		gap: 0.3rem;
 	}
 
-	.icon-btn {
-		border: 0;
-		background: none;
-		color: var(--text-muted);
-		padding: 0.3rem;
-		border-radius: var(--radius-s);
-		cursor: pointer;
-	}
-
-	.icon-btn:disabled {
-		opacity: 0.35;
-		cursor: default;
-	}
-
 	.arrow {
 		display: inline-flex;
 	}
@@ -313,12 +299,5 @@
 
 	.create input {
 		width: 100%;
-		min-height: 2.25rem;
-		padding: 0.3rem 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-s);
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
 	}
 </style>

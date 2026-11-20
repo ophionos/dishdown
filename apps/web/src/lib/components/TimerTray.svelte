@@ -310,11 +310,6 @@
 		gap: 0.4rem;
 	}
 
-	.icon-btn.small {
-		width: 2.25rem;
-		height: 2.25rem;
-	}
-
 	.icon-btn.primary {
 		background: var(--accent);
 		border-color: var(--accent);
@@ -322,10 +317,10 @@
 	}
 
 	.chip-btn {
-		min-height: 2.25rem;
+		min-height: var(--control-h-s);
 		padding: 0 0.75rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 999px;
+		border-radius: var(--control-radius);
 		background: var(--surface);
 		font-size: 0.85rem;
 		font-weight: 600;
@@ -343,9 +338,9 @@
 	.done-text {
 		display: inline-grid;
 		place-items: center;
-		height: 2.25rem;
+		height: var(--control-h-s);
 		padding: 0 0.75rem;
-		border-radius: 999px;
+		border-radius: var(--control-radius);
 		background: var(--done);
 		color: var(--surface);
 		font-weight: 700;
