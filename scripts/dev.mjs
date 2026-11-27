@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Starts `vite dev` for apps/web with the committed sample data, on any OS.
 //
-//   npm run dev                 examples/data, locale from DISHDOWN_LOCALE or "en"
-//   npm run dev -- --locale=pt-PT
+//   npm run dev                 examples/en, locale from DISHDOWN_LOCALE or "en"
+//   npm run dev -- --locale=pt-PT   examples/pt-PT (also when DISHDOWN_LOCALE=pt-PT)
 //   npm run dev -- --port 5174  (other arguments go to vite)
 //
 // DISHDOWN_DATA_DIR and DISHDOWN_LOCALE from the environment win over these
@@ -26,8 +26,10 @@ for (const arg of process.argv.slice(2)) {
 }
 
 const env = { ...process.env };
-env.DISHDOWN_DATA_DIR ||= resolve(root, 'examples', 'data');
 if (locale) env.DISHDOWN_LOCALE = locale;
+// Each example set is written in one recipe language, and the server parses with one
+// locale: pick the set that matches it.
+env.DISHDOWN_DATA_DIR ||= resolve(root, 'examples', env.DISHDOWN_LOCALE === 'pt-PT' ? 'pt-PT' : 'en');
 
 // Run vite's JS entry with this Node binary. Spawning `npm` or `vite.cmd`
 // would need a shell on Windows (Node refuses .cmd files without one).

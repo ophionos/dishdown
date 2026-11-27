@@ -19,7 +19,7 @@ async function examples(locale = 'pt-PT') {
 	return { ...app, log };
 }
 
-describe('the index over examples/data', () => {
+describe('the index over examples/pt-PT', () => {
 	it('indexes every example recipe with a stable slug', async () => {
 		const { index, log } = await examples();
 		expect(index.size).toBe(5);

@@ -87,7 +87,8 @@ These parts work (`DESIGN.md` §11 steps 3 to 6e):
   dependency (`yaml`).
 - `apps/web`: the SvelteKit 3 app (`adapter-node`). It serves the UI and the API from one
   Node process.
-- `examples/data`: a few synthetic recipes for development.
+- `examples/en` and `examples/pt-PT`: a few synthetic recipes in English and in European
+  Portuguese, each a complete data folder. The server specs use `examples/pt-PT`.
 
 ## Recipes on disk
 
@@ -174,8 +175,8 @@ version fails `npm install`.
 
 ```sh
 npm install
-npm run dev              # dev server with the example recipes (examples/data), locale en
-npm run dev:pt           # the same with DISHDOWN_LOCALE=pt-PT
+npm run dev              # dev server with the English examples (examples/en), locale en
+npm run dev:pt           # the Portuguese examples (examples/pt-PT), DISHDOWN_LOCALE=pt-PT
 npm run dev -- --port 5174   # extra arguments go to vite
 npm run typecheck        # source: tsc for core, svelte-check and the service worker for web
 npm run typecheck:tests  # tests/ folders, checked separately
@@ -184,7 +185,10 @@ npm run baselines        # parser baselines over fixtures/corpus/ (skips without
 npm run build            # production build into apps/web/build
 ```
 
-`npm run dev` sets `DISHDOWN_DATA_DIR` to `examples/data` unless you set it yourself.
+`npm run dev` sets `DISHDOWN_DATA_DIR` to the example folder of the locale unless you set
+it yourself. The dev server writes to that folder (the database, and notes when you edit
+or mark a recipe as cooked). To keep the examples clean, point `DISHDOWN_DATA_DIR` at a
+copy, and use `git restore examples/` after a test.
 
 ## Running the build
 

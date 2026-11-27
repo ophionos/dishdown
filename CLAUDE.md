@@ -46,7 +46,8 @@ recipe index, the gallery, the recipe page, scaling, timers and cook mode.
   `recipes/**/*.md`, images in `images/`) and `DISHDOWN_LOCALE` (default `en`;
   the household uses `pt-PT`). An unknown locale stops the server at startup.
 - Dev: `npm run dev` (or `npm run dev:pt`) from the root. `scripts/dev.mjs` points
-  `DISHDOWN_DATA_DIR` at `examples/data` (synthetic recipes; `examples/** -text` keeps the
+  `DISHDOWN_DATA_DIR` at `examples/en`, or `examples/pt-PT` when the locale is `pt-PT`
+  (synthetic recipes; renamed from `examples/data` 2026-11-27; `examples/** -text` keeps the
   CRLF sample). The runtime default stays `./data`.
 - Server side: `apps/web/src/lib/server/` (index, watcher, markdown-it rendering, slugs,
   images). The page data types are in `apps/web/src/lib/recipe-types.ts`.
@@ -74,7 +75,7 @@ grouping, and no hydration warnings.
 
 - SQLite: `apps/web/src/lib/server/db.ts` opens `<data>/dishdown.db` with `node:sqlite`.
   The schema version is `PRAGMA user_version`. Add a migration to `MIGRATIONS`; never
-  edit a shipped one. `npm run dev` creates the file in `examples/data/` (gitignored).
+  edit a shipped one. `npm run dev` creates the file in `examples/<locale>/` (gitignored).
   Specs pass `database: ':memory:'` to `startApp`, so they never write into
   `examples/`, and `AppState.close()` must run before a temp folder is removed
   (Windows keeps the file locked).
@@ -163,8 +164,9 @@ Checked in headless Chrome against `npm run dev:pt` on a temp copy of
 the data, and offline against the build.
 
 - **Dev writes go to the data folder.** `npm run dev` points at the committed
-  `examples/data`. For any check that writes notes, start it with `DISHDOWN_DATA_DIR`
-  set to a temp copy. Server specs copy `examples/data` to a temp folder too.
+  `examples/en` (`dev:pt`: `examples/pt-PT`). For any check that writes notes, start it
+  with `DISHDOWN_DATA_DIR` set to a temp copy. Server specs copy `examples/pt-PT` to a
+  temp folder too; no spec uses `examples/en`.
 - `packages/core/src/note-write/frontmatter-write.ts`: `setFrontmatterKeys(text,
   edits)` replaces only the lines of the keys it changes and appends new keys at the
   end of the block. The body is never touched. It reads the result back and throws

@@ -6,7 +6,7 @@ import { ingredientKey } from '@dishdown/core';
 import { startApp, type AppState } from './app-state.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR, type CapturingLogger } from './test-helpers.ts';
 
-// Writes go to a temp copy of examples/data, never to examples/ itself.
+// Writes go to a temp copy of examples/pt-PT, never to examples/ itself.
 let dir: string;
 let app: AppState;
 let log: CapturingLogger;

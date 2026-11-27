@@ -37,4 +37,4 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
 # The dev server (npm run dev) creates its SQLite file next to the examples.
-/examples/data/dishdown.db*
+/examples/*/dishdown.db*

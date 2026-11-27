@@ -9,7 +9,7 @@ import { HistoryOpError } from './cook-history-store.ts';
 import { recipePageView } from './recipe-view.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 
-// Writes go to a temp copy of examples/data, never to examples/ itself.
+// Writes go to a temp copy of examples/pt-PT, never to examples/ itself.
 let dir: string;
 let app: AppState;
 const SOPA = 'sopa-de-legumes'; // CRLF on disk
