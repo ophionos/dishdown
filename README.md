@@ -7,6 +7,19 @@ meal plan, a merged shopping list that works offline, and import from recipe sit
 > **Status:** early, and in daily use by one household. There is no tagged release yet;
 > the `main` image is the newest build. Expect changes.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/gallery.png" alt="The recipe gallery with search, tag filters and five recipe cards"></td>
+    <td width="50%"><img src="docs/screenshots/plan.png" alt="The meal plan for one week, with lunch time windows, a Redom dinner and its leftovers the next day"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/recipe.png" width="300" alt="A recipe page on a phone, with times, nutrition, cook count and the servings scaler"></td>
+    <td align="center"><img src="docs/screenshots/list.png" width="300" alt="The shopping list on a phone in the dark theme, grouped by aisle, with checked items"></td>
+  </tr>
+</table>
+
+*Screenshots from the English example recipes in [`examples/en`](examples/en).*
+
 **Dishdown** is dish + Markdown. **Redom Kitchen** is a Portuguese play on words:
 *(Re)stos de (On)tem*, "yesterday's leftovers", said quickly, sounds like "Redom".
 
