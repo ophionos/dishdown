@@ -117,6 +117,7 @@ server once after you create it.
 | --- | --- | --- |
 | `DISHDOWN_DATA_DIR` | `./data` (from the working directory) | Folder that holds `recipes/`, `images/` and `dishdown.db` |
 | `DISHDOWN_LOCALE` | `en` | Recipe language for parsing and number format: `en` or `pt-PT`. Another value stops the server at startup |
+| `DISHDOWN_LANGUAGE` | `en` | Default UI language: `en` or `pt-PT`. Each device can pick another on `/settings`. Another value stops the server at startup |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address (`adapter-node`) |
 | `BODY_SIZE_LIMIT` | `512K` | Largest request body (`adapter-node`). Cook photos are resized to fit the default; the server refuses a photo above 512 KB in any case |
 | `DISHDOWN_AUTH` | `none` | `none`, `basic` or `header` (see "Authentication"). Another value stops the server at startup |
@@ -194,6 +195,39 @@ DISHDOWN_DATA_DIR=/srv/dishdown/data DISHDOWN_LOCALE=pt-PT PORT=3000 node apps/w
 ```
 
 `GET /health` answers with JSON (`status`, versions and the recipe count).
+
+## Docker
+
+The image `ghcr.io/ophionos/dishdown` is built for `linux/amd64` and `linux/arm64`
+(a Raspberry Pi 4 or 5 with a 64-bit OS). Tags:
+
+- `latest` and `<version>` (for example `0.1.0`): releases.
+- `main` and `sha-<commit>`: the newest build of the `main` branch.
+
+`compose.yaml` in this repository is a starting point:
+
+```sh
+mkdir -p data/recipes data/images
+sudo chown -R 1000:1000 data       # the image runs as the user node (uid 1000)
+docker compose up -d
+tailscale serve --bg 3000          # HTTPS on your Tailscale network
+```
+
+- The container listens on `127.0.0.1:3000` of the host only. The service worker
+  (offline use) and cook mode need HTTPS: use `tailscale serve` or another HTTPS proxy.
+- Set `TZ` (for example `Europe/Lisbon`). "Today" on the meal plan follows it.
+- Memory: about 80 MiB at idle and 100 to 130 MiB in use with 70 recipes.
+  `compose.yaml` sets `mem_limit: 256m` and `--max-old-space-size=160`.
+- A password hash for `basic` auth, without Node on the host:
+  `docker run --rm -it ghcr.io/ophionos/dishdown node hash-password.mjs`.
+- Back up `./data` as described in "Recipes on disk": with the container stopped, or
+  with `sqlite3 .backup` for `dishdown.db`.
+- With `header` auth, the container sees the address that the proxy connects from, not
+  the proxy's own address. With a published port, that is the Docker bridge gateway, and
+  every process on the host can connect from it. Read the warning in "Authentication"
+  before you use `header` mode in Docker.
+
+Build the image yourself with `docker build -t dishdown .` from the repository root.
 
 ## Licence
 

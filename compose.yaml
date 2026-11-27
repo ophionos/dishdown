@@ -1,0 +1,36 @@
+# Dishdown with Docker Compose (DESIGN.md §10).
+#
+# The app listens on 127.0.0.1:3000 of the host only. Publish it to your Tailscale
+# network with HTTPS (the service worker and cook mode need HTTPS):
+#
+#   tailscale serve --bg 3000
+#
+# ./data holds recipes/, images/ and dishdown.db, and is the whole backup. The image
+# runs as the user `node` (uid 1000, gid 1000): that user must own ./data.
+
+services:
+  dishdown:
+    image: ghcr.io/ophionos/dishdown:latest
+    container_name: dishdown
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Europe/Lisbon # "today" on the meal plan
+      DISHDOWN_LOCALE: pt-PT # recipe parsing and grocery categories
+      DISHDOWN_LANGUAGE: pt-PT # default UI language; each device can pick another
+      NODE_OPTIONS: --max-old-space-size=160
+      # Authentication (README "Authentication"). Without these, there is no login:
+      # use that only where the network keeps strangers out.
+      # DISHDOWN_AUTH: basic
+      # DISHDOWN_BASIC_PASSWORD_HASH_FILE: /run/secrets/dishdown_password_hash
+    # secrets:
+    #   - dishdown_password_hash
+    mem_limit: 256m
+    stop_grace_period: 15s
+
+# secrets:
+#   dishdown_password_hash:
+#     file: ./password-hash.txt

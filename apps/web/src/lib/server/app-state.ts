@@ -12,6 +12,7 @@
  * server module can be evaluated again on reload, and a module variable would
  * start a second index and a second watcher each time.
  */
+import type { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { DEFAULT_SETTINGS, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
@@ -139,14 +140,29 @@ const KEY = Symbol.for('dishdown.app-state');
 
 type GlobalWithState = typeof globalThis & { [KEY]?: Promise<AppState> };
 
+/**
+ * Closes the state (watcher, SQLite) when adapter-node has stopped the HTTP server.
+ * adapter-node emits `sveltekit:shutdown` on the process after SIGTERM or SIGINT, once
+ * every connection has ended or `SHUTDOWN_TIMEOUT` has closed them. Vite dev never emits it.
+ */
+export function closeOnShutdown(state: Pick<AppState, 'close'>, target: EventEmitter = process): void {
+	target.once('sveltekit:shutdown', () => state.close());
+}
+
 /** The shared app state, started on first use. A failed start is not cached, so the error repeats. */
 export function getApp(): Promise<AppState> {
 	const g = globalThis as GlobalWithState;
 	if (!g[KEY]) {
-		g[KEY] = startApp().catch((e: unknown) => {
-			delete g[KEY];
-			throw e;
-		});
+		g[KEY] = startApp().then(
+			(state) => {
+				closeOnShutdown(state);
+				return state;
+			},
+			(e: unknown) => {
+				delete g[KEY];
+				throw e;
+			}
+		);
 	}
 	return g[KEY];
 }

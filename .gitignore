@@ -17,6 +17,9 @@ dist
 # Gitignored on purpose: they are other people's content.
 /fixtures/pages/
 
+# Machine-local Claude Code notes: the real paths behind the placeholders in CLAUDE.md.
+CLAUDE.local.md
+
 # Env
 .env
 .env.*

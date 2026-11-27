@@ -287,8 +287,8 @@ New in Dishdown:
 - **Image:** built in GitHub Actions with `docker buildx` for `linux/arm64` and
   `linux/amd64`, pushed to `ghcr.io/ophionos/dishdown`. The Pi only pulls.
 - **Base:** `node:<version>-slim` (Debian, glibc). Not Alpine.
-- **`compose.yaml`:** one service, one `/data` volume, `mem_limit` (for example 256 MiB),
-  Node `--max-old-space-size`, and a health check route.
+- **`compose.yaml`:** one service, one `/data` volume, `mem_limit: 256m`,
+  `--max-old-space-size=160`, and the image's `HEALTHCHECK` on `/health`.
 - **Network:** bind to localhost or a private Docker network, and publish with
   `tailscale serve`. This is also what makes `header` auth safe.
 
@@ -523,6 +523,22 @@ New in Dishdown:
      kept in a cookie. The first languages are `en` and `pt-PT`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.
+   - **Decided** (user, 2026-11-27):
+     - The repository `ophionos/dishdown` is public, so the ghcr package is public and
+       the Pi pulls without a login.
+     - `image.yml` runs after CI passes on `main` and pushes `:main` and
+       `:sha-<short>`. A manual run with a version pushes `:<version>` and `:latest`.
+       There is no tag trigger.
+     - The Pi runs with `DISHDOWN_AUTH=none`, behind `tailscale serve` on the host.
+     - The recipes reach the Pi's `/data/recipes` once, by a copy over SSH.
+     - The deploy to the Pi is a later session, from `docs/deploy-pi.md`.
+   - Built: the runtime stage has only `apps/web/build` (no `node_modules`) and no `RUN`
+     step, and the build stage runs on `$BUILDPLATFORM`, so the arm64 image needs QEMU
+     only for its smoke test. The image runs as `node` (uid 1000) with
+     `SHUTDOWN_TIMEOUT=5`; `sveltekit:shutdown` closes the watcher and SQLite.
+   - Measured on Windows x64 before the image (Node 26.8.2, 71 corpus recipes): 81 MiB
+     after startup, 118 MiB (peak 132 MiB) after 740 page requests. To measure again
+     on the Pi.
 
 ## 12. Test data
 

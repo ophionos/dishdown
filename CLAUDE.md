@@ -17,7 +17,8 @@ traps already found in the code this project ports.
 
 §11 step 1 (scaffold, without Docker) is built and verified locally, 2026-11-09. The
 scaffold was committed on `main` as `3bbc69a` (SvelteKit 2), then moved to SvelteKit 3 with
-`npx sv migrate sveltekit-3`. There is no remote. The user confirmed §4 (npm workspaces,
+`npx sv migrate sveltekit-3`. There is no remote yet; it will be the public
+`ophionos/dishdown`. The user confirmed §4 (npm workspaces,
 Node 26), §7 and the AGPL-3.0 licence. Docker is §11 step 8.
 
 §11 step 2 (parser port) is done and committed, 2026-11-09. Ported output matches the
@@ -469,6 +470,30 @@ theme after mount, and the worker's offline page follows the language cookie.
 - Still English: `recipe.warnings` from the server, core's file-import reasons, the
   `detail` text inside some codes, and the auth answers (401/403).
 
+§11 step 8 (Docker) is built, 2026-11-27, but not yet run: there is no Docker on the
+Windows machine, so the first real check is `image.yml` on GitHub. The Pi deploy is a later
+session: `docs/deploy-pi.md` is its handoff.
+
+- `Dockerfile`: the build stage runs on `$BUILDPLATFORM`; the runtime stage
+  (`node:26-slim`) has only `apps/web/build` (with a two-line `package.json` for ES
+  modules), `hash-password.mjs`, `LICENSE` and `THIRD_PARTY_NOTICES`, and no `RUN` step.
+  `.dockerignore` is an allowlist: keep `fixtures/` out of it.
+- The image runs as `node` (uid 1000) with `SHUTDOWN_TIMEOUT=5`. adapter-node emits
+  `sveltekit:shutdown` after SIGTERM once the HTTP server has closed; `getApp()` then
+  calls `AppState.close()` (`closeOnShutdown`). Without the timeout an open SSE stream
+  keeps the server open until Docker's SIGKILL.
+- `.github/workflows/image.yml` runs after CI passes on `main` (`workflow_run`) and
+  pushes `:main` and `:sha-<short>`; a manual run from `main` with a version pushes
+  `:<version>` and `:latest`. `ci.yml` never publishes. Before the push,
+  `.github/scripts/smoke-image.sh` checks each platform (arm64 through QEMU): uid,
+  SQLite version, time zone data, `/health`, no `ExperimentalWarning`, the
+  `HEALTHCHECK` command, and exit code 0 from `docker stop` with an SSE stream open.
+- `compose.yaml` is the Pi's setup: `127.0.0.1:3000`, `./data:/data`, `TZ`, pt-PT,
+  `mem_limit: 256m`, `--max-old-space-size=160`, no auth.
+- Trap (expected from Docker's userland proxy, not yet seen on a Docker host): with a
+  published port, the container sees the Docker bridge gateway as the peer, not
+  `127.0.0.1`. In `header` mode every process on the host then counts as the proxy.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.
@@ -492,6 +517,11 @@ theme after mount, and the worker's offline page follows the language cookie.
   (`npm run typecheck`). Core tests are typechecked by `npm run typecheck:tests`.
 
 ## Where the source material is
+
+The repository is public, so local paths are placeholders in angle brackets
+(`<plugin-repo>`, `<live-vault>`, ...). `CLAUDE.local.md` (gitignored, per machine) maps
+each one to the real path. Read it before you use a path below. If it is missing, ask the
+user for the paths; never guess the live vault.
 
 - **The plugin to port:** `<plugin-repo>`, branch
   `merge/upstream-0.3.0`. Read-only from this project. Copy code from it. Do not edit,
