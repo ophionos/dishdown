@@ -13,20 +13,20 @@ describe("rescaleIngredientLine", () => {
 	});
 
 	it("scales the quantity and reformats the line", () => {
-		expect(rescaleIngredientLine("- 2 cups flour", 2, EN)).toBe("- 4 cup flour");
+		expect(rescaleIngredientLine("- 2 cups flour", 2, EN)).toBe("- 4 cups flour");
 	});
 
 	it("preserves a checked/unchecked checkbox marker", () => {
-		expect(rescaleIngredientLine("- [x] 2 cups flour", 2, EN)).toBe("- [x] 4 cup flour");
-		expect(rescaleIngredientLine("- [ ] 2 cups flour", 2, EN)).toBe("- [ ] 4 cup flour");
+		expect(rescaleIngredientLine("- [x] 2 cups flour", 2, EN)).toBe("- [x] 4 cups flour");
+		expect(rescaleIngredientLine("- [ ] 2 cups flour", 2, EN)).toBe("- [ ] 4 cups flour");
 	});
 
 	it("preserves a numbered list marker", () => {
-		expect(rescaleIngredientLine("1. 2 cups flour", 2, EN)).toBe("1. 4 cup flour");
+		expect(rescaleIngredientLine("1. 2 cups flour", 2, EN)).toBe("1. 4 cups flour");
 	});
 
 	it("re-appends the inline note and tags after scaling", () => {
-		expect(rescaleIngredientLine("- 2 cups flour (sifted) #pantry", 2, EN)).toBe("- 4 cup flour (sifted) #pantry");
+		expect(rescaleIngredientLine("- 2 cups flour (sifted) #pantry", 2, EN)).toBe("- 4 cups flour (sifted) #pantry");
 	});
 
 	it("returns the raw line unchanged when it doesn't parse into a named ingredient", () => {
@@ -47,10 +47,10 @@ describe("rescaleIngredientLine", () => {
 	});
 
 	// The parser strips the preposition joining a unit to its ingredient. English
-	// survives that ("4 cup flour"), Portuguese does not: "4 dente alho" is not a
+	// survives that ("4 cups flour"), Portuguese does not: "4 dente alho" is not a
 	// sentence.
 	it("restores the locale preposition between unit and ingredient", () => {
-		expect(rescaleIngredientLine("- 2 dentes de alho", 2, PT)).toBe("- 4 dente de alho");
+		expect(rescaleIngredientLine("- 2 dentes de alho", 2, PT)).toBe("- 4 dentes de alho");
 		expect(rescaleIngredientLine("- 200 g de farinha", 2, PT)).toBe("- 400 g de farinha");
 	});
 
@@ -58,7 +58,7 @@ describe("rescaleIngredientLine", () => {
 	// there is no joint for one to sit in.
 	it("does not invent a preposition where the parser removed none", () => {
 		expect(rescaleIngredientLine("- 1 pão de ló", 2, PT)).toBe("- 2 pão de ló");
-		expect(rescaleIngredientLine("- 2 cups of flour", 2, EN)).toBe("- 4 cup flour");
+		expect(rescaleIngredientLine("- 2 cups of flour", 2, EN)).toBe("- 4 cups flour");
 	});
 });
 
@@ -67,7 +67,7 @@ describe("rescaleIngredientLine", () => {
 // with it today; the writer (DESIGN.md §11 step 6) must keep the line ending.
 describe("rescaleIngredientLine on a CRLF line", () => {
 	it("scales the same as the LF line", () => {
-		expect(rescaleIngredientLine("- 2 dentes de alho\r", 2, PT).replace(/\r$/, "")).toBe("- 4 dente de alho");
+		expect(rescaleIngredientLine("- 2 dentes de alho\r", 2, PT).replace(/\r$/, "")).toBe("- 4 dentes de alho");
 	});
 
 	it("passes an unscaled CRLF line through byte for byte", () => {
@@ -76,6 +76,6 @@ describe("rescaleIngredientLine on a CRLF line", () => {
 	});
 
 	it("drops the trailing \r when it rebuilds a scaled line", () => {
-		expect(rescaleIngredientLine("- 2 dentes de alho\r", 2, PT)).toBe("- 4 dente de alho");
+		expect(rescaleIngredientLine("- 2 dentes de alho\r", 2, PT)).toBe("- 4 dentes de alho");
 	});
 });

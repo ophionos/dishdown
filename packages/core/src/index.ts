@@ -39,6 +39,7 @@ export * from './parser/unit-aliases.ts';
 export * from './parser/decimal-locale.ts';
 export * from './parser/locales/index.ts';
 export { inflect } from './parser/locales/inflect.ts';
+export { pluralUnit, unitForAmount } from './parser/locales/unit-plurals.ts';
 export type { ImportLabels } from './parser/locales/locale-types.ts';
 
 // Recipe bodies: frontmatter strip, headings, RecipeMD, groups, cleanup.

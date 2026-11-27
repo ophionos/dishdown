@@ -20,6 +20,7 @@ import type {
 import { ingredientKey } from "../parser/ingredient-clean";
 import { formatQuantity } from "../parser/quantity-format";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
+import { unitForAmount } from "../parser/locales/unit-plurals";
 import { categorize, categoryTable, type CategorizeOptions } from "./category-match";
 
 /** One ingredient line's share of the list, as stored. */
@@ -188,11 +189,12 @@ export function groupGroceryItems(items: readonly GroceryItem[], grouping: Groce
 	return result;
 }
 
-/** "1,5 kg", "2 dente", "1/2 c. chá", or "" without an amount. Decimals in the locale's separator. */
+/** "1,5 kg", "2 dentes", "1/2 c. chá", or "" without an amount. Decimals in the locale's separator. */
 export function formatGroceryAmount(quantity: number | null, unit: string, locale: string): string {
 	const qty = formatQuantity(quantity, unit);
 	if (!qty) return "";
-	return localiseDecimals(unit ? `${qty} ${unit}` : qty, decimalSeparatorFor(locale));
+	const shown = unitForAmount(unit, quantity, locale);
+	return localiseDecimals(shown ? `${qty} ${shown}` : qty, decimalSeparatorFor(locale));
 }
 
 /** "grão de bico" -> "Grão de bico". The plugin title-cased every word, which is wrong in Portuguese. */

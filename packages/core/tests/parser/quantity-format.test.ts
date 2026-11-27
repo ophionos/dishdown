@@ -17,6 +17,15 @@ describe("formatQuantity", () => {
 		expect(formatQuantity(2.995)).toBe("3");
 	});
 
+	it("never shows a fraction that is zero or one whole", () => {
+		// 6 eggs at 0.33x and similar: the nearest fraction used to be 2/2 or 0/2.
+		expect(formatQuantity(1.97)).toBe("2");
+		expect(formatQuantity(0.97)).toBe("1");
+		expect(formatQuantity(2.03)).toBe("2");
+		expect(formatQuantity(0.03)).toBe("0.03");
+		expect(formatQuantity(-1.97)).toBe("-2");
+	});
+
 	it("formats a plain whole number", () => {
 		expect(formatQuantity(4)).toBe("4");
 	});

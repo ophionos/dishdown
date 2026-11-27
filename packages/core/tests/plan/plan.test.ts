@@ -29,6 +29,15 @@ describe("plan dates", () => {
 		expect(isPlanDate("")).toBe(false);
 	});
 
+	it("accepts only the years 1900 to 2199", () => {
+		expect(isPlanDate("1900-01-01")).toBe(true);
+		expect(isPlanDate("2199-12-31")).toBe(true);
+		expect(isPlanDate("1899-12-31")).toBe(false);
+		expect(isPlanDate("0050-06-01")).toBe(false);
+		expect(isPlanDate("2200-01-01")).toBe(false);
+		expect(isPlanDate("9999-12-31")).toBe(false);
+	});
+
 	it("adds days across months, years and the DST change", () => {
 		expect(addDays("2026-11-09", 1)).toBe("2026-11-10");
 		expect(addDays("2026-12-31", 1)).toBe("2027-01-01");

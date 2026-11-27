@@ -163,6 +163,10 @@ describe("formatGroceryAmount and export", () => {
 		expect(formatGroceryAmount(1.5, "kg", "en")).toBe("1.5 kg");
 		expect(formatGroceryAmount(0.5, "c. chá", "pt-PT")).toBe("1/2 c. chá");
 		expect(formatGroceryAmount(null, "", "pt-PT")).toBe("");
+		expect(formatGroceryAmount(4, "dente", "pt-PT")).toBe("4 dentes");
+		expect(formatGroceryAmount(1, "dente", "pt-PT")).toBe("1 dente");
+		expect(formatGroceryAmount(1.5, "chávena", "pt-PT")).toBe("1 1/2 chávenas");
+		expect(formatGroceryAmount(3, "cup", "en")).toBe("3 cups");
 	});
 
 	it("exports a grouped checklist with sentence-case names", () => {

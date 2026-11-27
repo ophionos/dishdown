@@ -9,10 +9,15 @@
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 86_400_000;
 
-/** True for a real calendar date in `YYYY-MM-DD` form (2026-02-30 is false). */
+/**
+ * True for a real calendar date in `YYYY-MM-DD` form (2026-02-30 is false).
+ * Only the years 1900 to 2199: `Date.UTC` maps years 0 to 99 to 1900 to 1999,
+ * and arithmetic past year 9999 gives an expanded year (`+010000-...`).
+ */
 export function isPlanDate(value: string): boolean {
 	const m = ISO_DATE.exec(value);
 	if (!m) return false;
+	if (Number(m[1]) < 1900 || Number(m[1]) > 2199) return false;
 	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
 	return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
 }

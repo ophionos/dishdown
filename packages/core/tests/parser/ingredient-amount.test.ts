@@ -43,7 +43,7 @@ describe("rescaleIngredientLine with ranges and second measures", () => {
 	it("keeps ranges and second measures intact when rescaling", () => {
 		expect(rescaleIngredientLine("- 2-3 bananas", 2, EN)).toBe("- 4-6 bananas");
 		expect(rescaleIngredientLine("- 125 g / 4 oz rice sticks", 2, EN)).toBe("- 250 g / 8 oz rice sticks");
-		expect(rescaleIngredientLine("- 1 ½ cups panko", 2, EN)).toBe("- 3 cup panko");
+		expect(rescaleIngredientLine("- 1 ½ cups panko", 2, EN)).toBe("- 3 cups panko");
 	});
 
 	it("round-trips: a rescaled line parses back to the same amounts", () => {

@@ -8,7 +8,7 @@ const DENOMINATORS = [2, 3, 4, 6, 8];
 const SNAP_TOLERANCE = 0.02;
 const FRACTION_TOLERANCE = 0.04;
 
-function nearestFraction(value: number): string | null {
+function nearestFraction(value: number): { num: number; den: number } | null {
 	let best: { num: number; den: number; diff: number } | null = null;
 	for (const den of DENOMINATORS) {
 		const num = Math.round(value * den);
@@ -19,7 +19,7 @@ function nearestFraction(value: number): string | null {
 			}
 		}
 	}
-	return best ? `${best.num}/${best.den}` : null;
+	return best ? { num: best.num, den: best.den } : null;
 }
 
 // Canonical unit spellings (see ingredient-units.ts) that read as decimals.
@@ -54,9 +54,14 @@ export function formatQuantity(qty: number | null, unit = ""): string {
 	if (Math.abs(frac) <= SNAP_TOLERANCE) return `${prefix}${whole}`;
 	if (Math.abs(frac - 1) <= SNAP_TOLERANCE) return `${prefix}${whole + 1}`;
 
-	const fracStr = nearestFraction(frac);
+	const fraction = nearestFraction(frac);
 
-	if (fracStr) {
+	// Dishdown: inside FRACTION_TOLERANCE but outside SNAP_TOLERANCE the nearest
+	// fraction can be a whole one: 1.97 gave "1 2/2" and 2.03 gave "2 0/2".
+	if (fraction && fraction.num === fraction.den) return `${prefix}${whole + 1}`;
+	if (fraction && fraction.num === 0 && whole > 0) return `${prefix}${whole}`;
+	if (fraction && fraction.num > 0) {
+		const fracStr = `${fraction.num}/${fraction.den}`;
 		return whole > 0 ? `${prefix}${whole} ${fracStr}` : `${prefix}${fracStr}`;
 	}
 

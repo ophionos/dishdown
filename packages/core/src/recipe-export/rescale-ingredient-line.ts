@@ -16,6 +16,7 @@ import type { ParsedIngredient } from "../types";
 import { type IngredientParserOptions, parseIngredientLine, vocabularyFor } from "../parser/ingredient-parse";
 import { normalisePhrase } from "../parser/phrase-normalise";
 import { scaleAmount } from "../parser/ingredient-amount";
+import { unitForAmount } from "../parser/locales/unit-plurals";
 
 // Captures the bullet/number marker plus an optional task-list checkbox
 // ("- [ ] ", "- [x] ", "1. [?] ") -- mirrors ingredient-clean.ts's
@@ -58,12 +59,38 @@ export function ingredientJoiner(raw: string, parsed: ParsedIngredient, parserOp
 }
 
 export interface ScaledIngredientOptions {
+	/**
+	 * The recipe locale, for the unit's plural ("4 dentes", "2 cups"). Required,
+	 * so a caller cannot get the singular for every amount by forgetting it.
+	 */
+	locale: string;
 	/** From ingredientJoiner, for example "de". Default "". */
 	joiner?: string;
 	/** Between the bounds of a range. Default "-", as in the rewritten line. */
 	rangeSeparator?: string;
 	/** Append the line's #tags. Default true, as in the rewritten line. */
 	includeTags?: boolean;
+}
+
+/**
+ * Dishdown: the scaled amount with its unit and second measure, without the
+ * name: "4 dentes", "250 g / 8 oz", "1–2 folhas". The unit is in the number of
+ * the scaled amount (the upper bound of a range). "" without a quantity.
+ */
+export function scaledAmountText(
+	parsed: ParsedIngredient,
+	multiplier: number,
+	options: Pick<ScaledIngredientOptions, "locale" | "rangeSeparator">,
+): string {
+	// A range is rebuilt as "2-3" and a second measure as "/ 8 oz" so neither
+	// is dropped or pushed into the name when the line is rescaled.
+	const amount = scaleAmount(parsed, multiplier, options.rangeSeparator ?? "-");
+	const high = parsed.quantity !== null ? parsed.quantity * multiplier : null;
+	const unit = unitForAmount(parsed.unit, high, options.locale);
+	const altStr = amount.alt && parsed.alt
+		? `/ ${amount.alt.text} ${unitForAmount(amount.alt.unit, parsed.alt.quantity * multiplier, options.locale)}`
+		: "";
+	return [amount.text, amount.text ? unit : parsed.unit, altStr].filter(Boolean).join(" ");
 }
 
 /**
@@ -78,14 +105,9 @@ export interface ScaledIngredientOptions {
 export function formatScaledIngredient(
 	parsed: ParsedIngredient,
 	multiplier: number,
-	options: ScaledIngredientOptions = {},
+	options: ScaledIngredientOptions,
 ): string {
-	// A range is rebuilt as "2-3" and a second measure as "/ 8 oz" so neither
-	// is dropped or pushed into the name when the line is rescaled.
-	const amount = scaleAmount(parsed, multiplier, options.rangeSeparator ?? "-");
-	const altStr = amount.alt ? `/ ${amount.alt.text} ${amount.alt.unit}` : "";
-
-	let line = [amount.text, parsed.unit, altStr, options.joiner ?? "", parsed.name].filter(Boolean).join(" ");
+	let line = [scaledAmountText(parsed, multiplier, options), options.joiner ?? "", parsed.name].filter(Boolean).join(" ");
 	if (parsed.note) line += ` (${parsed.note})`;
 	if (options.includeTags ?? true) {
 		for (const tag of parsed.tags) line += ` #${tag}`;
@@ -109,5 +131,5 @@ export function rescaleIngredientLine(raw: string, multiplier: number, parserOpt
 	const marker = markerMatch ? markerMatch[1] : "- ";
 
 	const joiner = ingredientJoiner(raw, parsed, parserOptions);
-	return `${marker}${formatScaledIngredient(parsed, multiplier, { joiner })}`;
+	return `${marker}${formatScaledIngredient(parsed, multiplier, { joiner, locale: parserOptions.locale })}`;
 }
