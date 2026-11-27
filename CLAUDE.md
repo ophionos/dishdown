@@ -470,9 +470,19 @@ theme after mount, and the worker's offline page follows the language cookie.
 - Still English: `recipe.warnings` from the server, core's file-import reasons, the
   `detail` text inside some codes, and the auth answers (401/403).
 
-§11 step 8 (Docker) is built, 2026-11-27, but not yet run: there is no Docker on the
-Windows machine, so the first real check is `image.yml` on GitHub. The Pi deploy is a later
-session: `docs/deploy-pi.md` is its handoff.
+§11 step 8 (Docker) is done, 2026-11-27. The repository is public on GitHub
+(`ophionos/dishdown`), and `image.yml` pushed `ghcr.io/ophionos/dishdown:main` (public, no
+login) for amd64 and arm64. The smoke test passed on both: Node 26.13.1, SQLite 3.54.1, no
+`ExperimentalWarning`, `docker stop` in 5 s with exit code 0. There is no Docker on the
+Windows machine: the image is checked only in CI. No release tag exists yet. The Pi deploy
+is a later session: `docs/deploy-pi.md` is its handoff.
+
+- The history was rewritten before the first push (`git filter-repo`), to replace local
+  paths and household details with placeholders. Commit hashes before 2026-11-27 differ
+  from the ones in older notes.
+- Trap: `docker/metadata-action` with `context: git` fails on the detached checkout of a
+  `workflow_run` ("Cannot infer ref from detached HEAD"). The workflow reads the commit
+  with `git rev-parse`.
 
 - `Dockerfile`: the build stage runs on `$BUILDPLATFORM`; the runtime stage
   (`node:26-slim`) has only `apps/web/build` (with a two-line `package.json` for ES
