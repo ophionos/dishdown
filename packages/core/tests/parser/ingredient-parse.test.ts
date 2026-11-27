@@ -58,8 +58,8 @@ describe("parseIngredientLine", () => {
 		expect(parseIngredientLine("salt to taste", EN)).toEqual({
 			quantity: null,
 			unit: "",
-			name: "salt to taste",
-			note: null,
+			name: "salt",
+			note: "to taste",
 			tags: [],
 			raw: "salt to taste",
 		});
@@ -179,7 +179,7 @@ describe("filler word list, normalization and mapping parsing", () => {
 describe("ranges and second measures", () => {
 	it("parses the examples from the feature request", () => {
 		expect(parseIngredientLine("2-3 bananas", EN)).toMatchObject({ quantity: 3, quantityMin: 2, name: "bananas" });
-		expect(parseIngredientLine("3 to 4 large eggs", EN)).toMatchObject({ quantity: 4, quantityMin: 3, name: "large eggs" });
+		expect(parseIngredientLine("3 to 4 large eggs", EN)).toMatchObject({ quantity: 4, quantityMin: 3, name: "eggs" });
 		expect(parseIngredientLine("1/2 - 3/4 tsp sea salt", EN)).toMatchObject({ quantity: 0.75, quantityMin: 0.5, unit: "tsp", name: "sea salt" });
 		expect(parseIngredientLine("125 g / 4 oz rice sticks", EN)).toMatchObject({ quantity: 125, unit: "g", alt: { quantity: 4, unit: "oz" }, name: "rice sticks" });
 		expect(parseIngredientLine("8 cups|1892 ml water", EN)).toMatchObject({ quantity: 8, unit: "cup", alt: { quantity: 1892, unit: "ml" }, name: "water" });

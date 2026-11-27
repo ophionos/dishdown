@@ -97,7 +97,8 @@ grouping, and no hydration warnings.
   and throws for an unknown one. pt-PT names and keywords are in
   `category-dictionary-pt.ts`. Matching is whole-word on folded text (no accents, no
   hyphens), with plurals; never substring (`alecrim` matched "ale"). `npm run baselines`
-  reports keys in "Outros" (1 of 364) with a ratchet. A low count is not correctness:
+  reports keys in "Outros" (7 of 364 since plain water moved there; the report lists
+  their names) with a ratchet. A low count is not correctness:
   review the per-category list when you change the table.
 
 §11 step 4b (service worker, offline cache, offline check-off queue) is done and
@@ -419,8 +420,11 @@ against `npm run dev:pt` on a temp copy with the corpus).
   `.trim()` on a number threw before the POST, so a filter never saved.
 - `/plan` add form: Escape closes the suggestions, then the form; focus goes back to
   the button that opened it.
+- English qualifiers (2026-11-27): `packages/core/src/parser/locales/en-qualifiers.ts`,
+  used by `compileQualifierTable("en")` only. Plain water is in "Other"/"Outros". The
+  list's "from" line names each recipe once (`lib/client/list-sources.ts`).
 - Open, need a decision: "6 ovos + 2 gemas" scales only the first amount (a parser
-  rule; changes §12); no undo for removals on `/list`; "Água a ferver" is in Bebidas;
+  rule; changes §12); no undo for removals on `/list`;
   the read of duration text in notes. Not yet walked through in a browser: offline plan
   weeks on the build, "Not at home" on `/plan`.
 

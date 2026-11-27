@@ -35,11 +35,33 @@ describe("extractQualifiers", () => {
 		expect(extractQualifiers("cebola roxa, picada", PT_QUALIFIERS).name).toBe("cebola roxa");
 	});
 
-	it("does nothing when the locale declares no qualifiers", () => {
-		expect(extractQualifiers("chopped onion", compileQualifierTable("en"))).toEqual({
-			name: "chopped onion",
+	// "Chopped tomatoes" is a canned product in British English, a different
+	// shelf from fresh tomatoes, so "chopped" is not an English qualifier.
+	it("keeps chopped in an English name", () => {
+		expect(extractQualifiers("chopped tomatoes", compileQualifierTable("en"))).toEqual({
+			name: "chopped tomatoes",
 			qualifiers: [],
 		});
+	});
+
+	it("lifts English size and preparation words", () => {
+		const en = compileQualifierTable("en");
+		expect(extractQualifiers("large onion, finely sliced", en)).toEqual({
+			name: "onion",
+			qualifiers: ["large", "finely", "sliced"],
+		});
+		expect(extractQualifiers("garlic cloves, minced", en).name).toBe("garlic cloves");
+		expect(extractQualifiers("grated ginger", en).name).toBe("ginger");
+	});
+
+	it("keeps English variety words", () => {
+		const en = compileQualifierTable("en");
+		expect(extractQualifiers("red onion", en).name).toBe("red onion");
+		expect(extractQualifiers("baby spinach", en).name).toBe("baby spinach");
+	});
+
+	it("gives pt-PT none of the English words", () => {
+		expect(extractQualifiers("large", PT_QUALIFIERS).name).toBe("large");
 	});
 });
 
@@ -70,5 +92,14 @@ describe("parseIngredientLine with qualifiers", () => {
 		const leading = parseIngredientLine("- q.b. de sal", PT);
 		expect(trailing).toMatchObject({ quantity: null, unit: "", name: "sal", note: "q.b." });
 		expect(leading).toMatchObject({ quantity: null, unit: "", name: "sal", note: "q.b." });
+	});
+
+	it("merges English to-taste and serving lines onto the bare ingredient", () => {
+		const EN: IngredientParserOptions = { locale: "en" };
+		expect(parseIngredientLine("- salt, to taste", EN)).toMatchObject({ quantity: null, name: "salt", note: "to taste" });
+		expect(parseIngredientLine("- *1 tsp* salt", EN)?.name).toBe("salt");
+		expect(parseIngredientLine("- fresh coriander, to serve", EN)?.name).toBe("fresh coriander");
+		expect(parseIngredientLine("- *1* medium carrot, diced", EN)).toMatchObject({ quantity: 1, name: "carrot" });
+		expect(parseIngredientLine("- *400 g* chopped tomatoes", EN)?.name).toBe("chopped tomatoes");
 	});
 });

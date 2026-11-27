@@ -57,7 +57,7 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 	],
 	Dairy: [
 		"whole milk", "skim milk", "2% milk", "almond milk",
-		"oat milk", "soy milk", "coconut milk", "heavy cream",
+		"oat milk", "soy milk", "heavy cream",
 		"heavy whipping cream", "whipping cream", "half and half",
 		"sour cream", "cream cheese", "whipped cream",
 		"milk", "cream", "butter", "yogurt", "kefir",
@@ -86,13 +86,14 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 		"rolled oat", "steel cut oat", "quinoa", "farro",
 		"barley", "bulgur", "couscous", "millet", "polenta",
 		"cornmeal", "grits", "wheat berry", "spelt",
+		"red lentil", "green lentil", "brown lentil", "lentil",
 		"rice", "oat", "grain", "flour",
 	],
 	Canned: [
 		"canned tomato", "crushed tomato", "diced tomato",
 		"tomato paste", "tomato sauce", "canned bean",
 		"canned chickpea", "canned lentil", "canned corn",
-		"canned pumpkin", "canned coconut", "canned tuna",
+		"canned pumpkin", "canned coconut", "coconut milk", "coconut cream", "canned tuna",
 		"canned salmon", "canned sardine", "canned", "tinned",
 	],
 	Broth: [
@@ -106,11 +107,12 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 		"teriyaki", "worcestershire", "hot sauce", "sriracha",
 		"buffalo sauce", "bbq sauce", "barbecue sauce",
 		"tahini", "hummus", "salsa", "pasta sauce",
-		"enchilada sauce", "curry sauce", "sauce",
+		"enchilada sauce", "curry sauce", "curry paste", "sauce",
 	],
 	Condiment: [
 		"mayonnaise", "mustard", "ketchup", "relish",
-		"pickle", "vinegar", "lemon juice", "lime juice",
+		"pickle", "vinegar", "red wine vinegar", "white wine vinegar",
+		"rice vinegar", "lemon juice", "lime juice",
 		"ranch dressing", "caesar dressing", "italian dressing",
 		"balsamic", "aioli", "guacamole", "dressing", "condiment",
 	],
@@ -161,7 +163,7 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 		"orange juice", "apple juice", "lemonade", "iced tea",
 		"coffee", "tea", "espresso", "sparkling water",
 		"mineral water", "coconut water", "kombucha", "juice",
-		"water", "beverage", "drink",
+		"beverage", "drink",
 	],
 	Alcohol: [
 		"red wine", "white wine", "rosé wine", "sparkling wine",

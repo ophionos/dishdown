@@ -123,7 +123,7 @@ export const PT_PT_CATEGORY_KEYWORDS: Record<string, string[]> = {
 		"batata palha", "batata doce palha", "batatas fritas", "tremoço", "pipocas",
 	],
 	Bebidas: [
-		"água", "água com gás", "sumo", "café", "chá", "refrigerante", "bebida",
+		"água com gás", "água mineral", "sumo", "café", "chá", "refrigerante", "bebida",
 	],
 	"Bebidas alcoólicas": [
 		"vinho", "vinho branco", "vinho tinto", "vinho do porto", "vinho verde", "cerveja",

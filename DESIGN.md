@@ -132,6 +132,13 @@ These were each found through a wrong-amount bug. Carry them, and their tests, o
   `doce`). The qualifier list is explicit, never derived from morphology.
 - **Ambiguous words stay out entirely:** `molho` (a bunch or a sauce), `grosso`/`fino`
   (`sal grosso` and `sal fino` are two products).
+- **English qualifiers (Decided, 2026-11-27):** `to taste`, `to serve`, `for serving`,
+  `as needed`, `small`, `medium`, `large`, `minced`, `grated`, `sliced`, `diced`, `finely`.
+  They apply to the English locale only; other locales do not inherit them, so the pt-PT
+  §12 numbers do not move. `chopped` stays out: "chopped tomatoes" is a canned product.
+- **Plain water is not shopping (Decided, 2026-11-27):** `water` and `água` go to the
+  "other" category in both locales. Bottled water keeps its phrase (`sparkling water`,
+  `água com gás`, `água mineral`) in the drinks category.
 - **Units, qualifiers and numerals are disjoint sets.** `q.b.` in two sets once put salt on
   the list twice.
 - **A multiplier noun is a unit, never a numeral** (`dúzia`). A plural unit form never

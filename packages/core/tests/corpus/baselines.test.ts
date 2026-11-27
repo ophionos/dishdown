@@ -56,7 +56,9 @@ const CORPUS_LINES = 677;
 // the first pt-PT table: 1 of 364 ("para o molho", a sub-heading written as an
 // ingredient). The English-only plugin table left 326 of 364, most of the
 // rest wrong. A low count is not correctness: review the category list too.
-const OTHER_KEYS_MAX = 2;
+// 2026-11-27: plain water left Bebidas (tap water is not shopping), which added
+// six "água" keys (one per unit). 7 of 364: "para o molho" and the six waters.
+const OTHER_KEYS_MAX = 7;
 
 // Was a bespoke `---`-splitting regex in the plugin, which silently returned
 // zero lines for the 26 CRLF files. This calls the same function the app calls,
@@ -115,9 +117,11 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 		}
 		const other = categoryTable(SETTINGS.recipeLocale).other;
 		const categories = new Map<string, number>();
+		const otherNames: string[] = [];
 		for (const name of keyNames.values()) {
 			const c = categorize(name, { locale: SETTINGS.recipeLocale });
 			categories.set(c, (categories.get(c) ?? 0) + 1);
+			if (c === other) otherNames.push(name);
 		}
 		const otherKeys = categories.get(other) ?? 0;
 		const categoryHistogram = [...categories.entries()]
@@ -144,6 +148,7 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 				`keys per line    : ${density.toFixed(3)}`,
 				`units            : ${histogram}`,
 				`keys in ${other}   : ${otherKeys} of ${keyNames.size}`,
+				`  ${otherNames.sort().join(" | ")}`,
 				`categories       : ${categoryHistogram}`,
 			].join("\n"),
 		);

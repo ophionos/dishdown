@@ -1,6 +1,7 @@
 // Adapted from obsidian-recipebox (AdamArcane/obsidian-recipebox), GPL-3.0-or-later. Modified for Dishdown.
 import { describe, it, expect } from "vitest";
 import { allLocales } from "../../src/parser/locales";
+import { EN_QUALIFIERS } from "../../src/parser/locales/en-qualifiers";
 import { UNIT_SYNONYMS } from "../../src/parser/ingredient-units";
 import { normalisePhrase } from "../../src/parser/phrase-normalise";
 
@@ -124,5 +125,12 @@ describe.each(allLocales().map((l) => [l.id, l] as const))("%s locale contract",
 				}
 			}
 		});
+	});
+});
+
+// English has no RecipeLocale entry, so the loop above does not see its list.
+describe("en locale contract", () => {
+	it("keeps the English qualifiers and units disjoint", () => {
+		expect(overlap(keys(EN_QUALIFIERS), keys(Object.keys(UNIT_SYNONYMS)))).toEqual([]);
 	});
 });

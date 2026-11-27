@@ -7,6 +7,7 @@
  */
 import { UNIT_SYNONYMS } from "./ingredient-units";
 import { BASE_LOCALE_ID, getLocale, localeOptions } from "./locales";
+import { EN_QUALIFIERS } from "./locales/en-qualifiers";
 import { normalisePhrase } from "./phrase-normalise";
 import { parseUnitMappings } from "./unit-aliases";
 
@@ -66,7 +67,8 @@ export function compileUnitTable(localeId: string, customSynonyms: string): Phra
 }
 
 export function compileQualifierTable(localeId: string): PhraseTable {
-	const qualifiers = getLocale(localeId)?.qualifiers ?? [];
+	// English has no RecipeLocale entry; its list is not inherited by other locales.
+	const qualifiers = localeId === BASE_LOCALE_ID ? EN_QUALIFIERS : (getLocale(localeId)?.qualifiers ?? []);
 	// A qualifier maps to itself: the original wording is what lands in the note.
 	return buildTable([Object.fromEntries(qualifiers.map((q) => [q, q]))]);
 }

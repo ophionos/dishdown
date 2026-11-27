@@ -39,8 +39,10 @@ describe("compileUnitTable", () => {
 });
 
 describe("compileQualifierTable", () => {
-	it("is empty for the base locale, leaving English names untouched", () => {
-		expect(compileQualifierTable("en").forms.size).toBe(0);
+	it("carries the English list for the base locale, without chopped", () => {
+		const en = compileQualifierTable("en");
+		expect(en.forms.get("to taste")).toBe("to taste");
+		expect(en.forms.has("chopped")).toBe(false);
 	});
 
 	it("carries the locale's size and preparation words", () => {

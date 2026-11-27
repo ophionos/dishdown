@@ -38,6 +38,31 @@ describe("categorize", () => {
 		expect(categorize("chicken breast", { locale: "en", tags: [], overrides: [], source: "tag-then-dictionary" })).toBe("Meat");
 	});
 
+	it("files the English example ingredients on the right shelf", () => {
+		const en = (name: string) => categorize(name, { locale: "en", tags: [], overrides: [], source: "dictionary" });
+		// "red wine" (Alcohol) is longer than "vinegar": the vinegar needs its own phrase.
+		expect(en("red wine vinegar")).toBe("Condiment");
+		expect(en("white wine vinegar")).toBe("Condiment");
+		// A can on the shelf, not a dairy product.
+		expect(en("coconut milk")).toBe("Canned");
+		expect(en("red lentils")).toBe("Grain");
+		expect(en("mild curry paste")).toBe("Sauce");
+		// The canned forms keep their longer phrase.
+		expect(en("canned lentils")).toBe("Canned");
+	});
+
+	// Water in a recipe comes from the tap; bottled water keeps its own phrase.
+	it("files plain water under Other, in both locales", () => {
+		const en = (name: string) => categorize(name, { locale: "en", tags: [], overrides: [], source: "dictionary" });
+		const pt = (name: string) => categorize(name, { locale: "pt-PT", tags: [], overrides: [], source: "dictionary" });
+		expect(en("water")).toBe("Other");
+		expect(en("boiling water")).toBe("Other");
+		expect(en("sparkling water")).toBe("Beverage");
+		expect(pt("água")).toBe("Outros");
+		expect(pt("água a ferver")).toBe("Outros");
+		expect(pt("água com gás")).toBe("Bebidas");
+	});
+
 	it("prefers a tag match over the dictionary for 'tag-then-dictionary'", () => {
 		expect(categorize("chicken breast", { locale: "en", tags: ["produce"], overrides: [], source: "tag-then-dictionary" })).toBe("Produce");
 	});
