@@ -74,6 +74,7 @@ describe('RecipeEditStore: structured save', () => {
 		await app.index.sync();
 		const e = await rejects(app.editor.apply(SOPA, { op: 'save', sections: [ingredientsEdit(data, ['x'])], fields: {}, renameTo: null }));
 		expect(e.status).toBe(409);
+		expect(e.code).toBe('conflict');
 		expect(await readFile(path, 'utf8')).toContain('*2* cenouras');
 	});
 
@@ -99,6 +100,7 @@ describe('RecipeEditStore: Markdown save', () => {
 		expect(after).toBe(text.replace(/\n/g, '\r\n'));
 		const e = await rejects(app.editor.apply(SOPA, { op: 'markdown', base: data.base, text, renameTo: null }));
 		expect(e.status).toBe(409);
+		expect(e.code).toBe('conflict');
 		expect(textHash(after)).not.toBe(data.base);
 	});
 
@@ -106,6 +108,8 @@ describe('RecipeEditStore: Markdown save', () => {
 		const data = await app.editor.load(LEMON);
 		const e = await rejects(app.editor.apply(LEMON, { op: 'markdown', base: data.base, text: `---\ntags: [a\n---\n`, renameTo: null }));
 		expect(e.status).toBe(400);
+		expect(e.code).toBe('frontmatterInvalid');
+		expect(typeof e.params?.['detail']).toBe('string');
 	});
 });
 
@@ -136,6 +140,8 @@ describe('RecipeEditStore: rename', () => {
 		const e = await rejects(app.editor.apply(SOPA, { op: 'save', sections: [edit], fields: {}, renameTo: 'Lemon Yogurt Cake' }));
 		expect(e.status).toBe(409);
 		expect(e.message).toContain('Nothing was saved');
+		// A taken name is not a conflict: the page must not offer "reload".
+		expect(e.code).toBe('nameTaken');
 		expect(await readFile(file('Lemon Yogurt Cake.md'), 'utf8')).not.toContain('só isto');
 		expect(await readFile(file('Sopa de legumes.md'), 'utf8')).toBe(before);
 		const ok = await app.editor.apply(SOPA, { op: 'save', sections: [edit], fields: {}, renameTo: 'Sopa simples' });
@@ -246,6 +252,7 @@ describe('file import: uploaded images and numbered names', () => {
 	it('refuses bytes that are not a JPEG, WebP or PNG, and a file that is too large', async () => {
 		expect((await rejects(app.editor.saveUpload(new TextEncoder().encode('<svg/>'), 'image/jpeg', 'x'))).status).toBe(415);
 		expect((await rejects(app.editor.saveUpload(JPEG, 'image/png', 'x'))).status).toBe(415);
+		expect((await rejects(app.editor.saveUpload(JPEG, 'image/png', 'x'))).code).toBe('uploadType');
 		expect((await rejects(app.editor.saveUpload(new Uint8Array(0), 'image/jpeg', 'x'))).status).toBe(400);
 		const big = new Uint8Array(MAX_PHOTO_BYTES + 1);
 		big.set(JPEG);
@@ -269,6 +276,7 @@ describe('file import: uploaded images and numbered names', () => {
 	it('answers 400 when the uploaded file is not there, and writes nothing', async () => {
 		const e = await rejects(app.editor.create(req({ image: 'images/imported/gone-abc123.jpg' })));
 		expect(e.status).toBe(400);
+		expect([e.code, e.params]).toEqual(['uploadMissing', { what: 'image' }]);
 		expect(existsSync(file('Bolo importado.md'))).toBe(false);
 	});
 

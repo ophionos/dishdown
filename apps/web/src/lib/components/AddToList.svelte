@@ -5,7 +5,8 @@
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { postListOp } from '#lib/client/grocery-client.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
-	import { t } from '#lib/i18n/use.svelte.ts';
+	import { errorText } from '#lib/client/error-text.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let { recipe, scale, onList }: { recipe: RecipeView; scale: number; onList: ListRecipe | null } = $props();
@@ -46,7 +47,7 @@
 			await invalidate('dishdown:list');
 			dialog?.close();
 		} catch (e) {
-			errorMessage = e instanceof Error ? e.message : String(e);
+			errorMessage = errorText(currentLanguage(), e);
 		} finally {
 			saving = false;
 		}

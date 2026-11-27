@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { HistoryOpError } from '#lib/server/cook-history-store.ts';
 import { parseHistoryOp } from '#lib/history-types.ts';
@@ -10,15 +11,15 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	try {
 		body = await request.json();
 	} catch {
-		error(400, 'The body must be JSON.');
+		error(400, 'The body must be JSON.', BAD_REQUEST);
 	}
 	const op = parseHistoryOp(body);
-	if (typeof op === 'string') error(400, op);
+	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { history } = await getApp();
 	try {
 		return json({ history: await history.apply(params.slug, op, locals.userId) }, { headers: { 'cache-control': 'no-store' } });
 	} catch (e) {
-		if (e instanceof HistoryOpError) error(e.status, e.message);
+		if (e instanceof HistoryOpError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
 };

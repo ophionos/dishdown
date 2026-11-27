@@ -78,6 +78,7 @@ describe('ShareStore: links', () => {
 		expect(throwsShare(() => app.shares.create('no-such-recipe', '7d', null)).status).toBe(404);
 		for (let i = 0; i < MAX_SHARES_PER_RECIPE; i++) app.shares.create(SOPA, 'never', null);
 		expect(throwsShare(() => app.shares.create(SOPA, '7d', null)).status).toBe(409);
+		expect(throwsShare(() => app.shares.create(SOPA, '7d', null))).toMatchObject({ code: 'tooManyShares', params: { max: MAX_SHARES_PER_RECIPE } });
 		expect(app.shares.create(LEMON, '7d', null).recipeSlug).toBe(LEMON); // the limit is per recipe
 	});
 

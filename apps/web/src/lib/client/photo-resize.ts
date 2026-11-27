@@ -3,6 +3,7 @@
  * the client, no `sharp`). The result is a JPEG under the server's limit
  * (`MAX_PHOTO_BYTES`, which matches adapter-node's default BODY_SIZE_LIMIT).
  */
+import { CodedError } from '#lib/error-codes.ts';
 import { MAX_PHOTO_BYTES } from '#lib/history-types.ts';
 
 /** The size that fits `width`×`height` inside `max`×`max`, never enlarged. */
@@ -31,7 +32,7 @@ export async function resizePhoto(file: Blob, limit: number = MAX_PHOTO_BYTES - 
 			canvas.width = width;
 			canvas.height = height;
 			const ctx = canvas.getContext('2d');
-			if (!ctx) throw new Error('This browser cannot resize images.');
+			if (!ctx) throw new CodedError('cannotResize', 'This browser cannot resize images.');
 			ctx.drawImage(bitmap, 0, 0, width, height);
 			const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 			if (blob && blob.size <= limit) return blob;
@@ -39,5 +40,5 @@ export async function resizePhoto(file: Blob, limit: number = MAX_PHOTO_BYTES - 
 	} finally {
 		bitmap.close();
 	}
-	throw new Error('The photo is still too large after resizing.');
+	throw new CodedError('photoTooLarge', 'The photo is still too large after resizing.');
 }

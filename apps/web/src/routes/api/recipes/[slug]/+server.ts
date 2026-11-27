@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { EditError } from '#lib/server/recipe-edit-store.ts';
 import { parseEditOp } from '#lib/recipe-edit-types.ts';
@@ -10,15 +11,15 @@ export const POST: RequestHandler = async ({ request, params }) => {
 	try {
 		body = await request.json();
 	} catch {
-		error(400, 'The body must be JSON.');
+		error(400, 'The body must be JSON.', BAD_REQUEST);
 	}
 	const op = parseEditOp(body);
-	if (typeof op === 'string') error(400, op);
+	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { editor } = await getApp();
 	try {
 		return json(await editor.apply(params.slug, op), { headers: { 'cache-control': 'no-store' } });
 	} catch (e) {
-		if (e instanceof EditError) error(e.status, e.message);
+		if (e instanceof EditError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
 };

@@ -1,8 +1,18 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
+
 declare global {
 	namespace App {
-		// interface Error {}
+		/**
+		 * `message` stays English. An error a user can see also has a `code`
+		 * (and `params`), which the page turns into its own language
+		 * (`lib/error-codes.ts`, `lib/client/error-text.ts`).
+		 */
+		interface Error {
+			code?: ErrorCode;
+			params?: ErrorParams;
+		}
 		interface Locals {
 			/**
 			 * The signed-in user's id, stored on check-offs and contributions

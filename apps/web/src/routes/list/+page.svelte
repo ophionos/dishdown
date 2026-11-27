@@ -28,6 +28,7 @@
 		writeQueue,
 		type PendingCheck
 	} from '#lib/client/list-queue.ts';
+	import { errorText } from '#lib/client/error-text.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
@@ -130,7 +131,7 @@
 				return false;
 			}
 			key?.settle();
-			errorMessage = e instanceof Error ? e.message : String(e);
+			errorMessage = errorText(currentLanguage(), e);
 			await invalidate('dishdown:list');
 			return false;
 		}

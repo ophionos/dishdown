@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { PlanOpError } from '#lib/server/plan-store.ts';
 import { parsePlanOp, weekParam, type PlanAnswer, type PlanSkippedMeal } from '#lib/plan-types.ts';
@@ -18,16 +19,16 @@ export const POST: RequestHandler = async ({ request, url, locals }) => {
 	try {
 		body = await request.json();
 	} catch {
-		error(400, 'The body must be JSON.');
+		error(400, 'The body must be JSON.', BAD_REQUEST);
 	}
 	const op = parsePlanOp(body);
-	if (typeof op === 'string') error(400, op);
+	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { plan } = await getApp();
 	let skipped: PlanSkippedMeal[];
 	try {
 		skipped = plan.apply(op, locals.userId);
 	} catch (e) {
-		if (e instanceof PlanOpError) error(e.status, e.message);
+		if (e instanceof PlanOpError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
 	const week = plan.week(weekParam(url.searchParams.get('week')));

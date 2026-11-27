@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte';
 	import { formatTimeWindow } from '@dishdown/core';
 	import { SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT, type SuggestData } from '#lib/suggest-types.ts';
-	import { t } from '#lib/i18n/use.svelte.ts';
+	import { parseErrorBody } from '#lib/error-codes.ts';
+	import { errorText } from '#lib/client/error-text.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let {
@@ -73,8 +75,8 @@
 				return load();
 			}
 			if (!res.ok) {
-				const body = (await res.json().catch(() => null)) as { message?: string } | null;
-				if (mine === seq) errorMessage = body?.message ?? t().suggest.refused(res.status);
+				const body = parseErrorBody(await res.json().catch(() => null));
+				if (mine === seq) errorMessage = body ? errorText(currentLanguage(), body) : t().suggest.refused(res.status);
 				return;
 			}
 			const next = (await res.json()) as SuggestData;

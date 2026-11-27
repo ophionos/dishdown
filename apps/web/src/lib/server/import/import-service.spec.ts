@@ -19,7 +19,7 @@ function fakeFetcher(pages: Record<string, Partial<Omit<FetchResult, 'body'>> & 
 	const fn = async (url: string): Promise<FetchResult> => {
 		asked.push(url);
 		const p = pages[url];
-		if (!p) throw new FetchError('Import only reads public web addresses.');
+		if (!p) throw new FetchError('fetchNotPublic', 'Import only reads public web addresses.');
 		return { url: p.url ?? url, contentType: p.contentType ?? 'text/html; charset=utf-8', body: Buffer.isBuffer(p.body) ? p.body : Buffer.from(p.body) };
 	};
 	return Object.assign(fn, { asked });
@@ -57,7 +57,7 @@ describe('importFromUrl', () => {
 	it('warns when the recipe data has no steps', async () => {
 		const html = '<script type="application/ld+json">{"@type":"Recipe","name":"X","recipeIngredient":["sal"]}</script>';
 		const { warning } = await importFromUrl('https://a.pt/x', 'pt-PT', fakeFetcher({ 'https://a.pt/x': { body: html } }));
-		expect(warning).toBe('No steps were found. Add them before you save.');
+		expect(warning).toEqual({ message: 'No steps were found. Add them before you save.', code: 'importEmpty', params: { missing: 'steps' } });
 	});
 
 	it('refuses Instagram without a request, and explains a page without recipe data', async () => {
@@ -68,6 +68,21 @@ describe('importFromUrl', () => {
 		expect((await importError(importFromUrl('https://a.pt/foto.jpg', 'pt-PT', fetcher))).message).toBe('That address is not a web page.');
 		const refused = await importError(importFromUrl('http://10.0.0.1/', 'pt-PT', fetcher));
 		expect([refused.status, refused.message]).toEqual([422, 'Import only reads public web addresses.']);
+		expect(refused.code).toBe('fetchNotPublic');
+	});
+
+	it('gives every refusal a code for the page text', async () => {
+		const fetcher = fakeFetcher({ 'https://blog.pt/': { body: '<p>Olá</p>' }, 'https://a.pt/foto.jpg': { body: PNG, contentType: 'image/png' } });
+		expect((await importError(importFromUrl('https://www.instagram.com/p/abc/', 'pt-PT', fetcher))).code).toBe('importInstagram');
+		expect((await importError(importFromUrl('https://blog.pt/', 'pt-PT', fetcher))).code).toBe('importNoRecipe');
+		expect((await importError(importFromUrl('https://a.pt/foto.jpg', 'pt-PT', fetcher))).code).toBe('importNotWebPage');
+		expect((await importError(importFromUrl('  ', 'pt-PT', fetcher))).code).toBe('importUrlMissing');
+		const fetchFailed = async (): Promise<never> => {
+			throw new FetchError('fetchStatus', 'The site answered 404.', { status: 404 });
+		};
+		const status = await importError(importFromUrl('https://a.pt/x', 'pt-PT', fetchFailed));
+		expect([status.status, status.code, status.params]).toEqual([422, 'fetchStatus', { status: 404 }]);
+		expect(() => importFromText('  ', '', 'pt-PT')).toThrow(expect.objectContaining({ code: 'importTextMissing' }));
 	});
 
 	it('reads a page without recipe data as text, with a warning and the share image', async () => {
@@ -80,7 +95,8 @@ describe('importFromUrl', () => {
 		expect(recipe.instructionGroups.flatMap((g) => g.items)).toEqual(['Bata os ovos com o açúcar.', 'Leve ao forno.']);
 		expect(recipe.sourceUrl).toBe('https://blog.pt/bolo');
 		expect(recipe.heroImage).toBe('https://blog.pt/bolo.jpg');
-		expect(warning).toMatch(/no recipe data, so Dishdown read its text/);
+		expect(warning?.message).toMatch(/no recipe data, so Dishdown read its text/);
+		expect(warning?.code).toBe('importTextFallback');
 	});
 
 	it('uses the site rule for its host without the text warning, and not for another host', async () => {
@@ -99,7 +115,8 @@ describe('importFromUrl', () => {
 		expect(site.recipe.sourceUrl).toBe('https://milaneza.pt/receitas/massa');
 
 		const other = await importFromUrl('https://blog.pt/massa', 'pt-PT', fetcher);
-		expect(other.warning).toMatch(/no recipe data, so Dishdown read its text/);
+		expect(other.warning?.message).toMatch(/no recipe data, so Dishdown read its text/);
+		expect(other.warning?.code).toBe('importTextFallback');
 		expect(other.recipe.heroImage).toBeNull();
 
 		// A redirect to the site: the final address picks the rule; the source stays as given.

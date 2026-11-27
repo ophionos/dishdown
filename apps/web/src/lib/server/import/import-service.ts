@@ -23,26 +23,27 @@ import {
 	type ExtractedRecipe,
 	type ImportedGroup
 } from '@dishdown/core';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
+import type { ImportResponse, ImportWarning } from '#lib/import-types.ts';
 import { MAX_ITEM, MAX_ITEMS, MAX_TITLE } from '#lib/recipe-edit-types.ts';
 import { SNIFFED_EXTENSION, sniffImage } from '../image-sniff.ts';
 import { decodeHtml, findRecipeInHtml, pageMainText } from './html-recipe.ts';
 import { FetchError, fetchPublic } from './safe-fetch.ts';
 import { extractWithSiteRule, siteRuleFor } from './site-rules.ts';
 
+/** A refused import: an English message, the HTTP status, and a code for the form's text (`lib/error-codes.ts`). */
 export class ImportError extends Error {
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status = 422
+		readonly status = 422,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
 }
 
-export interface ImportResult {
-	recipe: ExtractedRecipe;
-	/** Something to check in the form before saving, or null. */
-	warning: string | null;
-}
+export type ImportResult = ImportResponse;
 
 export type Fetcher = typeof fetchPublic;
 
@@ -89,45 +90,46 @@ export function absoluteHttpUrl(value: string | null, baseUrl: string | null): s
 	}
 }
 
-function emptyListsWarning(recipe: ExtractedRecipe): string | null {
+function emptyListsWarning(recipe: ExtractedRecipe): ImportWarning | null {
 	const noIngredients = recipe.ingredientGroups.every((g) => g.items.length === 0);
 	const noSteps = recipe.instructionGroups.every((g) => g.items.length === 0);
-	if (noIngredients && noSteps) return 'No ingredients or steps were found. Add them before you save.';
-	if (noIngredients) return 'No ingredients were found. Add them before you save.';
-	if (noSteps) return 'No steps were found. Add them before you save.';
+	const empty = (message: string, missing: string): ImportWarning => ({ message, code: 'importEmpty', params: { missing } });
+	if (noIngredients && noSteps) return empty('No ingredients or steps were found. Add them before you save.', 'both');
+	if (noIngredients) return empty('No ingredients were found. Add them before you save.', 'ingredients');
+	if (noSteps) return empty('No steps were found. Add them before you save.', 'steps');
 	return null;
 }
 
 export async function importFromUrl(raw: string, locale: string, fetcher: Fetcher = fetchPublic): Promise<ImportResult> {
 	const url = raw.trim();
-	if (!url) throw new ImportError('Enter a web address.', 400);
+	if (!url) throw new ImportError('importUrlMissing', 'Enter a web address.', 400);
 	const platform = detectPlatform(url);
 	if (platform === 'instagram') {
-		throw new ImportError('Instagram pages cannot be read. Copy the caption and use "Read text".');
+		throw new ImportError('importInstagram', 'Instagram pages cannot be read. Copy the caption and use "Read text".');
 	}
 	let page;
 	try {
 		page = await fetcher(url, { accept: PAGE_ACCEPT });
 	} catch (e) {
-		if (e instanceof FetchError) throw new ImportError(e.message, 422);
+		if (e instanceof FetchError) throw new ImportError(e.code, e.message, 422, e.params);
 		throw e;
 	}
 	const type = page.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
 	if (type && !/^(?:text\/html|application\/xhtml\+xml|text\/plain)$/.test(type)) {
-		throw new ImportError('That address is not a web page.');
+		throw new ImportError('importNotWebPage', 'That address is not a web page.');
 	}
 	const html = decodeHtml(page.body, page.contentType);
 
 	if (platform === 'youtube' || platform === 'tiktok') {
 		const meta = extractSocialMeta(html);
-		if (!meta.title && !meta.description) throw new ImportError('The page has no title or description to read.');
+		if (!meta.title && !meta.description) throw new ImportError('importNoMeta', 'The page has no title or description to read.');
 		const recipe = fitExtracted(
 			{ ...extractRecipeFromText(meta.description, meta.title || undefined, resolveImportLabels(locale)), sourceUrl: url },
 			page.url
 		);
 		const warning =
 			platform === 'tiktok' && meta.description.length < 200
-				? 'TikTok can shorten the caption in the page data. Check that every ingredient is there.'
+				? { message: 'TikTok can shorten the caption in the page data. Check that every ingredient is there.', code: 'importTiktokShort' as const }
 				: emptyListsWarning(recipe);
 		return { recipe, warning };
 	}
@@ -167,19 +169,19 @@ export async function importFromUrl(raw: string, locale: string, fetcher: Fetche
 		page.url
 	);
 	if (fromText.ingredientGroups.every((g) => g.items.length === 0) && fromText.instructionGroups.every((g) => g.items.length === 0)) {
-		throw new ImportError('Dishdown could not find a recipe on this page. Copy the recipe text and use "Read text".');
+		throw new ImportError('importNoRecipe', 'Dishdown could not find a recipe on this page. Copy the recipe text and use "Read text".');
 	}
 	return {
 		// The text has no image; the page's share image is the best guess.
 		recipe: { ...fromText, heroImage: fromText.heroImage ?? absoluteHttpUrl(main.image, page.url), description: fromText.description.slice(0, 2000) },
-		warning: 'This page has no recipe data, so Dishdown read its text. Check every field before you save.'
+		warning: { message: 'This page has no recipe data, so Dishdown read its text. Check every field before you save.', code: 'importTextFallback' }
 	};
 }
 
 export function importFromText(text: string, title: string, locale: string): ImportResult {
 	const trimmed = text.trim();
-	if (!trimmed) throw new ImportError('Paste the recipe text first.', 400);
-	if (trimmed.length > MAX_IMPORT_TEXT) throw new ImportError('The text is too long.', 413);
+	if (!trimmed) throw new ImportError('importTextMissing', 'Paste the recipe text first.', 400);
+	if (trimmed.length > MAX_IMPORT_TEXT) throw new ImportError('importTextTooLong', 'The text is too long.', 413);
 	const recipe = fitExtracted(extractRecipeFromText(trimmed, title.trim() || undefined, resolveImportLabels(locale)), null);
 	return { recipe, warning: emptyListsWarning(recipe) };
 }

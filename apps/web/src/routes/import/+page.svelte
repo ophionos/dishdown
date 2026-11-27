@@ -4,7 +4,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { prepareImport, readPickedFiles, runImport, uploadBundledImage, type PreparedImport } from '#lib/client/file-import.ts';
 	import { stashHandoff } from '#lib/client/import-handoff.ts';
-	import { t } from '#lib/i18n/use.svelte.ts';
+	import { errorText } from '#lib/client/error-text.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import type { ConflictPolicy, ImportUnitResult } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -42,7 +43,7 @@
 		try {
 			prepared = prepareImport(await readPickedFiles(files, t().importer), t().importer);
 		} catch (e) {
-			readError = e instanceof Error ? e.message : String(e);
+			readError = errorText(currentLanguage(), e);
 		} finally {
 			reading = false;
 		}
@@ -94,7 +95,7 @@
 				try {
 					heroImage = await uploadBundledImage(item.image, item.title, { messages: t() });
 				} catch (e) {
-					reviewWarning = t().importer.imageNotImported(e instanceof Error ? e.message : String(e));
+					reviewWarning = t().importer.imageNotImported(errorText(currentLanguage(), e));
 				}
 			}
 			let stored = false;

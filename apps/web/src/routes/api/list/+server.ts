@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ListOpError } from '#lib/server/grocery-store.ts';
 import { parseListOp } from '#lib/grocery-types.ts';
@@ -18,15 +19,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	try {
 		body = await request.json();
 	} catch {
-		error(400, 'The body must be JSON.');
+		error(400, 'The body must be JSON.', BAD_REQUEST);
 	}
 	const op = parseListOp(body);
-	if (typeof op === 'string') error(400, op);
+	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { grocery } = await getApp();
 	try {
 		grocery.apply(op, locals.userId);
 	} catch (e) {
-		if (e instanceof ListOpError) error(e.status, e.message);
+		if (e instanceof ListOpError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
 	return json(grocery.list(), { headers: NO_STORE });

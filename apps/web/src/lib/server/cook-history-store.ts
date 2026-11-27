@@ -26,20 +26,26 @@ import {
 	type CookHistoryEntry,
 	type RecipeBoxSettings
 } from '@dishdown/core';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import { COOK_PHOTO_DIR, MAX_PHOTO_BYTES, PHOTO_PATH, PHOTO_TYPES, type CookHistoryView, type HistoryOp } from '#lib/history-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import type { RecipeStore } from './recipe-store.ts';
 import type { NoteLocks } from './note-locks.ts';
 import { sniffImage } from './image-sniff.ts';
 
+/** A refused history op: an English message, the HTTP status, and a code for the page's text (`lib/error-codes.ts`). */
 export class HistoryOpError extends Error {
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status = 400
+		readonly status = 400,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
 }
+
+const PHOTO = { what: 'photo' } as const;
 
 /** The history of an indexed recipe, newest first, with photo URLs. */
 export function cookHistoryView(index: RecipeIndex, recipe: IndexedRecipe): CookHistoryView[] {
@@ -65,7 +71,7 @@ export class CookHistoryStore {
 	/** Applies one operation to the recipe with this slug and returns its new history. */
 	async apply(slug: string, op: HistoryOp, userId: string | null): Promise<CookHistoryView[]> {
 		const recipe = this.index.bySlug(slug);
-		if (!recipe) throw new HistoryOpError('Recipe not found.', 404);
+		if (!recipe) throw new HistoryOpError('recipeNotFound', 'Recipe not found.', 404);
 		const path = recipe.path;
 		if (op.op !== 'delete' && 'photo' in op && op.photo) await this.requirePhoto(op.photo);
 
@@ -74,10 +80,10 @@ export class CookHistoryStore {
 			try {
 				text = await this.store.read(path);
 			} catch {
-				throw new HistoryOpError('The recipe file is gone.', 404);
+				throw new HistoryOpError('recipeNotFound', 'The recipe file is gone.', 404);
 			}
 			const { data, error } = parseFrontmatter(text);
-			if (error) throw new HistoryOpError(`The note's frontmatter does not parse, so it was not changed: ${error}`, 409);
+			if (error) throw new HistoryOpError('frontmatterInvalid', `The note's frontmatter does not parse, so it was not changed: ${error}`, 409, { detail: error });
 			const before: CookHistoryEntry[] = readCookHistory(data);
 			let entries = before;
 			switch (op.op) {
@@ -88,14 +94,14 @@ export class CookHistoryStore {
 					break;
 				case 'edit': {
 					const old = entries.find((e) => e.id === op.id);
-					if (!old) throw new HistoryOpError('That entry is no longer in the history.', 404);
+					if (!old) throw new HistoryOpError('historyEntryGone', 'That entry is no longer in the history.', 404);
 					entries = entries.map((e) =>
 						e.id === op.id ? { ...e, date: op.date, note: op.note, photo: op.photo === undefined ? e.photo : op.photo } : e
 					);
 					break;
 				}
 				case 'delete':
-					if (!entries.some((e) => e.id === op.id)) throw new HistoryOpError('That entry is no longer in the history.', 404);
+					if (!entries.some((e) => e.id === op.id)) throw new HistoryOpError('historyEntryGone', 'That entry is no longer in the history.', 404);
 					entries = entries.filter((e) => e.id !== op.id);
 					break;
 			}
@@ -103,7 +109,7 @@ export class CookHistoryStore {
 			try {
 				next = writeCookHistory(text, entries, this.settings);
 			} catch (e) {
-				if (e instanceof FrontmatterWriteError) throw new HistoryOpError(`The note was not changed: ${e.message}`, 409);
+				if (e instanceof FrontmatterWriteError) throw new HistoryOpError('noteNotChanged', `The note was not changed: ${e.message}`, 409, { detail: e.message });
 				throw e;
 			}
 			await this.store.write(path, next);
@@ -122,11 +128,13 @@ export class CookHistoryStore {
 	 * returns its path for a history op. The bytes must be a JPEG, WebP or PNG.
 	 */
 	async savePhoto(bytes: Uint8Array, contentType: string | null): Promise<{ path: string; url: string | null }> {
-		if (bytes.length === 0) throw new HistoryOpError('The photo is empty.');
-		if (bytes.length > MAX_PHOTO_BYTES) throw new HistoryOpError(`The photo is larger than ${MAX_PHOTO_BYTES / 1024} KB.`, 413);
+		if (bytes.length === 0) throw new HistoryOpError('uploadEmpty', 'The photo is empty.', 400, PHOTO);
+		if (bytes.length > MAX_PHOTO_BYTES) {
+			throw new HistoryOpError('uploadTooLarge', `The photo is larger than ${MAX_PHOTO_BYTES / 1024} KB.`, 413, { ...PHOTO, kb: MAX_PHOTO_BYTES / 1024 });
+		}
 		const sniffed = sniffImage(bytes);
 		const declared = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
-		if (!sniffed || sniffed !== declared || !Object.hasOwn(PHOTO_TYPES, sniffed)) throw new HistoryOpError('The photo must be a JPEG, WebP or PNG image.', 415);
+		if (!sniffed || sniffed !== declared || !Object.hasOwn(PHOTO_TYPES, sniffed)) throw new HistoryOpError('uploadType', 'The photo must be a JPEG, WebP or PNG image.', 415, PHOTO);
 		const name = `${newCookHistoryId()}-${randomBytes(3).toString('hex')}.${PHOTO_TYPES[sniffed]}`;
 		const dir = join(this.dataDir, ...COOK_PHOTO_DIR.split('/'));
 		await mkdir(dir, { recursive: true });
@@ -159,7 +167,7 @@ export class CookHistoryStore {
 		try {
 			await stat(join(this.dataDir, ...path.split('/')));
 		} catch {
-			throw new HistoryOpError('The photo is not on the server. Upload it again.');
+			throw new HistoryOpError('uploadMissing', 'The photo is not on the server. Upload it again.', 400, PHOTO);
 		}
 	}
 }

@@ -4,12 +4,19 @@
  * form. Nothing is written until the form is saved.
  */
 import type { ExtractedRecipe } from '@dishdown/core';
+import type { ErrorBody } from './error-codes.ts';
 
 export type ImportRequest = { kind: 'url'; url: string } | { kind: 'text'; text: string; title: string };
 
+/**
+ * Something to check in the form before saving: an English `message` and a
+ * code for the page's text (`lib/client/error-text.ts`), like an error body.
+ */
+export type ImportWarning = Required<Pick<ErrorBody, 'message' | 'code'>> & Pick<ErrorBody, 'params'>;
+
 export interface ImportResponse {
 	recipe: ExtractedRecipe;
-	warning: string | null;
+	warning: ImportWarning | null;
 }
 
 /** Larger than the text limit, so the service gives the clearer message. */

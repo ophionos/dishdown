@@ -1,0 +1,73 @@
+/**
+ * English text for the error codes (`lib/error-codes.ts`), spread into `en.ts`
+ * (phase C of DESIGN.md §11 step 7b). The rules are in the header of `en.ts`.
+ * The server sends a code and its params; `lib/client/error-text.ts` picks the
+ * text here. A code without params is a string; a code with params is a
+ * function of one object, named as the server names them. `detail` is English
+ * text from a parser (YAML, the network) and is shown as it is.
+ */
+import type { ErrorCode } from '../../error-codes.ts';
+import { plural } from '../plural.ts';
+
+type What = { what: string };
+const what = (p: What): string => (p.what === 'photo' ? 'photo' : 'image');
+
+const area = {
+	errors: {
+		badRequest: 'The request was not valid. Reload the page and try again.',
+		recipeNotFound: 'Recipe not found.',
+		conflict: 'This recipe changed since you opened it. Reload the page to edit the new version.',
+		nameTaken: 'A recipe with this name already exists in that folder. Nothing was saved.',
+		nameTakenOthersSaved: 'A recipe with this name already exists in that folder. The other changes were saved.',
+		readBack: (p: { action: string }) =>
+			`The recipe was ${p.action === 'created' ? 'created' : 'saved'}, but it could not be read back. Check the file.`,
+		badFileName: 'The folder or the title has characters that a file name cannot have.',
+		frontmatterFields: 'The frontmatter is not valid YAML, so the fields cannot be changed. Use "Edit as Markdown".',
+		frontmatterInvalid: (p: { detail: string }) => `The frontmatter is not valid YAML, so the note was not changed: ${p.detail}`,
+		noteNotChanged: (p: { detail: string }) => `The note was not changed: ${p.detail}`,
+		uploadEmpty: (p: What) => `The ${what(p)} is empty.`,
+		uploadTooLarge: (p: What & { kb: number }) => `The ${what(p)} is larger than ${p.kb} KB.`,
+		uploadType: (p: What) => `The ${what(p)} must be a JPEG, WebP or PNG image.`,
+		uploadMissing: (p: What) => `The ${what(p)} is not on the server. Upload it again.`,
+		historyEntryGone: 'That entry is no longer in the history.',
+		mealGone: 'That meal is no longer on the plan.',
+		mealTypeUnknown: 'Unknown meal type.',
+		mealTypeInUse: (p: { count: number }) =>
+			p.count === 1 ? 'One meal uses this meal type. Move or remove it first.' : `${p.count} meals use this meal type. Move or remove them first.`,
+		planRecipeMissing:
+			'The recipe file of this meal is missing (deleted or renamed outside Dishdown). Nothing was changed: its shopping list items cannot be computed again.',
+		itemNameMissing: 'Write an item name, for example "2 kg batatas".',
+		modeUnknown: 'Unknown suggester mode.',
+		builtInModeDelete: 'A built-in mode cannot be deleted. Reset it instead.',
+		notBuiltInMode: 'Only a built-in mode can be reset.',
+		tooManyShares: (p: { max: number }) =>
+			`A recipe can have at most ${p.max} share ${plural('en', p.max, { one: 'link', other: 'links' })}. Revoke one first.`,
+		shareGone: 'This share link does not exist or is no longer active.',
+		importUrlMissing: 'Enter a web address.',
+		importTextMissing: 'Paste the recipe text first.',
+		importTextTooLong: 'The text is too long.',
+		importInstagram: 'Instagram pages cannot be read. Copy the caption and use "Read text".',
+		importNotWebPage: 'That address is not a web page.',
+		importNoMeta: 'The page has no title or description to read.',
+		importNoRecipe: 'Dishdown could not find a recipe on this page. Copy the recipe text and use "Read text".',
+		fetchNotUrl: 'That is not a web address.',
+		fetchHttpOnly: 'Import reads only http and https addresses.',
+		fetchNotPublic: 'Import only reads public web addresses.',
+		fetchRedirects: 'The page redirects too many times.',
+		fetchStatus: (p: { status: number }) => `The site answered ${p.status}.`,
+		fetchTooLarge: (p: { mb: number }) => `The download is over ${p.mb} MB.`,
+		fetchTimeout: 'The site took too long to answer.',
+		fetchFailed: (p: { detail: string }) => `Could not read the page (${p.detail}).`,
+		importEmpty: (p: { missing: string }) =>
+			`${p.missing === 'ingredients' ? 'No ingredients were' : p.missing === 'steps' ? 'No steps were' : 'No ingredients or steps were'} found. Add them before you save.`,
+		importTiktokShort: 'TikTok can shorten the caption in the page data. Check that every ingredient is there.',
+		importTextFallback: 'This page has no recipe data, so Dishdown read its text. Check every field before you save.',
+		offline: 'This page is not saved on this device. Pages you opened before are saved.',
+		noAnswer: 'No answer from the server. The change may not be saved.',
+		refused: (p: { status: number }) => `The server refused the change (HTTP ${p.status}).`,
+		cannotResize: 'This browser cannot resize images.',
+		photoTooLarge: 'The photo is still too large after resizing.'
+	} satisfies Record<ErrorCode, string | ((p: never) => string)>
+};
+
+export default area;

@@ -15,15 +15,20 @@ import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { pipeline, type Readable } from 'node:stream';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 
 export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const IMPORT_TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 5;
 const USER_AGENT = 'Mozilla/5.0 (compatible; Dishdown recipe import)';
 
-/** A fetch failure with a message the import form can show as it is. */
+/** A fetch failure: an English message, and a code for the import form's text (`lib/error-codes.ts`). */
 export class FetchError extends Error {
-	constructor(message: string) {
+	constructor(
+		readonly code: ErrorCode,
+		message: string,
+		readonly params?: ErrorParams
+	) {
 		super(message);
 		this.name = 'FetchError';
 	}
@@ -89,18 +94,19 @@ export interface FetchResult {
 }
 
 const NOT_PUBLIC = 'Import only reads public web addresses.';
+const notPublic = (): FetchError => new FetchError('fetchNotPublic', NOT_PUBLIC);
 
 function checkedUrl(raw: string, base?: URL): URL {
 	let url: URL;
 	try {
 		url = new URL(raw, base);
 	} catch {
-		throw new FetchError('That is not a web address.');
+		throw new FetchError('fetchNotUrl', 'That is not a web address.');
 	}
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-		throw new FetchError('Import reads only http and https addresses.');
+		throw new FetchError('fetchHttpOnly', 'Import reads only http and https addresses.');
 	}
-	if (url.username || url.password) throw new FetchError(NOT_PUBLIC);
+	if (url.username || url.password) throw notPublic();
 	return url;
 }
 
@@ -114,7 +120,7 @@ function guardedLookup(isBlocked: (address: string) => boolean): LookupFunction 
 			// Refuse the name when any of its addresses is private: the socket
 			// may try them in any order.
 			if (addresses.length === 0 || addresses.some((a) => isBlocked(a.address))) {
-				callback(new FetchError(NOT_PUBLIC) as NodeJS.ErrnoException, '', 4);
+				callback(notPublic() as NodeJS.ErrnoException, '', 4);
 				return;
 			}
 			if (options.all) {
@@ -163,7 +169,7 @@ export async function fetchPublic(rawUrl: string, options: FetchOptions = {}): P
 		let url = checkedUrl(rawUrl);
 		for (let hop = 0; ; hop++) {
 			const host = url.hostname.replace(/^\[|\]$/g, '');
-			if (isIP(host) !== 0 && isBlocked(host)) throw new FetchError(NOT_PUBLIC);
+			if (isIP(host) !== 0 && isBlocked(host)) throw notPublic();
 			const res = await new Promise<IncomingMessage>((resolve, reject) => {
 				const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
 					url,
@@ -185,18 +191,18 @@ export async function fetchPublic(rawUrl: string, options: FetchOptions = {}): P
 			const status = res.statusCode ?? 0;
 			if (status >= 300 && status < 400 && res.headers.location) {
 				res.resume();
-				if (hop >= MAX_REDIRECTS) throw new FetchError('The page redirects too many times.');
+				if (hop >= MAX_REDIRECTS) throw new FetchError('fetchRedirects', 'The page redirects too many times.');
 				url = checkedUrl(res.headers.location, url);
 				continue;
 			}
 			if (status < 200 || status >= 300) {
 				res.resume();
-				throw new FetchError(`The site answered ${status}.`);
+				throw new FetchError('fetchStatus', `The site answered ${status}.`, { status });
 			}
 			const declared = Number(res.headers['content-length']);
 			if (Number.isFinite(declared) && declared > maxBytes) {
 				res.destroy();
-				throw new FetchError(tooLarge(maxBytes));
+				throw tooLarge(maxBytes);
 			}
 			const chunks: Buffer[] = [];
 			let size = 0;
@@ -206,7 +212,7 @@ export async function fetchPublic(rawUrl: string, options: FetchOptions = {}): P
 				if (size > maxBytes) {
 					res.destroy();
 					stream.destroy();
-					throw new FetchError(tooLarge(maxBytes));
+					throw tooLarge(maxBytes);
 				}
 				chunks.push(chunk);
 			}
@@ -218,16 +224,18 @@ export async function fetchPublic(rawUrl: string, options: FetchOptions = {}): P
 		}
 	} catch (err) {
 		if (err instanceof FetchError) throw err;
-		if (controller.signal.aborted) throw new FetchError('The site took too long to answer.');
+		if (controller.signal.aborted) throw new FetchError('fetchTimeout', 'The site took too long to answer.');
 		// DNS and socket errors: the lookup's FetchError arrives wrapped by the socket.
 		const cause = err as NodeJS.ErrnoException;
-		if (cause?.message === NOT_PUBLIC) throw new FetchError(NOT_PUBLIC);
-		throw new FetchError(`Could not read the page (${cause?.code ?? cause?.message ?? 'network error'}).`);
+		if (cause?.message === NOT_PUBLIC) throw notPublic();
+		const detail = cause?.code ?? cause?.message ?? 'network error';
+		throw new FetchError('fetchFailed', `Could not read the page (${detail}).`, { detail });
 	} finally {
 		clearTimeout(timer);
 	}
 }
 
-function tooLarge(maxBytes: number): string {
-	return `The download is over ${Math.round(maxBytes / 1024 / 1024)} MB.`;
+function tooLarge(maxBytes: number): FetchError {
+	const mb = Math.round(maxBytes / 1024 / 1024);
+	return new FetchError('fetchTooLarge', `The download is over ${mb} MB.`, { mb });
 }

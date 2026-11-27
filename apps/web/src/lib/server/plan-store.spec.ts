@@ -270,6 +270,7 @@ describe('PlanStore: a note that left the index', () => {
 				{ op: 'setRedom', id: dinner, portions: 3 }
 			] as const) {
 				expect(() => app.plan.apply(op, null)).toThrow(RECIPE_FILE_MISSING);
+				expect(() => app.plan.apply(op, null)).toThrow(expect.objectContaining({ code: 'planRecipeMissing', status: 409 }));
 			}
 			const entry = entries(app.plan.week(MON)).find((e) => e.id === dinner)!;
 			expect([entry.scale, entry.redomPortions, entry.onList]).toEqual([1, null, true]);

@@ -2,17 +2,27 @@
  * Client side of the shopping list: the API call and pure helpers for the
  * list page and the recipe page's "Add to list" dialog.
  */
+import { parseErrorBody, type ErrorCode, type ErrorParams } from '#lib/error-codes.ts';
 import type { GroceryItem, GroceryListData, ListOp } from '#lib/grocery-types.ts';
 
+/**
+ * A request that failed. `message` is English; `code` and `params` (from the
+ * server's body, or `noAnswer` / `refused` made here) give the translated text
+ * through `errorText` (`error-text.ts`).
+ */
 export class ListRequestError extends Error {
 	override name = 'ListRequestError';
 	constructor(
 		message: string,
-		readonly status: number
+		readonly status: number,
+		readonly code?: ErrorCode,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
 }
+
+const NO_ANSWER = 'No answer from the server. The change may not be saved.';
 
 /** A request that takes longer counts as no connection (weak signal often stalls). */
 export const LIST_REQUEST_TIMEOUT_MS = 10_000;
@@ -38,24 +48,24 @@ export async function postOp<T>(url: string, op: unknown, fetcher: typeof fetch 
 		});
 	} catch {
 		// A timeout can come after the server applied the change.
-		throw new ListRequestError('No answer from the server. The change may not be saved.', 0);
+		throw new ListRequestError(NO_ANSWER, 0, 'noAnswer');
 	}
 	if (!res.ok) {
-		let message = `The server refused the change (HTTP ${res.status}).`;
+		let body = null;
 		try {
-			const body = (await res.json()) as { message?: unknown };
-			if (typeof body.message === 'string') message = body.message;
+			body = parseErrorBody(await res.json());
 		} catch {
 			// Not JSON: keep the generic message.
 		}
-		throw new ListRequestError(message, res.status);
+		if (body) throw new ListRequestError(body.message, res.status, body.code, body.params);
+		throw new ListRequestError(`The server refused the change (HTTP ${res.status}).`, res.status, 'refused', { status: res.status });
 	}
 	try {
 		return (await res.json()) as T;
 	} catch {
 		// The time limit ran out while the body arrived: the server applied the
 		// change, but this page has no answer. Status 0, like a lost connection.
-		throw new ListRequestError('No answer from the server. The change may not be saved.', 0);
+		throw new ListRequestError(NO_ANSWER, 0, 'noAnswer');
 	}
 }
 

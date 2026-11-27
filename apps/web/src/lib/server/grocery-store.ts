@@ -26,6 +26,7 @@ import {
 	type GroceryContribution,
 	type RecipeBoxSettings
 } from '@dishdown/core';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { GroceryListData, ListOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
@@ -54,8 +55,10 @@ interface CheckRow {
 export class ListOpError extends Error {
 	override name = 'ListOpError';
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status: 400 | 404 = 400
+		readonly status: 400 | 404 = 400,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
@@ -199,7 +202,7 @@ export class GroceryStore {
 					// Sent before and applied: the answer is the current list.
 					if (!claimRequest(this.db, op.requestId)) return;
 					const parsed = parseIngredientLine(op.text, ingredientParserOptions(this.settings));
-					if (!parsed?.name) throw new ListOpError('Write an item name, for example "2 kg batatas".');
+					if (!parsed?.name) throw new ListOpError('itemNameMissing', 'Write an item name, for example "2 kg batatas".');
 					this.db
 						.prepare(
 							`INSERT INTO grocery_contribution (source_kind, key, name, unit, quantity, created_at, created_by)
@@ -242,7 +245,7 @@ export class GroceryStore {
 				}
 				case 'setRecipe': {
 					const recipe = this.index.bySlug(op.slug);
-					if (!recipe) throw new ListOpError('Recipe not found.', 404);
+					if (!recipe) throw new ListOpError('recipeNotFound', 'Recipe not found.', 404);
 					const factor = (recipe.multiplier > 0 ? recipe.multiplier : 1) * op.scale;
 					const selected = new Set(op.keys);
 					// Recomputed from the index, never taken from the client: the

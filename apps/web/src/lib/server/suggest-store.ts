@@ -24,6 +24,7 @@ import {
 	type ScoringRule,
 	type SuggesterMode
 } from '@dishdown/core';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { ModeField, ModeOp, ModesData, SuggestData, SuggestQuery } from '#lib/suggest-types.ts';
 import type { RecipeIndex } from './recipe-index.ts';
 import type { PlanStore } from './plan-store.ts';
@@ -45,8 +46,10 @@ interface ModeRow {
 export class SuggestError extends Error {
 	override name = 'SuggestError';
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status: 400 | 404
+		readonly status: 400 | 404,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
@@ -110,7 +113,7 @@ export class SuggestStore {
 			const now = new Date().toISOString();
 			const row = (id: string) => {
 				const r = this.db.prepare('SELECT * FROM suggester_mode WHERE id = ?').get(id) as ModeRow | undefined;
-				if (!r) throw new SuggestError('Unknown suggester mode.', 404);
+				if (!r) throw new SuggestError('modeUnknown', 'Unknown suggester mode.', 404);
 				return r;
 			};
 			switch (op.op) {
@@ -141,13 +144,13 @@ export class SuggestStore {
 					break;
 				}
 				case 'deleteMode':
-					if (row(op.id).is_builtin === 1) throw new SuggestError('A built-in mode cannot be deleted. Reset it instead.', 400);
+					if (row(op.id).is_builtin === 1) throw new SuggestError('builtInModeDelete', 'A built-in mode cannot be deleted. Reset it instead.', 400);
 					this.db.prepare('DELETE FROM suggester_mode WHERE id = ?').run(op.id);
 					break;
 				case 'resetMode': {
 					row(op.id);
 					const shipped = BUILTIN_MODES.find((m) => m.id === op.id);
-					if (!shipped) throw new SuggestError('Only a built-in mode can be reset.', 400);
+					if (!shipped) throw new SuggestError('notBuiltInMode', 'Only a built-in mode can be reset.', 400);
 					// The default flag stays as the reader set it.
 					this.db
 						.prepare('UPDATE suggester_mode SET name = ?, filters = ?, rules = ?, updated_at = ? WHERE id = ?')
@@ -163,11 +166,11 @@ export class SuggestStore {
 		const modes = this.modes();
 		const mode =
 			query.modeId === null ? resolveActiveMode(modes) : (modes.find((m) => m.id === query.modeId) ?? null);
-		if (query.modeId !== null && mode === null) throw new SuggestError('Unknown suggester mode.', 404);
+		if (query.modeId !== null && mode === null) throw new SuggestError('modeUnknown', 'Unknown suggester mode.', 404);
 
 		let window = null;
 		if (query.date !== null && query.mealTypeId !== null) {
-			if (!this.plan.hasMealType(query.mealTypeId)) throw new SuggestError('Unknown meal type.', 404);
+			if (!this.plan.hasMealType(query.mealTypeId)) throw new SuggestError('mealTypeUnknown', 'Unknown meal type.', 404);
 			window = this.plan.window(query.date, query.mealTypeId);
 		}
 

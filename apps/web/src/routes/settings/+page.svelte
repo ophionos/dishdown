@@ -2,6 +2,7 @@
 	import { invalidate } from '$app/navigation';
 	import { MAX_MODE_NAME, type ModeOp, type ModesData, type ModeView } from '#lib/suggest-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
+	import { errorText } from '#lib/client/error-text.ts';
 	import { fieldType } from '#lib/client/mode-draft.ts';
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -25,24 +26,23 @@
 	// Writable derived: follows the load data and takes what each POST answers with.
 	let suggester = $derived<ModesData>(data.suggester);
 	let busy = $state(false);
-	let errorMessage = $state('');
+	// The error itself, not its text: the text follows a language switch on this page.
+	let failure = $state<unknown>(null);
+	const errorMessage = $derived(
+		failure === null ? '' : failure instanceof ListRequestError && failure.status === 0 ? t().settings.offline : errorText(currentLanguage(), failure)
+	);
 	let editing = $state<string | null>(null);
 	let confirm = $state<string | null>(null);
 	let newName = $state('');
 
 	async function run(op: ModeOp): Promise<boolean> {
 		busy = true;
-		errorMessage = '';
+		failure = null;
 		try {
 			suggester = await postOp<ModesData>('/api/suggest/modes', op);
 			return true;
 		} catch (e) {
-			errorMessage =
-				e instanceof ListRequestError && e.status === 0
-					? t().settings.offline
-					: e instanceof Error
-						? e.message
-						: String(e);
+			failure = e;
 			await invalidate('dishdown:settings');
 			return false;
 		} finally {

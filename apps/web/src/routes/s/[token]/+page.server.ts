@@ -10,6 +10,6 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params }): Promise<{ recipe: RecipeView }> => {
 	const { shares } = await getApp();
 	const recipe = shares.sharedView(params.token);
-	if (!recipe) error(404, 'This share link does not exist or is no longer active.');
+	if (!recipe) error(404, 'This share link does not exist or is no longer active.', { code: 'shareGone' });
 	return { recipe };
 };

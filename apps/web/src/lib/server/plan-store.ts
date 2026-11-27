@@ -17,6 +17,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { addDays, eachDay, mondayOf, redomFactor, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { PlanData, PlanDay, PlanEntryView, PlanMealType, PlanOp, PlanRecipeOption, PlanSkippedMeal } from '#lib/plan-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
@@ -51,8 +52,10 @@ export const RECIPE_FILE_MISSING =
 export class PlanOpError extends Error {
 	override name = 'PlanOpError';
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status: 400 | 404 | 409 = 400
+		readonly status: 400 | 404 | 409 = 400,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
@@ -222,7 +225,7 @@ export class PlanStore {
 
 	private entry(id: number): EntryRow {
 		const row = this.db.prepare('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
-		if (!row) throw new PlanOpError('That meal is no longer on the plan.', 404);
+		if (!row) throw new PlanOpError('mealGone', 'That meal is no longer on the plan.', 404);
 		return row;
 	}
 
@@ -233,7 +236,7 @@ export class PlanStore {
 
 	private requireMealType(id: number | null): void {
 		if (id === null) return;
-		if (!this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('Unknown meal type.', 404);
+		if (!this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 	}
 
 	/** The time window of one slot, or null when none is set. */
@@ -274,7 +277,7 @@ export class PlanStore {
 		// Without the note the rows cannot be computed again. Deleting them would take
 		// the meal off the list without a word (bug bash, 2026-11-09), so refuse; the
 		// transaction undoes the change to the entry.
-		if (!recipe) throw new PlanOpError(RECIPE_FILE_MISSING, 409);
+		if (!recipe) throw new PlanOpError('planRecipeMissing', RECIPE_FILE_MISSING, 409);
 		return this.grocery.writeEntryRows(id, recipe, this.factor(row, recipe), userId, now);
 	}
 
@@ -297,7 +300,7 @@ export class PlanStore {
 					let title: string | null = null;
 					if (op.slug !== null) {
 						const recipe = this.index.bySlug(op.slug);
-						if (!recipe) throw new PlanOpError('Recipe not found.', 404);
+						if (!recipe) throw new PlanOpError('recipeNotFound', 'Recipe not found.', 404);
 						path = recipe.path;
 						title = recipe.title;
 					}
@@ -324,7 +327,7 @@ export class PlanStore {
 				}
 				case 'setScale': {
 					const row = this.entry(op.id);
-					if (row.recipe_path === null) throw new PlanOpError('Only a recipe meal has a scale.');
+					if (row.recipe_path === null) throw new PlanOpError('badRequest', 'Only a recipe meal has a scale.');
 					this.db.prepare('UPDATE plan_entry SET scale = ? WHERE id = ?').run(op.scale, op.id);
 					listChanged = this.syncRows(op.id, userId, now);
 					break;
@@ -342,8 +345,8 @@ export class PlanStore {
 				}
 				case 'setRedom': {
 					const row = this.entry(op.id);
-					if (row.recipe_path === null) throw new PlanOpError('Only a recipe meal can make leftovers.');
-					if (row.leftovers_of !== null) throw new PlanOpError('Leftovers cannot make leftovers.');
+					if (row.recipe_path === null) throw new PlanOpError('badRequest', 'Only a recipe meal can make leftovers.');
+					if (row.leftovers_of !== null) throw new PlanOpError('badRequest', 'Leftovers cannot make leftovers.');
 					this.db.prepare('UPDATE plan_entry SET redom_portions = ? WHERE id = ?').run(op.portions, op.id);
 					if (op.portions === null) {
 						this.db.prepare('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
@@ -405,13 +408,13 @@ export class PlanStore {
 				}
 				case 'renameMealType': {
 					const r = this.db.prepare('UPDATE meal_type SET name = ? WHERE id = ?').run(op.name, op.id);
-					if (Number(r.changes) === 0) throw new PlanOpError('Unknown meal type.', 404);
+					if (Number(r.changes) === 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					break;
 				}
 				case 'moveMealType': {
 					const types = this.mealTypes();
 					const i = types.findIndex((t) => t.id === op.id);
-					if (i < 0) throw new PlanOpError('Unknown meal type.', 404);
+					if (i < 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					const j = i + op.offset;
 					if (j < 0 || j >= types.length) break;
 					[types[i], types[j]] = [types[j]!, types[i]!];
@@ -424,7 +427,10 @@ export class PlanStore {
 					const used = this.db.prepare('SELECT COUNT(*) AS n FROM plan_entry WHERE meal_type_id = ?').get(op.id) as { n: number };
 					if (used.n > 0) {
 						throw new PlanOpError(
-							`${used.n === 1 ? 'One meal uses' : `${used.n} meals use`} this meal type. Move or remove ${used.n === 1 ? 'it' : 'them'} first.`
+							'mealTypeInUse',
+							`${used.n === 1 ? 'One meal uses' : `${used.n} meals use`} this meal type. Move or remove ${used.n === 1 ? 'it' : 'them'} first.`,
+							400,
+							{ count: Number(used.n) }
 						);
 					}
 					this.db.prepare('DELETE FROM meal_type WHERE id = ?').run(op.id);

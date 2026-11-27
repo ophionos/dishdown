@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { EditError } from '#lib/server/recipe-edit-store.ts';
 import type { EditData } from '#lib/recipe-edit-types.ts';
@@ -11,7 +12,7 @@ export const load: PageServerLoad = async ({ params, depends }): Promise<EditDat
 	try {
 		return await editor.load(params.slug);
 	} catch (e) {
-		if (e instanceof EditError) error(e.status, e.message);
+		if (e instanceof EditError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
 };

@@ -6,6 +6,7 @@
 import { plural } from '../plural.ts';
 import type { Messages } from './en.ts';
 import editor from './pt-PT-editor.ts';
+import errors from './pt-PT-errors.ts';
 import planner from './pt-PT-planner.ts';
 import recipe from './pt-PT-recipe.ts';
 
@@ -13,6 +14,7 @@ const messages: Messages = {
 	...recipe,
 	...planner,
 	...editor,
+	...errors,
 	nav: {
 		skip: 'Saltar para o conteúdo',
 		main: 'Principal',
@@ -34,6 +36,7 @@ const messages: Messages = {
 	},
 	error: {
 		notFound: 'Página não encontrada',
+		notFoundHint: 'Não há nenhuma página neste endereço.',
 		offline: 'Sem ligação',
 		failed: 'Ocorreu um erro',
 		notLoaded: 'Não foi possível carregar a página.',

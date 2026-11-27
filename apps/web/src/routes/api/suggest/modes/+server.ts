@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { SuggestError } from '#lib/server/suggest-store.ts';
 import { parseModeOp } from '#lib/suggest-types.ts';
@@ -18,15 +19,15 @@ export const POST: RequestHandler = async ({ request }) => {
 	try {
 		body = await request.json();
 	} catch {
-		error(400, 'The body must be JSON.');
+		error(400, 'The body must be JSON.', BAD_REQUEST);
 	}
 	const op = parseModeOp(body);
-	if (typeof op === 'string') error(400, op);
+	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { suggest } = await getApp();
 	try {
 		suggest.applyMode(op);
 	} catch (e) {
-		if (e instanceof SuggestError) error(e.status, e.message);
+		if (e instanceof SuggestError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
 	return json(suggest.modesData(), { headers: NO_STORE });

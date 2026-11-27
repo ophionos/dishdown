@@ -105,6 +105,7 @@ describe('fetchPublic', () => {
 		await expect(fetchPublic(`${base}/big-declared`, opts)).rejects.toThrow(/^The download is over/);
 		await expect(fetchPublic(`${base}/big-chunked`, opts)).rejects.toThrow(/^The download is over/);
 		await expect(fetchPublic(`${base}/gzip`, opts)).rejects.toThrow(/^The download is over/);
+		await expect(fetchPublic(`${base}/big-declared`, opts)).rejects.toMatchObject({ code: 'fetchTooLarge', params: { mb: 0 } });
 	});
 
 	it('connects through the guarded lookup when it allows the name', async () => {
@@ -121,5 +122,15 @@ describe('fetchPublic', () => {
 	it('reports an error status and the time limit', async () => {
 		await expect(fetchPublic(`${base}/missing`, { isBlocked: onlyLoopback })).rejects.toThrow('The site answered 404.');
 		await expect(fetchPublic(`${base}/slow`, { isBlocked: onlyLoopback, timeoutMs: 200 })).rejects.toThrow('The site took too long to answer.');
+		await expect(fetchPublic(`${base}/missing`, { isBlocked: onlyLoopback })).rejects.toMatchObject({ code: 'fetchStatus', params: { status: 404 } });
+		await expect(fetchPublic(`${base}/slow`, { isBlocked: onlyLoopback, timeoutMs: 200 })).rejects.toMatchObject({ code: 'fetchTimeout' });
+	});
+
+	it('gives refused addresses a code for the page text', async () => {
+		await expect(fetchPublic(`${base}/page`)).rejects.toMatchObject({ code: 'fetchNotPublic' });
+		await expect(fetchPublic('http://[::1]/')).rejects.toMatchObject({ code: 'fetchNotPublic' });
+		await expect(fetchPublic('ftp://example.com/')).rejects.toMatchObject({ code: 'fetchHttpOnly' });
+		await expect(fetchPublic('not a url')).rejects.toMatchObject({ code: 'fetchNotUrl' });
+		await expect(fetchPublic(`${base}/loop`, { isBlocked: onlyLoopback })).rejects.toMatchObject({ code: 'fetchRedirects' });
 	});
 });

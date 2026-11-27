@@ -250,12 +250,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 	});
 }
 
+/**
+ * The page for a navigation the worker has no copy of. The worker cannot read
+ * the language cookie, so the page holds the English and the pt-PT text, and
+ * a small script shows the one that `dishdown-language` names (default English).
+ */
+const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline · Dishdown</title><style>body{font:1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#2b2420;background:#faf7f2}a{color:#a3401b}@media (prefers-color-scheme:dark){body{color:#eee6dc;background:#161412}a{color:#f0936a}}</style></head><body><div lang="en"><h1>You are offline</h1><p>This page is not saved on this device. Pages you opened before are saved.</p><p><a href="/list">Shopping list</a> · <a href="/">Recipes</a></p></div><div lang="pt-PT" hidden><h1>Sem ligação</h1><p>Esta página não está guardada neste dispositivo. As páginas que abriu antes estão guardadas.</p><p><a href="/list">Lista de compras</a> · <a href="/">Receitas</a></p></div><script>var m=/(?:^|; )dishdown-language=([^;]*)/.exec(document.cookie);if(m&&m[1]==='pt-PT'){document.documentElement.lang='pt-PT';document.title='Sem ligação · Dishdown';document.querySelector('body>div[lang="en"]').hidden=true;document.querySelector('body>div[lang="pt-PT"]').hidden=false}</script></body></html>`;
+
 function offlineResponse(request: Request, url: URL): Response {
 	if (request.mode === 'navigate') {
-		const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline · Dishdown</title><style>body{font:1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#2b2420;background:#faf7f2}a{color:#a3401b}@media (prefers-color-scheme:dark){body{color:#eee6dc;background:#161412}a{color:#f0936a}}</style></head><body><h1>You are offline</h1><p>This page is not saved on this device. Pages you opened before are saved.</p><p><a href="/list">Shopping list</a> · <a href="/">Recipes</a></p></body></html>`;
-		return new Response(html, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
+		return new Response(OFFLINE_HTML, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
 	}
-	const body = JSON.stringify({ message: `You are offline and ${url.pathname} is not saved on this device.` });
+	// `code` lets +error.svelte show its own text for it (lib/error-codes.ts).
+	const body = JSON.stringify({ message: `You are offline and ${url.pathname} is not saved on this device.`, code: 'offline' });
 	return new Response(body, { status: 503, headers: { 'content-type': 'application/json' } });
 }
 

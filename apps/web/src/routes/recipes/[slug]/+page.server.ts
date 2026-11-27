@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ params, depends }): Promise<RecipeP
 	depends('dishdown:shares');
 	const { index, config, grocery, shares } = await getApp();
 	const recipe = recipePageView(index, params.slug, config.locale);
-	if (!recipe) error(404, 'Recipe not found');
+	if (!recipe) error(404, 'Recipe not found', { code: 'recipeNotFound' });
 	const onList = grocery.list().recipes.find((r) => r.path === recipe.path) ?? null;
 	return { recipe, onList, shares: shares.forRecipe(recipe.path) };
 };

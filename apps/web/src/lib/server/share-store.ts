@@ -25,6 +25,7 @@ import {
 	type ShareLinkView,
 	type ShareOp
 } from '#lib/share-types.ts';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { RecipeView } from '#lib/recipe-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { buildRecipeView } from './recipe-view.ts';
@@ -43,8 +44,10 @@ interface ShareRow {
 export class ShareError extends Error {
 	override name = 'ShareError';
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status: 400 | 404 | 409
+		readonly status: 400 | 404 | 409,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
@@ -86,7 +89,7 @@ export class ShareStore {
 
 	create(slug: string, expiry: ShareExpiry, userId: string | null): ShareLinkView {
 		const recipe = this.index.bySlug(slug);
-		if (!recipe) throw new ShareError('Recipe not found.', 404);
+		if (!recipe) throw new ShareError('recipeNotFound', 'Recipe not found.', 404);
 		const now = this.now();
 		const days = SHARE_EXPIRY_DAYS[expiry];
 		const expiresAt = days === null ? null : new Date(now.getTime() + days * 86_400_000).toISOString();
@@ -95,7 +98,9 @@ export class ShareStore {
 			this.prune(now);
 			const count = (this.db.prepare('SELECT COUNT(*) AS n FROM share_link WHERE recipe_path = ?').get(recipe.path) as { n: number }).n;
 			if (count >= MAX_SHARES_PER_RECIPE) {
-				throw new ShareError(`A recipe can have at most ${MAX_SHARES_PER_RECIPE} share links. Revoke one first.`, 409);
+				throw new ShareError('tooManyShares', `A recipe can have at most ${MAX_SHARES_PER_RECIPE} share links. Revoke one first.`, 409, {
+					max: MAX_SHARES_PER_RECIPE
+				});
 			}
 			this.db
 				.prepare('INSERT INTO share_link (token, recipe_path, recipe_title, created_at, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?)')

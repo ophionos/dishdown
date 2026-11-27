@@ -455,6 +455,20 @@ worker's offline page) is next.
   categories and core's units stay in the note's or the locale's language.
 - Never cache `t()` at the top of a script. A loop variable named `t` shadows it.
 
+UI translations, phase C (error text), is done, 2026-11-27. Checked offline in Chrome
+against `node apps/web/build`: a cached pt-PT page switches to the cookie's language and
+theme after mount, and the worker's offline page follows the language cookie.
+
+- The server never translates. An error a user can see has a `code` (and `params`)
+  next to its English `message`: `lib/error-codes.ts` (`ERROR_CODES`, `CodedError`,
+  `errorProps` for `error(status, message, props)`, `parseErrorBody`). The page shows
+  `errorText(lang, e)` (`lib/client/error-text.ts`). A new code needs a text in every
+  `messages/*-errors.ts` (a missing one is a type error).
+- Only the code `conflict` means "reload" on the edit page; a taken name is `nameTaken`.
+- `ImportResponse.warning` is `{ message, code, params? }`, not a string.
+- Still English: `recipe.warnings` from the server, core's file-import reasons, the
+  `detail` text inside some codes, and the auth answers (401/403).
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

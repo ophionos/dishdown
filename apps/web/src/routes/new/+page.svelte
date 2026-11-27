@@ -6,7 +6,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
-	import { t } from '#lib/i18n/use.svelte.ts';
+	import { errorText } from '#lib/client/error-text.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import { MAX_TITLE, minutesFromText, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { ImportRequest, ImportResponse } from '#lib/import-types.ts';
 	import type { PageProps } from './$types';
@@ -66,12 +67,12 @@
 	});
 
 	function offlineOr(e: unknown, offline: string): string {
-		return e instanceof ListRequestError && e.status === 0 ? offline : e instanceof Error ? e.message : String(e);
+		return e instanceof ListRequestError && e.status === 0 ? offline : errorText(currentLanguage(), e);
 	}
 
 	function applyImport(result: ImportResponse): void {
 		form = formFromImport(form, result.recipe);
-		importWarning = result.warning ?? '';
+		importWarning = result.warning ? errorText(currentLanguage(), result.warning) : '';
 		pending = null;
 	}
 

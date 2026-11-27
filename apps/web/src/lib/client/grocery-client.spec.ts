@@ -51,4 +51,23 @@ describe('grocery-client', () => {
 		}) as typeof fetch;
 		await expect(postListOp({ op: 'clear' }, offline)).rejects.toBeInstanceOf(ListRequestError);
 	});
+
+	it('keeps the code and params of an error body, and codes its own errors', async () => {
+		const coded = (async () =>
+			Response.json({ status: 413, message: 'The photo is larger than 496 KB.', code: 'uploadTooLarge', params: { what: 'photo', kb: 496 } }, { status: 413 })) as typeof fetch;
+		await expect(postListOp({ op: 'clear' }, coded)).rejects.toMatchObject({
+			status: 413,
+			message: 'The photo is larger than 496 KB.',
+			code: 'uploadTooLarge',
+			params: { what: 'photo', kb: 496 }
+		});
+
+		const html = (async () => new Response('<h1>Bad gateway</h1>', { status: 502 })) as typeof fetch;
+		await expect(postListOp({ op: 'clear' }, html)).rejects.toMatchObject({ status: 502, code: 'refused', params: { status: 502 } });
+
+		const offline = (async () => {
+			throw new TypeError('Failed to fetch');
+		}) as typeof fetch;
+		await expect(postListOp({ op: 'clear' }, offline)).rejects.toMatchObject({ status: 0, code: 'noAnswer' });
+	});
 });

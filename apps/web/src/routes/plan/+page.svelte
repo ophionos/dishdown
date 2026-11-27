@@ -14,6 +14,7 @@
 	} from '@dishdown/core';
 	import type { PlanAnswer, PlanData, PlanDay, PlanEntryView, PlanOp, PlanSkippedMeal } from '#lib/plan-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
+	import { errorText } from '#lib/client/error-text.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
@@ -103,7 +104,7 @@
 				return false;
 			}
 			key?.settle();
-			errorMessage = e instanceof Error ? e.message : String(e);
+			errorMessage = errorText(currentLanguage(), e);
 			await invalidate('dishdown:plan');
 			return false;
 		} finally {

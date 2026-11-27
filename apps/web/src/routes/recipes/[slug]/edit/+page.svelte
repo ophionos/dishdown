@@ -6,8 +6,9 @@
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
-	import { t } from '#lib/i18n/use.svelte.ts';
-	import { CONFLICT_MESSAGE, MAX_TITLE, minutesFromText, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { errorText } from '#lib/client/error-text.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import { MAX_TITLE, minutesFromText, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { LoadedSection } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -94,13 +95,9 @@
 			leaving = true;
 			await goto(`/recipes/${result.slug}`, { replace: true });
 		} catch (e) {
-			conflict = e instanceof ListRequestError && e.status === 409 && e.message === CONFLICT_MESSAGE;
-			errorMessage =
-				e instanceof ListRequestError && e.status === 0
-					? t().editor.offlineNotSaved
-					: e instanceof Error
-						? e.message
-						: String(e);
+			// Only `conflict` means "reload"; another 409 (a taken name) does not.
+			conflict = e instanceof ListRequestError && e.status === 409 && e.code === 'conflict';
+			errorMessage = e instanceof ListRequestError && e.status === 0 ? t().editor.offlineNotSaved : errorText(currentLanguage(), e);
 		} finally {
 			busy = false;
 		}

@@ -3,7 +3,9 @@
 	import { newCookHistoryId, todayPlanDate } from '@dishdown/core';
 	import { retryKey } from '#lib/client/retry-key.ts';
 	import type { CookHistoryView, HistoryOp } from '#lib/history-types.ts';
+	import { CodedError, parseErrorBody } from '#lib/error-codes.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
+	import { errorText } from '#lib/client/error-text.ts';
 	import { formatHistoryDate } from '#lib/client/history-date.ts';
 	import { resizePhoto } from '#lib/client/photo-resize.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
@@ -48,7 +50,9 @@
 		let blob: Blob;
 		try {
 			blob = await resizePhoto(file);
-		} catch {
+		} catch (e) {
+			// A coded error has its own text; any other means the browser cannot read the file.
+			if (e instanceof CodedError) throw e;
 			throw new Error(t().history.unreadableImage);
 		}
 		let res: Response;
@@ -58,8 +62,9 @@
 			throw new ListRequestError(t().history.noConnectionPhoto, 0);
 		}
 		if (!res.ok) {
-			const body = (await res.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(body?.message ?? t().history.photoRefused(res.status));
+			const body = parseErrorBody(await res.json().catch(() => null));
+			if (body) throw new ListRequestError(body.message, res.status, body.code, body.params);
+			throw new Error(t().history.photoRefused(res.status));
 		}
 		return ((await res.json()) as { path: string }).path;
 	}
@@ -81,12 +86,7 @@
 		} catch (e) {
 			// With no answer the server may have saved it, so a retry keeps the id.
 			if (op.op === 'add' && !(e instanceof ListRequestError && e.status === 0)) addKey.settle();
-			errorMessage =
-				e instanceof ListRequestError && e.status === 0
-					? t().history.offlineSave
-					: e instanceof Error
-						? e.message
-						: String(e);
+			errorMessage = e instanceof ListRequestError && e.status === 0 ? t().history.offlineSave : errorText(currentLanguage(), e);
 			return false;
 		} finally {
 			busy = false;
@@ -103,12 +103,7 @@
 			else if (removePhoto) photo = null;
 		} catch (e) {
 			busy = false;
-			errorMessage =
-				e instanceof ListRequestError && e.status === 0
-					? t().history.offlinePhoto
-					: e instanceof Error
-						? e.message
-						: String(e);
+			errorMessage = e instanceof ListRequestError && e.status === 0 ? t().history.offlinePhoto : errorText(currentLanguage(), e);
 			return;
 		}
 		const op: HistoryOp =

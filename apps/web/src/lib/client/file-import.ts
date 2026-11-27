@@ -22,6 +22,8 @@ import {
 } from '@dishdown/core';
 import { messagesFor, type Messages } from '#lib/i18n/index.ts';
 import { MAX_TITLE, type CreateResult } from '#lib/recipe-edit-types.ts';
+import { parseErrorBody } from '#lib/error-codes.ts';
+import { errorTextIn } from './error-text.ts';
 import { ListRequestError, postOp } from './grocery-client.ts';
 import { resizePhoto } from './photo-resize.ts';
 import { createRequestFromForm, emptyNewRecipeForm, formFromImport } from './import-form.ts';
@@ -156,14 +158,14 @@ export async function uploadBundledImage(image: ImageAsset, title: string, deps:
 		throw new Error(m.noConnection);
 	}
 	if (!res.ok) {
-		let message = m.imageRefused(res.status);
+		let body = null;
 		try {
-			const body = (await res.json()) as { message?: unknown };
-			if (typeof body.message === 'string') message = body.message;
+			body = parseErrorBody(await res.json());
 		} catch {
 			// Not JSON: keep the generic message.
 		}
-		throw new Error(message);
+		if (body) throw new ListRequestError(body.message, res.status, body.code, body.params);
+		throw new Error(m.imageRefused(res.status));
 	}
 	const body = (await res.json()) as { path?: unknown };
 	if (typeof body.path !== 'string') throw new Error(m.noImagePath);
@@ -183,8 +185,6 @@ export interface ImportRunResult {
 	cancelled: boolean;
 }
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 /**
  * Creates the recipes one at a time, in order. One failure never stops the
  * batch. A taken name under "skip" is a skip; under "keep-both" the server
@@ -194,6 +194,7 @@ export async function runImport(recipes: readonly PreparedRecipe[], options: Imp
 	const all = deps.messages ?? messagesFor('en');
 	const m = all.importer;
 	const fetcher = deps.fetch ?? fetch;
+	const errorText = (e: unknown): string => errorTextIn(all, e);
 	const folder = options.folder.trim().replace(/^\/+|\/+$/g, '');
 	const results: ImportUnitResult[] = [];
 	let cancelled = false;
@@ -229,7 +230,7 @@ export async function runImport(recipes: readonly PreparedRecipe[], options: Imp
 			results.push({ label: item.label, status: 'imported', title: created.title, slug: created.slug, warnings });
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 409 && options.policy === 'skip') {
-				results.push({ label: item.label, status: 'skipped', title: item.title, reason: e.message, warnings });
+				results.push({ label: item.label, status: 'skipped', title: item.title, reason: errorText(e), warnings });
 			} else {
 				results.push({ label: item.label, status: 'failed', title: item.title, reason: errorText(e), warnings });
 			}

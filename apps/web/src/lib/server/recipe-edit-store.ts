@@ -29,6 +29,7 @@ import {
 	type ExtractedRecipe,
 	type RecipeBoxSettings
 } from '@dishdown/core';
+import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '#lib/history-types.ts';
 import {
 	CONFLICT_MESSAGE,
@@ -48,10 +49,13 @@ import type { NoteLocks } from './note-locks.ts';
 import type { RecipeIndex } from './recipe-index.ts';
 import { checkRecipePath, RecipePathError, type RecipeStore } from './recipe-store.ts';
 
+/** A refused edit: an English message, the HTTP status, and a code for the page's text (`lib/error-codes.ts`). */
 export class EditError extends Error {
 	constructor(
+		readonly code: ErrorCode,
 		message: string,
-		readonly status = 400
+		readonly status = 400,
+		readonly params?: ErrorParams
 	) {
 		super(message);
 	}
@@ -63,6 +67,7 @@ export function textHash(text: string): string {
 }
 
 const NAME_TAKEN = 'A recipe with this name already exists in that folder. Nothing was saved.';
+const IMAGE = { what: 'image' } as const;
 
 function folderOf(path: string): string {
 	const i = path.lastIndexOf('/');
@@ -100,12 +105,12 @@ export class RecipeEditStore {
 	/** The form data for the recipe with this slug, read from the file now. */
 	async load(slug: string): Promise<EditData> {
 		const recipe = this.index.bySlug(slug);
-		if (!recipe) throw new EditError('Recipe not found.', 404);
+		if (!recipe) throw new EditError('recipeNotFound', 'Recipe not found.', 404);
 		let text: string;
 		try {
 			text = await this.store.read(recipe.path);
 		} catch {
-			throw new EditError('Recipe not found.', 404);
+			throw new EditError('recipeNotFound', 'Recipe not found.', 404);
 		}
 		const lf = text.replace(/\r\n/g, '\n');
 		return {
@@ -131,7 +136,7 @@ export class RecipeEditStore {
 
 	async apply(slug: string, op: EditOp): Promise<EditResult> {
 		const recipe = this.index.bySlug(slug);
-		if (!recipe) throw new EditError('Recipe not found.', 404);
+		if (!recipe) throw new EditError('recipeNotFound', 'Recipe not found.', 404);
 		const path = recipe.path;
 		const newPath = op.renameTo === null ? path : this.renamedPath(path, op.renameTo);
 
@@ -141,12 +146,12 @@ export class RecipeEditStore {
 				// A taken name refuses the whole save, so nothing changes and the user can
 				// pick another name. A case-only rename is the same file on Windows.
 				const otherFile = newPath.toLowerCase() !== path.toLowerCase();
-				if (otherFile && (await this.store.mtime(newPath)) !== null) throw new EditError(NAME_TAKEN, 409);
+				if (otherFile && (await this.store.mtime(newPath)) !== null) throw new EditError('nameTaken', NAME_TAKEN, 409);
 				let text: string;
 				try {
 					text = await this.store.read(path);
 				} catch {
-					throw new EditError('Recipe not found.', 404);
+					throw new EditError('recipeNotFound', 'Recipe not found.', 404);
 				}
 				const out = op.op === 'save' ? this.applySave(text, op) : this.applyMarkdown(text, op);
 				if (out !== text) await this.store.write(path, out);
@@ -160,7 +165,7 @@ export class RecipeEditStore {
 
 		if (finalPath !== path) this.grocery.notifyChanged();
 		const now = this.index.byFilePath(finalPath);
-		if (!now) throw new EditError('The recipe was saved, but it could not be read back. Check the file.', 500);
+		if (!now) throw new EditError('readBack', 'The recipe was saved, but it could not be read back. Check the file.', 500, { action: 'saved' });
 		return { slug: now.slug };
 	}
 
@@ -171,11 +176,11 @@ export class RecipeEditStore {
 	 */
 	async saveUpload(bytes: Uint8Array, contentType: string | null, title: string): Promise<{ path: string }> {
 		if (!this.dataDir) throw new Error('RecipeEditStore has no data folder.');
-		if (bytes.length === 0) throw new EditError('The image is empty.');
-		if (bytes.length > MAX_PHOTO_BYTES) throw new EditError(`The image is larger than ${MAX_PHOTO_BYTES / 1024} KB.`, 413);
+		if (bytes.length === 0) throw new EditError('uploadEmpty', 'The image is empty.', 400, IMAGE);
+		if (bytes.length > MAX_PHOTO_BYTES) throw new EditError('uploadTooLarge', `The image is larger than ${MAX_PHOTO_BYTES / 1024} KB.`, 413, { ...IMAGE, kb: MAX_PHOTO_BYTES / 1024 });
 		const sniffed = sniffImage(bytes);
 		const declared = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
-		if (!sniffed || sniffed !== declared || !Object.hasOwn(PHOTO_TYPES, sniffed)) throw new EditError('The image must be a JPEG, WebP or PNG image.', 415);
+		if (!sniffed || sniffed !== declared || !Object.hasOwn(PHOTO_TYPES, sniffed)) throw new EditError('uploadType', 'The image must be a JPEG, WebP or PNG image.', 415, IMAGE);
 		const stem =
 			title
 				.normalize('NFD')
@@ -226,10 +231,10 @@ export class RecipeEditStore {
 		try {
 			checkRecipePath(pathFor(1));
 		} catch (e) {
-			if (e instanceof RecipePathError) throw new EditError('The folder or the title has characters that a file name cannot have.');
+			if (e instanceof RecipePathError) throw new EditError('badFileName', 'The folder or the title has characters that a file name cannot have.');
 			throw e;
 		}
-		if (upload && !(await this.uploadExists(upload))) throw new EditError('The image is not on the server. Upload it again.');
+		if (upload && !(await this.uploadExists(upload))) throw new EditError('uploadMissing', 'The image is not on the server. Upload it again.', 400, IMAGE);
 
 		// One queue per base name: the choice of a free name and the write happen in
 		// it, so two requests for the same title cannot take the same number.
@@ -255,11 +260,11 @@ export class RecipeEditStore {
 				state.written = true;
 				return { path, title: titleFor(n) };
 			}
-			throw new EditError('A recipe with this name already exists in that folder.', 409);
+			throw new EditError('nameTaken', 'A recipe with this name already exists in that folder.', 409);
 		});
 		await this.index.sync();
 		const now = this.index.byFilePath(path);
-		if (!now) throw new EditError('The recipe was created, but it could not be read back. Check the file.', 500);
+		if (!now) throw new EditError('readBack', 'The recipe was created, but it could not be read back. Check the file.', 500, { action: 'created' });
 		return { slug: now.slug, title };
 	}
 
@@ -300,30 +305,30 @@ export class RecipeEditStore {
 		try {
 			return checkRecipePath(next);
 		} catch (e) {
-			if (e instanceof RecipePathError) throw new EditError('The new title has characters that a file name cannot have.');
+			if (e instanceof RecipePathError) throw new EditError('badFileName', 'The new title has characters that a file name cannot have.');
 			throw e;
 		}
 	}
 
 	private applySave(text: string, op: Extract<EditOp, { op: 'save' }>): string {
 		const result = applySectionEdits(text, op.sections, sectionHeadings(this.settings));
-		if (result.kind === 'conflict') throw new EditError(CONFLICT_MESSAGE, 409);
+		if (result.kind === 'conflict') throw new EditError('conflict', CONFLICT_MESSAGE, 409);
 		const fm = parseFrontmatter(result.content.replace(/\r\n/g, '\n'));
 		const changes = fieldEditKeyChanges(fm.data, this.settings, op.fields);
 		if (Object.keys(changes).length === 0) return result.content;
-		if (fm.error) throw new EditError('The frontmatter is not valid YAML, so the fields cannot be changed. Use "Edit as Markdown".');
+		if (fm.error) throw new EditError('frontmatterFields', 'The frontmatter is not valid YAML, so the fields cannot be changed. Use "Edit as Markdown".');
 		try {
 			return setFrontmatterKeys(result.content, changes);
 		} catch (e) {
-			if (e instanceof FrontmatterWriteError) throw new EditError(`The fields could not be written: ${e.message}`);
+			if (e instanceof FrontmatterWriteError) throw new EditError('noteNotChanged', `The fields could not be written: ${e.message}`, 400, { detail: e.message });
 			throw e;
 		}
 	}
 
 	private applyMarkdown(text: string, op: Extract<EditOp, { op: 'markdown' }>): string {
-		if (textHash(text) !== op.base) throw new EditError(CONFLICT_MESSAGE, 409);
+		if (textHash(text) !== op.base) throw new EditError('conflict', CONFLICT_MESSAGE, 409);
 		const parsed = parseFrontmatter(op.text);
-		if (parsed.error) throw new EditError(`The frontmatter is not valid YAML: ${parsed.error}`);
+		if (parsed.error) throw new EditError('frontmatterInvalid', `The frontmatter is not valid YAML: ${parsed.error}`, 400, { detail: parsed.error });
 		// The editor works in LF; a CRLF note stays CRLF.
 		return text.includes('\r\n') ? op.text.replace(/\n/g, '\r\n') : op.text;
 	}
@@ -332,7 +337,7 @@ export class RecipeEditStore {
 		try {
 			await this.store.rename(from, to);
 		} catch (e) {
-			if (isExists(e)) throw new EditError('A recipe with this name already exists in that folder. The other changes were saved.', 409);
+			if (isExists(e)) throw new EditError('nameTakenOthersSaved', 'A recipe with this name already exists in that folder. The other changes were saved.', 409);
 			throw e;
 		}
 		const title = to.slice(to.lastIndexOf('/') + 1).replace(/\.md$/i, '').normalize('NFC');

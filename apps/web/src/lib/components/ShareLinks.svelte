@@ -9,6 +9,7 @@
 		type ShareOp
 	} from '#lib/share-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
+	import { errorText } from '#lib/client/error-text.ts';
 	import { expiryText, shareUrl } from '#lib/client/share-client.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -47,11 +48,7 @@
 	}
 
 	function message(e: unknown): string {
-		return e instanceof ListRequestError && e.status === 0
-			? t().share.offline
-			: e instanceof Error
-				? e.message
-				: String(e);
+		return e instanceof ListRequestError && e.status === 0 ? t().share.offline : errorText(currentLanguage(), e);
 	}
 
 	async function run(op: ShareOp): Promise<boolean> {

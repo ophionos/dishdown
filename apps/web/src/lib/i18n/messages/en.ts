@@ -15,11 +15,14 @@
  *   rendered with `{@html}`. Never put a value from a user or a note in one.
  * - Not UI text, never in here: recipe content, tag, folder and meal type
  *   names, grocery categories (core, per locale), the product name
- *   "Dishdown: Redom Kitchen", and the server's error text.
+ *   "Dishdown: Redom Kitchen", and the server's English `message`. An error
+ *   a user can see has a code (`lib/error-codes.ts`): its text is in
+ *   `en-errors.ts`, shown by `lib/client/error-text.ts`.
  */
 import type { FilterableType, ScoringDirection } from '@dishdown/core';
 import { plural } from '../plural.ts';
 import editor from './en-editor.ts';
+import errors from './en-errors.ts';
 import planner from './en-planner.ts';
 import recipe from './en-recipe.ts';
 
@@ -28,6 +31,8 @@ const en = {
 	...recipe,
 	...planner,
 	...editor,
+	// Phase C: the text of the server's and the client's error codes.
+	...errors,
 	nav: {
 		skip: 'Skip to content',
 		main: 'Main',
@@ -49,6 +54,7 @@ const en = {
 	},
 	error: {
 		notFound: 'Not found',
+		notFoundHint: 'There is no page at this address.',
 		offline: 'You are offline',
 		failed: 'Something went wrong',
 		notLoaded: 'The page could not be loaded.',
