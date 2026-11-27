@@ -31,6 +31,7 @@
 	import { errorText } from '#lib/client/error-text.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
+	import { sourceText } from '#lib/client/list-sources.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -184,8 +185,8 @@
 		}
 	}
 
-	function sourceText(item: GroceryListData['items'][number]): string {
-		return item.sources.map((s) => (s.kind === 'recipe' ? s.label : t().list.addedByHandLower)).join(' · ');
+	function itemSourceText(item: GroceryListData['items'][number]): string {
+		return sourceText(item.sources, t().list.addedByHandLower);
 	}
 
 	onMount(() => {
@@ -335,7 +336,7 @@
 									<span class="name" lang={list.locale}>{capitalizeFirst(item.name)}</span>
 									{#if amount}<span class="amount" lang={list.locale}>{amount}</span>{/if}
 									{#if grouping === 'category'}
-										<span class="sources">{sourceText(item)}</span>
+										<span class="sources">{itemSourceText(item)}</span>
 									{/if}
 								</span>
 							</label>
