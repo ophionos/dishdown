@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
-	import { todayPlanDate } from '@dishdown/core';
+	import { newCookHistoryId, todayPlanDate } from '@dishdown/core';
+	import { retryKey } from '#lib/client/retry-key.ts';
 	import type { CookHistoryView, HistoryOp } from '#lib/history-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
+	import { formatHistoryDate } from '#lib/client/history-date.ts';
 	import { resizePhoto } from '#lib/client/photo-resize.ts';
 	import Icon from './Icon.svelte';
 
@@ -26,7 +28,7 @@
 	);
 
 	function formatDate(value: string): string {
-		return dateFormat.format(new Date(`${value}T00:00:00Z`));
+		return formatHistoryDate(value, dateFormat);
 	}
 
 	function open(entry: CookHistoryView | null): void {
@@ -61,19 +63,26 @@
 		return ((await res.json()) as { path: string }).path;
 	}
 
+	// The entry id of an add, made here and kept for its retries: the server
+	// skips an add whose id the note already holds (#lib/history-types.ts).
+	const addKey = retryKey(() => newCookHistoryId());
+
 	async function run(op: HistoryOp): Promise<boolean> {
 		busy = true;
 		errorMessage = '';
 		try {
 			const result = await postOp<{ history: CookHistoryView[] }>(`/api/recipes/${encodeURIComponent(slug)}/history`, op);
+			if (op.op === 'add') addKey.settle();
 			history = result.history;
 			// The header badges (cooked count, last made) come from the page data.
 			void invalidate('dishdown:recipe');
 			return true;
 		} catch (e) {
+			// With no answer the server may have saved it, so a retry keeps the id.
+			if (op.op === 'add' && !(e instanceof ListRequestError && e.status === 0)) addKey.settle();
 			errorMessage =
 				e instanceof ListRequestError && e.status === 0
-					? 'You are offline. The cook history needs a connection.'
+					? 'You are offline, or the server did not answer. The cook history needs a connection.'
 					: e instanceof Error
 						? e.message
 						: String(e);
@@ -103,7 +112,14 @@
 		}
 		const op: HistoryOp =
 			editing === 'new'
-				? { op: 'add', date, note, photo: photo ?? null }
+				? {
+						op: 'add',
+						// The photo's upload path changes per try, so the action is keyed by the file.
+						id: addKey.idFor(JSON.stringify([date, note, photoFile?.name, photoFile?.size, photoFile?.lastModified])),
+						date,
+						note,
+						photo: photo ?? null
+					}
 				: photo === undefined
 					? { op: 'edit', id: editing, date, note }
 					: { op: 'edit', id: editing, date, note, photo };

@@ -3,7 +3,7 @@
  * into them and from them into a CreateRequest (DESIGN.md §11 step 6d).
  */
 import { groupsToTextarea, textareaToGroups, type ExtractedRecipe } from '@dishdown/core';
-import type { CreateRequest } from '#lib/recipe-edit-types.ts';
+import { minutesFromText, TIME_ERRORS, type CreateRequest } from '#lib/recipe-edit-types.ts';
 
 export interface NewRecipeForm {
 	title: string;
@@ -94,6 +94,9 @@ export function createRequestFromForm(form: NewRecipeForm): CreateRequest | stri
 		const n = nutrientFromText(form[key]);
 		if (n === undefined) return `The ${key} value must be a number.`;
 		nutrition[key] = n;
+	}
+	for (const key of ['prepTime', 'cookTime', 'totalTime'] as const) {
+		if (minutesFromText(form[key]) === undefined) return TIME_ERRORS[key];
 	}
 	return {
 		title: form.title,

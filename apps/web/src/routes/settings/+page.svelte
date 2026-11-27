@@ -67,7 +67,7 @@
 </script>
 
 <svelte:head>
-	<title>Settings · Dishdown</title>
+	<title>Settings · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <div class="page">

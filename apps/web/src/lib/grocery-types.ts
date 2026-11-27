@@ -7,6 +7,8 @@
  * §11 step 4b) does no harm. `add` is the exception: each call adds a row.
  */
 import type { GroceryItem } from '@dishdown/core';
+import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
+import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 
 export type { GroceryItem };
 
@@ -45,7 +47,8 @@ export interface GroceryListData {
 export type ListOp =
 	| { op: 'check'; key: string; checked: boolean }
 	| { op: 'checkAll'; checked: boolean }
-	| { op: 'add'; text: string }
+	/** Not idempotent: each call adds a row, once per `requestId` (`#lib/request-id.ts`). */
+	| { op: 'add'; text: string; requestId?: string }
 	| { op: 'remove'; key: string }
 	| { op: 'removeChecked' }
 	| { op: 'clear' }
@@ -77,7 +80,9 @@ export function parseListOp(input: unknown): ListOp | string {
 		case 'add': {
 			const text = typeof o.text === 'string' ? o.text.trim() : '';
 			if (!isString(text)) return `"text" must be 1 to ${MAX_TEXT} characters.`;
-			return { op: 'add', text };
+			const requestId = parseRequestId(o.requestId);
+			if (requestId === false) return REQUEST_ID_MESSAGE;
+			return requestId === undefined ? { op: 'add', text } : { op: 'add', text, requestId };
 		}
 		case 'remove':
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
@@ -90,9 +95,7 @@ export function parseListOp(input: unknown): ListOp | string {
 			return { op: 'removePlan' };
 		case 'setRecipe': {
 			if (!isString(o.slug)) return '"slug" must be a non-empty string.';
-			if (typeof o.scale !== 'number' || !Number.isFinite(o.scale) || o.scale <= 0 || o.scale > 100) {
-				return '"scale" must be a number above 0 and at most 100.';
-			}
+			if (!isScaleInRange(o.scale)) return SCALE_RANGE_MESSAGE;
 			if (!Array.isArray(o.keys) || o.keys.length > MAX_KEYS || !o.keys.every((k) => isString(k))) {
 				return '"keys" must be an array of non-empty strings.';
 			}

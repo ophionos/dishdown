@@ -3,7 +3,36 @@
  * page data, the operations the API takes, and their validation. Shared by
  * the server and the client.
  */
-import type { EditableRecipe, FieldEdits, ImportedGroup, SectionEdit, SectionStyle } from '@dishdown/core';
+import { parseDurationInput, type EditableRecipe, type FieldEdits, type ImportedGroup, type SectionEdit, type SectionStyle } from '@dishdown/core';
+
+/** The "New recipe" time fields and the message for text that is not a duration. */
+export const TIME_ERRORS = {
+	prepTime: 'The prep time must be a duration such as "45", "45 min" or "1h30".',
+	cookTime: 'The cook time must be a duration such as "45", "45 min" or "1h30".',
+	totalTime: 'The total time must be a duration such as "45", "45 min" or "1h30".'
+} as const;
+
+/** "1h", "1h30", "1 h 30", "1h30m": core's duration pattern needs a unit word after each number, so it misses these. */
+const COMPACT_HOURS = /^(\d+)\s*h(?:\s*(\d{1,2})\s*(?:m|min)?)?$/i;
+
+/**
+ * A time field as whole minutes. Empty text, and a zero such as "0", give null;
+ * text that is not a duration gives undefined. A bare number is minutes, and the
+ * result is at least 1 minute ("1h30" is 90, "20 s" is 1). Core's
+ * parseDurationInput reads everything except the compact "1h30" form.
+ */
+export function minutesFromText(text: string): number | null | undefined {
+	const t = text.trim();
+	if (t === '') return null;
+	const compact = COMPACT_HOURS.exec(t);
+	if (compact) {
+		const total = Number(compact[1]) * 60 + Number(compact[2] ?? 0);
+		return total > 0 ? total : null;
+	}
+	const seconds = parseDurationInput(t, 'max');
+	if (seconds === null) return /^0+(?:\.0*)?$/.test(t) ? null : undefined;
+	return Math.max(1, Math.round(seconds / 60));
+}
 
 export interface EditData {
 	slug: string;
@@ -173,6 +202,13 @@ function parseFields(v: unknown): Check<FieldEdits> {
 		const value = v[key];
 		if (value === undefined) continue;
 		if (typeof value !== 'string' || value.length > 500 || /[\r\n]/.test(value)) return `The ${key} value is not valid.`;
+		if (key === 'prepTime' || key === 'cookTime' || key === 'totalTime') {
+			// The frontmatter holds minutes: the recipe page reads "1h30" as 1.
+			const minutes = minutesFromText(value);
+			if (minutes === undefined) return TIME_ERRORS[key];
+			out[key] = minutes === null ? '' : String(minutes);
+			continue;
+		}
 		out[key] = value;
 	}
 	const n = v['nutrition'];
@@ -238,6 +274,9 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 		if (v instanceof Bad) return v.message;
 		if (key !== 'description' && key !== 'notes' && /[\r\n]/.test(v)) return `The ${key} value is not valid.`;
 		texts[key] = v.replace(/\r\n?/g, '\n').trim();
+		if ((key === 'prepTime' || key === 'cookTime' || key === 'totalTime') && minutesFromText(texts[key]) === undefined) {
+			return TIME_ERRORS[key];
+		}
 	}
 	const ingredients = parseGroups(body['ingredients'] ?? [], 'ingredients');
 	if (typeof ingredients === 'string') return ingredients;

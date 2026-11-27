@@ -140,6 +140,17 @@ const MIGRATIONS: readonly string[] = [
 		expires_at TEXT
 	);
 	CREATE INDEX share_link_recipe ON share_link (recipe_path);
+	`,
+	// 6: the request ids of the ops that are not idempotent (list add, plan
+	// addEntry and addMealType), so a retry after a client timeout is not
+	// applied twice (op-request.ts). Rows older than REQUEST_KEEP_MS are deleted.
+	`
+	CREATE TABLE op_request (
+		id TEXT PRIMARY KEY,
+		-- ISO timestamp in UTC.
+		at TEXT NOT NULL
+	);
+	CREATE INDEX op_request_at ON op_request (at);
 	`
 ];
 

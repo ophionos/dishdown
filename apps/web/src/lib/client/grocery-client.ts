@@ -37,7 +37,8 @@ export async function postOp<T>(url: string, op: unknown, fetcher: typeof fetch 
 			signal: AbortSignal.timeout(timeoutMs)
 		});
 	} catch {
-		throw new ListRequestError('No connection to the server. The change was not saved.', 0);
+		// A timeout can come after the server applied the change.
+		throw new ListRequestError('No answer from the server. The change may not be saved.', 0);
 	}
 	if (!res.ok) {
 		let message = `The server refused the change (HTTP ${res.status}).`;
@@ -49,7 +50,13 @@ export async function postOp<T>(url: string, op: unknown, fetcher: typeof fetch 
 		}
 		throw new ListRequestError(message, res.status);
 	}
-	return (await res.json()) as T;
+	try {
+		return (await res.json()) as T;
+	} catch {
+		// The time limit ran out while the body arrived: the server applied the
+		// change, but this page has no answer. Status 0, like a lost connection.
+		throw new ListRequestError('No answer from the server. The change may not be saved.', 0);
+	}
 }
 
 /** The list with one item's check state changed, for an optimistic update. */

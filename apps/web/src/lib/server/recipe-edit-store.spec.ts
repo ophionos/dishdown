@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SectionEdit } from '@dishdown/core';
 import { MAX_PHOTO_BYTES } from '#lib/history-types.ts';
-import { parseCreateRequest, parseEditOp, UPLOAD_PATH, type CreateRequest } from '#lib/recipe-edit-types.ts';
+import { minutesFromText, parseCreateRequest, parseEditOp, TIME_ERRORS, UPLOAD_PATH, type CreateRequest } from '#lib/recipe-edit-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { EditError, textHash } from './recipe-edit-store.ts';
 import { recipePageView } from './recipe-view.ts';
@@ -331,6 +331,26 @@ describe('file import: uploaded images and numbered names', () => {
 	});
 });
 
+const createReq = (): CreateRequest => ({
+	title: 'Bolo',
+	folder: '',
+	recipeMd: true,
+	description: '',
+	servings: '',
+	prepTime: '',
+	cookTime: '',
+	totalTime: '',
+	ingredients: [{ name: null, items: ['*1* ovo'] }],
+	steps: [{ name: null, items: ['Misture.'] }],
+	notes: '',
+	sourceUrl: '',
+	image: '',
+	calories: null,
+	protein: null,
+	fat: null,
+	carbs: null
+});
+
 describe('request validation', () => {
 	it('refuses an item with a line break, which would write extra lines', () => {
 		const op = parseEditOp({
@@ -358,9 +378,44 @@ describe('request validation', () => {
 		expect(typeof parseEditOp({ op: 'save', sections: [], fields: { nutrition: { caloriesProperty: 'lots' } } })).toBe('string');
 	});
 
+	it('writes edited time fields as minutes and refuses text that is not a duration', () => {
+		// "1h30" was written as is, and the recipe page read it as 1 minute.
+		const save = (fields: Record<string, string>) => parseEditOp({ op: 'save', sections: [], fields, renameTo: null });
+		expect(save({ prepTime: '1h30', cookTime: '45 min', totalTime: '' })).toMatchObject({
+			fields: { prepTime: '90', cookTime: '45', totalTime: '' }
+		});
+		expect(save({ prepTime: 'abc' })).toBe(TIME_ERRORS.prepTime);
+		expect(save({ servings: '4 pessoas' })).toMatchObject({ fields: { servings: '4 pessoas' } });
+	});
+
 	it('needs a title to create', () => {
 		expect(typeof parseCreateRequest({ title: ' ', recipeMd: true })).toBe('string');
 		expect(parseCreateRequest({ title: 'X', recipeMd: false, folder: '/Sobremesas/' })).toMatchObject({ folder: 'Sobremesas' });
+	});
+
+	it('reads the time fields as durations and refuses text it cannot read', () => {
+		const base = { title: 'X', recipeMd: false };
+		const times = (text: string) => parseCreateRequest({ ...base, prepTime: text, cookTime: text, totalTime: text });
+		expect(minutesFromText('45')).toBe(45);
+		expect(minutesFromText('45 min')).toBe(45);
+		expect(minutesFromText('1h30')).toBe(90);
+		expect(minutesFromText('1 hora e 30 minutos')).toBe(90);
+		expect(minutesFromText('')).toBeNull();
+		expect(minutesFromText('  ')).toBeNull();
+		expect(minutesFromText('0')).toBeNull();
+		expect(minutesFromText('abc')).toBeUndefined();
+		expect(times('')).toMatchObject({ prepTime: '' });
+		expect(times('1h30')).toMatchObject({ prepTime: '1h30', cookTime: '1h30', totalTime: '1h30' });
+		expect(parseCreateRequest({ ...base, cookTime: 'abc' })).toBe(TIME_ERRORS.cookTime);
+		expect(parseCreateRequest({ ...base, prepTime: 'abc' })).toBe(TIME_ERRORS.prepTime);
+		expect(parseCreateRequest({ ...base, totalTime: 'abc' })).toBe(TIME_ERRORS.totalTime);
+	});
+
+	it('writes "1h30" as 90 minutes, not 1', async () => {
+		await app.editor.create({ ...createReq(), title: 'Tempo', folder: '', prepTime: '1h30', cookTime: '45 min', totalTime: '' });
+		const text = await readFile(file('Tempo.md'), 'utf8');
+		expect(text).toMatch(/prep(Time)?: 90\b/);
+		expect(text).toMatch(/cook(Time)?: 45\b/);
 	});
 
 	it('checks recipe paths', () => {

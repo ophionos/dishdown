@@ -64,7 +64,7 @@ describe('the index over examples/data', () => {
 		expect(alho.html).toBe('<em>2 dentes</em> de alho');
 		expect(alho.parsed).toMatchObject({ quantity: 2, unit: 'dente', name: 'alho' });
 		expect(alho.joiner).toBe('de');
-		expect(formatScaledIngredient(alho.parsed!, 2, { joiner: alho.joiner })).toBe('4 dente de alho');
+		expect(formatScaledIngredient(alho.parsed!, 2, { joiner: alho.joiner, locale: config.locale })).toBe('4 dentes de alho');
 
 		expect(view.instructionGroups.map((g) => [g.heading, g.headingLevel, g.steps.length])).toEqual([
 			['Refogado', 3, 2],

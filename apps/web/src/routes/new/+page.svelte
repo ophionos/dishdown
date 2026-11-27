@@ -6,7 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
-	import { MAX_TITLE, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { MAX_TITLE, minutesFromText, TIME_ERRORS, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { ImportRequest, ImportResponse } from '#lib/import-types.ts';
 	import type { PageProps } from './$types';
 
@@ -37,6 +37,18 @@
 	let pending = $state<ImportResponse | null>(null);
 
 	const dirty = $derived(hasContent(form));
+
+	const TIME_FIELDS = [
+		['prepTime', 'Prep time'],
+		['cookTime', 'Cook time'],
+		['totalTime', 'Total time']
+	] as const;
+	// The same check as the server's (minutesFromText), shown on the field before any post.
+	const timeErrors = $derived({
+		prepTime: minutesFromText(form.prepTime) === undefined ? TIME_ERRORS.prepTime : '',
+		cookTime: minutesFromText(form.cookTime) === undefined ? TIME_ERRORS.cookTime : '',
+		totalTime: minutesFromText(form.totalTime) === undefined ? TIME_ERRORS.totalTime : ''
+	});
 
 	// "Review in the form" from /import: the recipe waits in sessionStorage. It loads
 	// after mount, never during render, and the key is removed so a reload starts empty.
@@ -93,6 +105,13 @@
 	async function create(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (!form.title.trim()) return;
+		// A time error is already shown on its field: go there, do not repeat it.
+		const invalid = (event.currentTarget as HTMLFormElement).querySelector<HTMLElement>('[aria-invalid="true"]');
+		if (invalid) {
+			errorMessage = '';
+			invalid.focus();
+			return;
+		}
 		const req = createRequestFromForm(form);
 		if (typeof req === 'string') {
 			errorMessage = req;
@@ -119,7 +138,7 @@
 </script>
 
 <svelte:head>
-	<title>New recipe · Dishdown</title>
+	<title>New recipe · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <div class="recipe-form">
@@ -207,11 +226,16 @@
 		<fieldset>
 			<legend>Times and servings</legend>
 			<div class="grid">
-				<label><span>Prep (min)</span><input type="text" inputmode="numeric" bind:value={form.prepTime} /></label>
-				<label><span>Cook (min)</span><input type="text" inputmode="numeric" bind:value={form.cookTime} /></label>
-				<label><span>Total (min)</span><input type="text" inputmode="numeric" bind:value={form.totalTime} /></label>
+				{#each TIME_FIELDS as [key, label] (key)}
+					<label>
+						<span>{label}</span>
+						<input type="text" bind:value={form[key]} aria-invalid={timeErrors[key] ? 'true' : undefined} />
+						{#if timeErrors[key]}<p class="error" role="alert">{timeErrors[key]}</p>{/if}
+					</label>
+				{/each}
 				<label><span>Servings</span><input type="text" bind:value={form.servings} /></label>
 			</div>
+			<p class="hint">A number is minutes. "45 min", "1h30" and "1 hora e 30 minutos" also work.</p>
 		</fieldset>
 
 		<label class="field">
@@ -257,11 +281,18 @@
 		<div class="bar">
 			<button type="submit" class="btn primary" disabled={busy || form.title.trim() === ''}>{busy ? 'Creating…' : 'Create recipe'}</button>
 			<a class="btn" href="/">Cancel</a>
+			{#if form.title.trim() === ''}<span class="muted">Give the recipe a title first.</span>{/if}
 		</div>
 	</form>
 </div>
 
 <style>
+	.muted {
+		color: var(--text-muted);
+		font-size: 0.9rem;
+		align-self: center;
+	}
+
 	.import {
 		margin: 0 0 1.75rem;
 		padding: 1rem;

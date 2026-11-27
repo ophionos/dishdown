@@ -329,8 +329,6 @@ Chrome against `npm run dev:pt` and the build, each on a temp copy of the data.
   `vite.config.ts`) and skips it, the manifest and the nav on `/s/`. The worker never
   handles `/s/`. Shared images are `private, no-cache`, so a revoked link stops at once.
 - `hooks.server.ts` sets `no-referrer`, `noindex` and `no-store` on `/s/`.
-- Open: the scaled display gives "4 dente de alho" (core `formatScaledIngredient` does
-  not plural the unit; the plugin's `rescaleIngredientLine` does). It predates 6e.
 
 File import (schema.org JSON and Mealie exports) is built, 2026-11-19. Checked in Chrome
 against `npm run dev:pt` on a temp copy of the data (a Mealie zip with its image, a
@@ -383,6 +381,44 @@ the build in both modes, and in Chrome through a test proxy for the user change.
   share page skips it. Saved user: localStorage `dishdown.user.v1`.
 - Build assets and `static/` are served by adapter-node before `handle`, so they never
   need a login. In vite dev they never reach the hook either.
+
+Bug bash of steps 3 to 7, 2026-11-27 (code review, and a partial Chrome walkthrough
+against `npm run dev:pt` on a temp copy with the corpus).
+
+- Units have a display plural: `packages/core/src/parser/locales/unit-plurals.ts`
+  (spelled out per locale over an English base; abbreviations have none).
+  `formatScaledIngredient` and `scaledAmountText` take a required `locale`;
+  `formatGroceryAmount` uses it too. The canonical unit stays the grocery key.
+- `formatQuantity` never shows `2/2` or `0/2` (1.97 gave "1 2/2").
+- Request ids (migration 6, `op_request`, `lib/server/op-request.ts`,
+  `lib/request-id.ts`): list `add`, plan `addEntry` and `addMealType` carry an optional
+  `requestId`; `claimRequest` runs first in the op's transaction, so a refused op frees
+  its id. A cook history `add` carries the entry `id` from the client instead. The
+  client keeps one id per action until the server answers (`lib/client/retry-key.ts`);
+  a status 0 (no answer, which includes a timeout) keeps it for the retry.
+- Live pages show `newestOf(load data, last POST answer)` (`lib/client/newest.ts`), not
+  a writable `$derived`: a load started by SSE can finish after the POST and carry an
+  older revision. Revisions start at the server clock, so they compare across restarts.
+- The worker saves `/plan?week=` for this and next week (device date). A saved copy
+  never answers for another week (`searchSelectsData`); `dataPath` keeps the query.
+- Plan dates are years 1900 to 2199 (`isPlanDate`). One scale range, 0.1 to 20, in
+  `lib/scale-range.ts`, for the recipe page, the plan and the list.
+- `/new` time fields read durations (`minutesFromText` in `lib/recipe-edit-types.ts`,
+  "1h30" is 90) and refuse text that is not one. The edit page's time fields do not yet.
+- The timer tray remembers collapsed (localStorage `dishdown.timers.collapsed.v1`).
+- The edit page's time fields go through `minutesFromText` too: `parseFields` writes a
+  changed time as minutes and refuses text that is not a duration. A value the note
+  already holds is not checked. The read side (core `toNumber`) still reads "1h30" in a
+  hand-written note as 1.
+- Trap: `bind:value` on `<input type="number">` stores a number (null when empty), not
+  text, whatever the type says. `mode-draft.ts` reads every value through `text()`; the
+  `.trim()` on a number threw before the POST, so a filter never saved.
+- `/plan` add form: Escape closes the suggestions, then the form; focus goes back to
+  the button that opened it.
+- Open, need a decision: "6 ovos + 2 gemas" scales only the first amount (a parser
+  rule; changes §12); no undo for removals on `/list`; "Água a ferver" is in Bebidas;
+  the read of duration text in notes. Not yet walked through in a browser: offline plan
+  weeks on the build, "Not at home" on `/plan`.
 
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts

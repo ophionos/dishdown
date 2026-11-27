@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtractedRecipe } from '@dishdown/core';
+import { TIME_ERRORS } from '#lib/recipe-edit-types.ts';
 import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, nutrientFromText } from './import-form.ts';
 
 const IMPORTED: ExtractedRecipe = {
@@ -49,6 +50,24 @@ describe('nutrition text', () => {
 		expect(nutrientFromText('abc')).toBeUndefined();
 		expect(nutrientFromText('-3')).toBeUndefined();
 		expect(createRequestFromForm({ ...emptyNewRecipeForm(), title: 'X', fat: 'muito' })).toBe('The fat value must be a number.');
+	});
+});
+
+describe('time fields', () => {
+	it('refuses a time that is not a duration, naming the field', () => {
+		const form = { ...emptyNewRecipeForm(), title: 'X' };
+		expect(createRequestFromForm({ ...form, cookTime: 'abc' })).toBe(TIME_ERRORS.cookTime);
+		expect(createRequestFromForm({ ...form, prepTime: '1h30', cookTime: '45', totalTime: '1 hora e 30 minutos' })).toMatchObject({
+			prepTime: '1h30',
+			totalTime: '1 hora e 30 minutos'
+		});
+	});
+
+	it('lets every number an import can produce through, including 0', () => {
+		for (const n of [0, 1, 7.5, 90, 2880]) {
+			const form = formFromImport(emptyNewRecipeForm(), { ...IMPORTED, prepTime: n, cookTime: n, totalTime: n });
+			expect(typeof createRequestFromForm(form), String(n)).toBe('object');
+		}
 	});
 });
 

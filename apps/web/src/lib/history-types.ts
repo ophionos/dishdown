@@ -17,7 +17,12 @@ export interface CookHistoryView {
 }
 
 export type HistoryOp =
-	| { op: 'add'; date: string; note: string; photo: string | null }
+	/**
+	 * `id`: made by the client (core's newCookHistoryId) and sent again on a
+	 * retry; an add whose id is already in the note changes nothing. Without it
+	 * the server makes one.
+	 */
+	| { op: 'add'; id?: string; date: string; note: string; photo: string | null }
 	/** `photo`: a path sets it, null removes it, undefined keeps it. */
 	| { op: 'edit'; id: string; date: string; note: string; photo?: string | null }
 	| { op: 'delete'; id: string };
@@ -60,13 +65,17 @@ export function parseHistoryOp(input: unknown): HistoryOp | string {
 	switch (o.op) {
 		case 'add':
 		case 'edit': {
-			if (o.op === 'edit' && !(typeof o.id === 'string' && ID.test(o.id))) return '"id" must be an entry id.';
+			const needsId = o.op === 'edit' || (o.id !== undefined && o.id !== null);
+			if (needsId && !(typeof o.id === 'string' && ID.test(o.id))) return '"id" must be an entry id.';
 			if (!isDate(o.date)) return '"date" must be a real date, YYYY-MM-DD.';
 			const n = note(o.note);
 			if (n === null) return `"note" must be text of at most ${MAX_NOTE} characters.`;
 			const p = photo(o.photo);
 			if (p === false) return `"photo" must be null or a path from the photo upload.`;
-			if (o.op === 'add') return { op: 'add', date: o.date, note: n, photo: p ?? null };
+			if (o.op === 'add') {
+				const add: HistoryOp = { op: 'add', date: o.date, note: n, photo: p ?? null };
+				return typeof o.id === 'string' ? { ...add, id: o.id } : add;
+			}
 			const op: HistoryOp = { op: 'edit', id: o.id as string, date: o.date, note: n };
 			if (p !== undefined) op.photo = p;
 			return op;

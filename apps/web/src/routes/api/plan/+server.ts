@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { getApp } from '#lib/server/app-state.ts';
 import { PlanOpError } from '#lib/server/plan-store.ts';
-import { parsePlanOp, weekParam } from '#lib/plan-types.ts';
+import { parsePlanOp, weekParam, type PlanAnswer, type PlanSkippedMeal } from '#lib/plan-types.ts';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -23,11 +23,14 @@ export const POST: RequestHandler = async ({ request, url, locals }) => {
 	const op = parsePlanOp(body);
 	if (typeof op === 'string') error(400, op);
 	const { plan } = await getApp();
+	let skipped: PlanSkippedMeal[];
 	try {
-		plan.apply(op, locals.userId);
+		skipped = plan.apply(op, locals.userId);
 	} catch (e) {
 		if (e instanceof PlanOpError) error(e.status, e.message);
 		throw e;
 	}
-	return json(plan.week(weekParam(url.searchParams.get('week'))), { headers: NO_STORE });
+	const week = plan.week(weekParam(url.searchParams.get('week')));
+	const answer: PlanAnswer = op.op === 'addToList' ? { ...week, skipped } : week;
+	return json(answer, { headers: NO_STORE });
 };

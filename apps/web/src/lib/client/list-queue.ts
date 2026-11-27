@@ -94,16 +94,24 @@ export interface FlushResult {
 	done: PendingCheck[];
 	/** The list from the last accepted check, or null when none was accepted. */
 	list: GroceryListData | null;
-	/** Checks the server refused (HTTP 4xx). They are dropped, not retried. */
+	/** Checks the server refused (HTTP 400, 404, 409 or 422). They are dropped, not retried. */
 	refused: number;
 	/** True when the connection failed. The rest of the queue waits for the next flush. */
 	offline: boolean;
 }
 
 /**
+ * The statuses that mean the server read the check and refused it: bad request,
+ * not found, conflict, unprocessable. Other statuses (a login page 401/403, a
+ * timeout 408, a proxy limit 413, a rate limit 429, any 5xx) say nothing about
+ * the check, so the check stays in the queue.
+ */
+const REFUSED_STATUSES: ReadonlySet<number> = new Set([400, 404, 409, 422]);
+
+/**
  * Sends the queued checks in order. It stops at the first connection failure.
  * A refused check (for example a malformed key) is dropped, so it cannot block
- * the queue. A server error (5xx) stops the flush like a connection failure.
+ * the queue. Any other failure stops the flush like a connection failure.
  */
 export async function flushQueue(
 	queue: readonly PendingCheck[],
@@ -115,7 +123,7 @@ export async function flushQueue(
 			result.list = await send(check);
 			result.done.push(check);
 		} catch (e) {
-			if (e instanceof ListRequestError && e.status >= 400 && e.status < 500) {
+			if (e instanceof ListRequestError && REFUSED_STATUSES.has(e.status)) {
 				result.refused++;
 				result.done.push(check);
 				continue;

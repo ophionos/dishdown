@@ -112,7 +112,7 @@
 </script>
 
 <svelte:head>
-	<title>Import files · Dishdown</title>
+	<title>Import files · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <div class="recipe-form">

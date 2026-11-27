@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import {
 		addDays,
@@ -12,23 +12,28 @@
 		toTimeInput,
 		type TimeWindow
 	} from '@dishdown/core';
-	import type { PlanData, PlanDay, PlanEntryView, PlanOp } from '#lib/plan-types.ts';
+	import type { PlanAnswer, PlanData, PlanDay, PlanEntryView, PlanOp, PlanSkippedMeal } from '#lib/plan-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
+	import { newestOf } from '#lib/client/newest.ts';
+	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
+	import { isScaleInRange, MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import SuggestPanel from '#lib/components/SuggestPanel.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Writable derived: follows the load data and takes the week each POST answers with.
-	let plan = $derived<PlanData>(data.plan);
+	// The load data, or the week the last POST answered with while that is newer
+	// and the same week: a load started by an SSE event can finish after the
+	// POST (newestOf).
+	let posted = $state<PlanData | null>(null);
+	const plan = $derived(newestOf(data.plan, posted, (a, b) => a.from === b.from));
 	// Set after mount: the server's "today" can differ from the device's, and
 	// the HTML must match the first render.
 	let today = $state<string | null>(null);
 	let errorMessage = $state('');
 	let notice = $state('');
-	let busy = $state(false);
 	let live = $state<'connecting' | 'live' | 'offline'>('connecting');
 
 	// Open editors. One of each at a time; the key names the slot or the entry.
@@ -64,26 +69,40 @@
 	const isThisWeek = $derived(today !== null && today >= plan.from && today <= plan.to);
 
 	let requestSeq = 0;
+	// Runs in flight: busy while any is, so a finished run does not clear the
+	// flag of another that is still waiting.
+	let inFlight = $state(0);
+	const busy = $derived(inFlight > 0);
+	// The meals the last "Add to list" skipped (see addDaysToList).
+	let lastSkipped: PlanSkippedMeal[] = [];
 
-	async function run(op: PlanOp): Promise<boolean> {
+	// One request id per add action, kept for its retries (#lib/request-id.ts).
+	const addKey = retryKey();
+
+	/** `key`: the retry key of an add; settled once the server answered. */
+	async function run(op: PlanOp, key?: RetryKey): Promise<boolean> {
 		errorMessage = '';
 		notice = '';
-		busy = true;
+		inFlight++;
 		const seq = ++requestSeq;
 		try {
-			const next = await postOp<PlanData>(`/api/plan?week=${plan.from}`, op);
-			if (seq === requestSeq) plan = next;
+			const { skipped, ...next } = await postOp<PlanAnswer>(`/api/plan?week=${plan.from}`, op);
+			key?.settle();
+			lastSkipped = skipped ?? [];
+			if (seq === requestSeq) posted = next;
 			return true;
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
-				errorMessage = 'You are offline. Changes to the plan need a connection.';
+				// No answer: the server may have applied it. A retry keeps the id.
+				errorMessage = 'You are offline, or the server did not answer. Changes to the plan need a connection.';
 				return false;
 			}
+			key?.settle();
 			errorMessage = e instanceof Error ? e.message : String(e);
 			await invalidate('dishdown:plan');
 			return false;
 		} finally {
-			busy = false;
+			inFlight--;
 		}
 	}
 
@@ -157,7 +176,17 @@
 
 	// --- Adding a meal ---
 
+	/** The `autofocus` attribute does nothing on an element added after the page loaded. */
+	function focusOnMount(node: HTMLElement): void {
+		node.focus();
+	}
+
+	// The button that opened the add form: focus goes back to it when the form
+	// closes (Cancel, Escape or an add), not to the page body.
+	let addOpener: HTMLElement | null = null;
+
 	function openAdd(date: string | null, mealTypeId: number | null): void {
+		addOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		addSlot = slotKey(date, mealTypeId);
 		addText = '';
 		suggestSlot = null;
@@ -166,10 +195,28 @@
 	function closeAdd(): void {
 		addSlot = null;
 		suggestSlot = null;
+		const opener = addOpener;
+		addOpener = null;
+		void tick().then(() => {
+			if (opener?.isConnected) opener.focus();
+		});
+	}
+
+	// Escape closes the suggestions first (focus back on "Suggest"), then the form.
+	function addKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		if (suggestSlot !== null) {
+			suggestSlot = null;
+			(event.currentTarget as HTMLElement).querySelector<HTMLElement>('button[aria-expanded]')?.focus();
+		} else {
+			closeAdd();
+		}
 	}
 
 	async function addSuggested(slug: string, date: string | null, mealTypeId: number | null): Promise<void> {
-		if (await run({ op: 'addEntry', date, mealTypeId, slug, label: null, scale: 1 })) closeAdd();
+		const requestId = addKey.idFor(JSON.stringify(['entry', date, mealTypeId, slug]));
+		if (await run({ op: 'addEntry', date, mealTypeId, slug, label: null, scale: 1, requestId }, addKey)) closeAdd();
 	}
 
 	async function addMeal(event: SubmitEvent, date: string | null, mealTypeId: number | null): Promise<void> {
@@ -179,14 +226,10 @@
 		// A recipe title picks the recipe; any other text is a custom meal.
 		const folded = text.toLocaleLowerCase(plan.locale);
 		const recipe = data.recipes.find((r) => r.title.toLocaleLowerCase(plan.locale) === folded);
-		const ok = await run({
-			op: 'addEntry',
-			date,
-			mealTypeId,
-			slug: recipe?.slug ?? null,
-			label: recipe ? null : text,
-			scale: 1
-		});
+		const slug = recipe?.slug ?? null;
+		const label = recipe ? null : text;
+		const requestId = addKey.idFor(JSON.stringify(['entry', date, mealTypeId, slug, label]));
+		const ok = await run({ op: 'addEntry', date, mealTypeId, slug, label, scale: 1, requestId }, addKey);
 		if (ok) {
 			addText = '';
 			closeAdd();
@@ -209,8 +252,8 @@
 	}
 
 	async function saveScale(e: PlanEntryView): Promise<void> {
-		if (!(editScale > 0 && editScale <= 100)) {
-			errorMessage = 'The scale must be above 0 and at most 100.';
+		if (!isScaleInRange(editScale)) {
+			errorMessage = `The scale must be from ${MIN_SCALE} to ${MAX_SCALE}.`;
 			return;
 		}
 		if (editScale !== e.scale) await run({ op: 'setScale', id: e.id, scale: editScale });
@@ -246,7 +289,14 @@
 			return;
 		}
 		if (await run({ op: 'addToList', from: listFrom, to: listTo })) {
-			notice = `The meals from ${formatPlanDate(listFrom, plan.locale)} to ${formatPlanDate(listTo, plan.locale)} are on the shopping list.`;
+			const skipped = lastSkipped;
+			const range = `${formatPlanDate(listFrom, plan.locale)} to ${formatPlanDate(listTo, plan.locale)}`;
+			if (skipped.length === 0) {
+				notice = `The meals from ${range} are on the shopping list.`;
+			} else {
+				const names = skipped.map((m) => `${m.title} (${formatPlanDate(m.date, plan.locale)})`).join(', ');
+				notice = `The meals from ${range} are on the shopping list, except ${names}. The recipe note is missing for ${skipped.length === 1 ? 'this meal' : 'these meals'}.`;
+			}
 		}
 	}
 
@@ -256,7 +306,8 @@
 		event.preventDefault();
 		const name = newTypeName.trim();
 		if (!name) return;
-		if (await run({ op: 'addMealType', name })) newTypeName = '';
+		const requestId = addKey.idFor(JSON.stringify(['mealType', name]));
+		if (await run({ op: 'addMealType', name, requestId }, addKey)) newTypeName = '';
 	}
 
 	async function renameMealType(id: number, input: HTMLInputElement): Promise<void> {
@@ -341,7 +392,7 @@
 				title="Change"
 				onclick={() => openEdit(e)}
 			>
-				<Icon name={editId === e.id ? 'close' : 'plus'} />
+				<Icon name={editId === e.id ? 'close' : 'pencil'} />
 			</button>
 		</div>
 		{#if fit === 'too-long' && window?.kind === 'home'}
@@ -358,7 +409,7 @@
 					<div class="field-row">
 						<label>
 							Scale
-							<input type="number" min="0.25" max="100" step="0.25" bind:value={editScale} />
+							<input type="number" min={MIN_SCALE} max={MAX_SCALE} step="0.05" bind:value={editScale} />
 						</label>
 						<button type="button" class="btn small" disabled={busy} onclick={() => saveScale(e)}>Set scale</button>
 					</div>
@@ -406,9 +457,10 @@
 
 {#snippet addForm(date: string | null, mealTypeId: number | null)}
 	{#if addSlot === slotKey(date, mealTypeId)}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="add-wrap" onkeydown={addKeydown}>
 		<form class="add" onsubmit={(event) => addMeal(event, date, mealTypeId)}>
 			<label class="visually-hidden" for={`add-${slotKey(date, mealTypeId)}`}>Recipe or meal</label>
-			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				id={`add-${slotKey(date, mealTypeId)}`}
 				type="text"
@@ -417,7 +469,7 @@
 				placeholder="A recipe, or any meal"
 				autocomplete="off"
 				maxlength="200"
-				autofocus
+				use:focusOnMount
 				bind:value={addText}
 			/>
 			<button type="submit" class="btn small primary" disabled={busy || addText.trim() === ''}>Add</button>
@@ -441,6 +493,7 @@
 				onclose={() => (suggestSlot = null)}
 			/>
 		{/if}
+		</div>
 	{/if}
 {/snippet}
 
@@ -808,6 +861,10 @@
 	.window.set {
 		border-style: solid;
 		color: var(--text);
+	}
+
+	.add-wrap {
+		display: contents;
 	}
 
 	.add-btn {

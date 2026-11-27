@@ -4,8 +4,29 @@
 	import { progress, remainingSeconds, type TimerRecord } from '#lib/client/timer-math.ts';
 	import Icon from './Icon.svelte';
 
+	/** The tray's last state on this device, so it does not open again on every page. */
+	const COLLAPSED_KEY = 'dishdown.timers.collapsed.v1';
+
 	let collapsed = $state(false);
 	let trayHeight = $state(0);
+
+	// Loaded after mount: storage read during render breaks hydration.
+	$effect(() => {
+		try {
+			collapsed = localStorage.getItem(COLLAPSED_KEY) === '1';
+		} catch {
+			// Storage blocked: the tray opens expanded.
+		}
+	});
+
+	function toggle(): void {
+		collapsed = !collapsed;
+		try {
+			localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
+		} catch {
+			// Not saved; the state still holds for this page.
+		}
+	}
 
 	const timers = $derived(timerStore.timers);
 	const doneCount = $derived(timers.filter((t) => t.status === 'done').length);
@@ -61,7 +82,7 @@
 					class="icon-btn small"
 					aria-expanded={!collapsed}
 					aria-controls="timer-list"
-					onclick={() => (collapsed = !collapsed)}
+					onclick={toggle}
 				>
 					<span class="visually-hidden">{collapsed ? 'Show timers' : 'Hide timers'}</span>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class="chevron" class:up={collapsed}>
@@ -129,7 +150,8 @@
 		left: 0;
 		right: 0;
 		bottom: 0;
-		max-height: min(50vh, 26rem);
+		/* A phone keeps most of the page in view; the list inside scrolls. */
+		max-height: min(35vh, 26rem);
 		display: flex;
 		flex-direction: column;
 		background: var(--surface);
@@ -145,6 +167,7 @@
 			right: 1rem;
 			bottom: 1rem;
 			width: 22rem;
+			max-height: min(50vh, 26rem);
 			border: 1px solid var(--border);
 			border-radius: var(--radius-l);
 			padding-bottom: 0;

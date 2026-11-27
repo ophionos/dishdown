@@ -3,7 +3,9 @@
  * server and the client. Types and one pure validator; safe to import from
  * client code.
  */
-import { isPlanDate, makeTimeWindow, mondayOf, todayPlanDate, type TimeWindow } from '@dishdown/core';
+import { addDays, isPlanDate, makeTimeWindow, mondayOf, todayPlanDate, type TimeWindow } from '@dishdown/core';
+import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
+import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 
 export type { TimeWindow };
 
@@ -74,7 +76,16 @@ export interface PlanRecipeOption {
 
 export type PlanOp =
 	/** A recipe (slug) or a custom meal (label). A null date puts it in the queue. */
-	| { op: 'addEntry'; date: string | null; mealTypeId: number | null; slug: string | null; label: string | null; scale: number }
+	| {
+			op: 'addEntry';
+			date: string | null;
+			mealTypeId: number | null;
+			slug: string | null;
+			label: string | null;
+			scale: number;
+			/** Applied once per id (`#lib/request-id.ts`). */
+			requestId?: string;
+	  }
 	| { op: 'moveEntry'; id: number; date: string | null; mealTypeId: number | null }
 	| { op: 'setScale'; id: number; scale: number }
 	| { op: 'removeEntry'; id: number }
@@ -84,18 +95,33 @@ export type PlanOp =
 	| { op: 'setWindow'; date: string; mealTypeId: number; window: TimeWindow | null }
 	/** Puts every planned recipe meal from `from` to `to` on the shopping list. */
 	| { op: 'addToList'; from: string; to: string }
-	| { op: 'addMealType'; name: string }
+	| { op: 'addMealType'; name: string; requestId?: string }
 	| { op: 'renameMealType'; id: number; name: string }
 	| { op: 'moveMealType'; id: number; offset: -1 | 1 }
 	| { op: 'removeMealType'; id: number }
 	| { op: 'setLeftoversMealType'; id: number };
+
+/** A planned meal that "Add to list" left out, because its recipe note is missing. */
+export interface PlanSkippedMeal {
+	date: string;
+	title: string;
+}
+
+/** What POST /api/plan answers: the week, and for `addToList` the meals it skipped. */
+export type PlanAnswer = PlanData & { skipped?: PlanSkippedMeal[] };
 
 /**
  * The Monday of the week to show: from `?week=` (any day of that week), else
  * this week. "Today" is the server's time zone (set TZ in Docker, §11 step 8).
  */
 export function weekParam(value: string | null, today: string = todayPlanDate()): string {
-	return mondayOf(value !== null && isPlanDate(value) ? value : today);
+	if (value !== null && isPlanDate(value)) {
+		// The whole week must hold valid plan dates: the Monday of 1900-01-01
+		// and the Sunday of 2199-12-31 lie outside the range.
+		const monday = mondayOf(value);
+		if (isPlanDate(monday) && isPlanDate(addDays(monday, 6))) return monday;
+	}
+	return mondayOf(today);
 }
 
 const MAX_NAME = 60;
@@ -105,10 +131,6 @@ export const MAX_LIST_RANGE_DAYS = 31;
 
 function isId(v: unknown): v is number {
 	return typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
-}
-
-function isScale(v: unknown): v is number {
-	return typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100;
 }
 
 function text(v: unknown, max: number): string | null {
@@ -152,8 +174,12 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 			const label = o.label === undefined || o.label === null ? null : text(o.label, MAX_LABEL);
 			if (slug === null && label === null) return `Give a recipe ("slug") or a label of 1 to ${MAX_LABEL} characters.`;
 			const scale = o.scale ?? 1;
-			if (!isScale(scale)) return '"scale" must be a number above 0 and at most 100.';
-			return { op: 'addEntry', date, mealTypeId, slug, label: slug === null ? label : null, scale };
+			if (!isScaleInRange(scale)) return SCALE_RANGE_MESSAGE;
+			const requestId = parseRequestId(o.requestId);
+			if (requestId === false) return REQUEST_ID_MESSAGE;
+			const op: PlanOp = { op: 'addEntry', date, mealTypeId, slug, label: slug === null ? label : null, scale };
+			if (requestId !== undefined) op.requestId = requestId;
+			return op;
 		}
 		case 'moveEntry': {
 			if (!isId(o.id)) return '"id" must be an id.';
@@ -165,7 +191,7 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 		}
 		case 'setScale':
 			if (!isId(o.id)) return '"id" must be an id.';
-			if (!isScale(o.scale)) return '"scale" must be a number above 0 and at most 100.';
+			if (!isScaleInRange(o.scale)) return SCALE_RANGE_MESSAGE;
 			return { op: 'setScale', id: o.id, scale: o.scale };
 		case 'removeEntry':
 			if (!isId(o.id)) return '"id" must be an id.';
@@ -198,7 +224,9 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 		case 'addMealType': {
 			const name = text(o.name, MAX_NAME);
 			if (name === null) return `"name" must be 1 to ${MAX_NAME} characters.`;
-			return { op: 'addMealType', name };
+			const requestId = parseRequestId(o.requestId);
+			if (requestId === false) return REQUEST_ID_MESSAGE;
+			return requestId === undefined ? { op: 'addMealType', name } : { op: 'addMealType', name, requestId };
 		}
 		case 'renameMealType': {
 			if (!isId(o.id)) return '"id" must be an id.';

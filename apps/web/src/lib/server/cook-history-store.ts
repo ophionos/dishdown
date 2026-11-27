@@ -82,7 +82,9 @@ export class CookHistoryStore {
 			let entries = before;
 			switch (op.op) {
 				case 'add':
-					entries = [...entries, { id: newCookHistoryId(), date: op.date, note: op.note, photo: op.photo, by: userId }];
+					// A retry of an add the note already holds: nothing to write.
+					if (op.id !== undefined && entries.some((e) => e.id === op.id)) return [];
+					entries = [...entries, { id: op.id ?? newCookHistoryId(), date: op.date, note: op.note, photo: op.photo, by: userId }];
 					break;
 				case 'edit': {
 					const old = entries.find((e) => e.id === op.id);

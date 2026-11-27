@@ -17,10 +17,11 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { addDays, eachDay, mondayOf, redomFactor, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
-import type { PlanData, PlanDay, PlanEntryView, PlanMealType, PlanOp, PlanRecipeOption } from '#lib/plan-types.ts';
+import type { PlanData, PlanDay, PlanEntryView, PlanMealType, PlanOp, PlanRecipeOption, PlanSkippedMeal } from '#lib/plan-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
+import { claimRequest } from './op-request.ts';
 
 interface EntryRow {
 	id: number;
@@ -277,13 +278,20 @@ export class PlanStore {
 		return this.grocery.writeEntryRows(id, recipe, this.factor(row, recipe), userId, now);
 	}
 
-	/** Applies one operation. Throws PlanOpError for a request it refuses. */
-	apply(op: PlanOp, userId: string | null): void {
+	/**
+	 * Applies one operation. Throws PlanOpError for a request it refuses.
+	 * Returns the meals that `addToList` left out because their note is missing
+	 * (empty for every other operation).
+	 */
+	apply(op: PlanOp, userId: string | null): PlanSkippedMeal[] {
 		const now = new Date().toISOString();
 		let listChanged = false;
+		const skipped: PlanSkippedMeal[] = [];
 		transaction(this.db, () => {
 			switch (op.op) {
 				case 'addEntry': {
+					// Sent before and applied: the answer is the current week.
+					if (!claimRequest(this.db, op.requestId)) break;
 					this.requireMealType(op.mealTypeId);
 					let path: string | null = null;
 					let title: string | null = null;
@@ -381,12 +389,16 @@ export class PlanStore {
 						.all(op.from, op.to) as unknown as EntryRow[];
 					for (const row of rows) {
 						const recipe = this.index.byFilePath(row.recipe_path!);
-						if (!recipe) continue;
+						if (!recipe) {
+							skipped.push({ date: row.date!, title: row.recipe_title ?? row.recipe_path! });
+							continue;
+						}
 						listChanged = this.grocery.writeEntryRows(row.id, recipe, this.factor(row, recipe), userId, now) || listChanged;
 					}
 					break;
 				}
 				case 'addMealType': {
+					if (!claimRequest(this.db, op.requestId)) break;
 					const p = (this.db.prepare('SELECT MAX(position) AS p FROM meal_type').get() as { p: number | null }).p ?? -1;
 					this.db.prepare('INSERT INTO meal_type (name, position, created_at) VALUES (?, ?, ?)').run(op.name, p + 1, now);
 					break;
@@ -428,6 +440,7 @@ export class PlanStore {
 		});
 		this.notifyChanged();
 		if (listChanged) this.grocery.notifyChanged();
+		return skipped;
 	}
 }
 

@@ -94,7 +94,10 @@ describe('scaled ingredient lines', () => {
 
 	it('splits the scaled amount from the rest, with the pt-PT joiner', () => {
 		expect(parts('- *200 g* de farinha', 1.5, PT)).toEqual({ amount: '300 g', rest: 'de farinha' });
-		expect(parts('- 2 dentes de alho (picados)', 2, PT)).toEqual({ amount: '4 dente', rest: 'de alho (picados)' });
+		expect(parts('- 2 dentes de alho (picados)', 2, PT)).toEqual({ amount: '4 dentes', rest: 'de alho (picados)' });
+		expect(parts('- 2 dentes de alho', 0.5, PT)).toEqual({ amount: '1 dente', rest: 'de alho' });
+		expect(parts('- 1 chávena de leite', 1.5, PT)).toEqual({ amount: '1 1/2 chávenas', rest: 'de leite' });
+		expect(parts('- 1 cup sugar', 2, EN)).toEqual({ amount: '2 cups', rest: 'sugar' });
 	});
 
 	it('uses the pt-PT decimal comma for metric decimals', () => {

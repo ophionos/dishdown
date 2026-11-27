@@ -150,3 +150,25 @@ describe('parseHistoryOp', () => {
 		expect(parseHistoryOp({ op: 'zap' })).toMatch(/Unknown/);
 	});
 });
+
+describe('CookHistoryStore: an add sent again', () => {
+	it('keeps the client id and adds the entry once', async () => {
+		const op = { op: 'add', id: 'mabc123-x1y2', date: '2026-11-09', note: 'Boa!', photo: null } as const;
+		const [first] = await app.history.apply(SOPA, op, null);
+		expect(first?.id).toBe('mabc123-x1y2');
+		const again = await app.history.apply(SOPA, op, null);
+		expect(again).toHaveLength(1);
+		expect(view().meta).toMatchObject({ cookedCount: 1 });
+	});
+
+	it('parses the optional id of an add', () => {
+		expect(parseHistoryOp({ op: 'add', id: 'a-1', date: '2026-11-09' })).toEqual({
+			op: 'add',
+			id: 'a-1',
+			date: '2026-11-09',
+			note: '',
+			photo: null
+		});
+		expect(parseHistoryOp({ op: 'add', id: 'a b', date: '2026-11-09' })).toMatch(/id/);
+	});
+});

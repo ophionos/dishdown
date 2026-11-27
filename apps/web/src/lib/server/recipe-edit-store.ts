@@ -34,6 +34,7 @@ import {
 	CONFLICT_MESSAGE,
 	IMPORT_IMAGE_DIR,
 	UPLOAD_PATH,
+	minutesFromText,
 	type CreateRequest,
 	type CreateResult,
 	type EditData,
@@ -76,10 +77,9 @@ function isExists(e: unknown): boolean {
 	return (e as NodeJS.ErrnoException)?.code === 'EEXIST';
 }
 
-/** A number of minutes for the template, from "45" or "45 min"; null otherwise. */
+/** A number of minutes for the template. The request was checked by parseCreateRequest, so text it cannot read gives null. */
 function minutes(text: string): number | null {
-	const m = /^\d+(?:\.\d+)?/.exec(text.trim());
-	return m ? Number(m[0]) : null;
+	return minutesFromText(text) ?? null;
 }
 
 export class RecipeEditStore {

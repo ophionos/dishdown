@@ -285,6 +285,35 @@ describe('PlanStore: a note that left the index', () => {
 	});
 });
 
+describe('PlanStore: addToList with a missing note', () => {
+	it('adds the meals it can and names the one it skipped', async () => {
+		app.close();
+		const dir = await mkdtemp(join(tmpdir(), 'dd-plan-skip-'));
+		try {
+			await cp(EXAMPLES_DATA_DIR, dir, { recursive: true, filter: (src) => !src.endsWith('.db') });
+			app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, watch: false, log: capturingLogger(), database: ':memory:' });
+			addDinner(MON, SOPA);
+			addDinner(TUE, ARROZ);
+			// Moved out of the folder (a rename inside it is followed by the relinker).
+			await rename(join(dir, 'recipes', 'Arroz de tomate com ovo.md'), join(dir, 'Arroz.md'));
+			await app.index.sync();
+
+			expect(app.plan.apply({ op: 'addToList', from: MON, to: TUE }, null)).toEqual([
+				{ date: TUE, title: 'Arroz de tomate com ovo' }
+			]);
+			expect(quantity(CEBOLA)).toBe(1);
+			expect(app.grocery.list().plan.meals).toBe(1);
+
+			// Other operations skip nothing.
+			expect(app.plan.apply({ op: 'addMealType', name: 'Ceia' }, null)).toEqual([]);
+		} finally {
+			app.close();
+			await rm(dir, { recursive: true, force: true });
+			app = await start();
+		}
+	});
+});
+
 describe('database upgrade', () => {
 	it('moves a version 1 database with list rows to the current version', async () => {
 		const dir = await mkdtemp(join(tmpdir(), 'dishdown-mig-'));
@@ -334,5 +363,29 @@ describe('parsePlanOp', () => {
 		expect(parsePlanOp({ op: 'moveMealType', id: 1, offset: 2 })).toMatch(/offset/);
 		expect(parsePlanOp({ op: 'setRedom', id: 1, portions: 0 })).toMatch(/portions/);
 		expect(parsePlanOp({ op: 'nope' })).toMatch(/Unknown/);
+	});
+});
+
+describe('PlanStore: request ids', () => {
+	const ID = 'f0e1d2c3b4a5968778695a4b3c2d1e0f';
+
+	it('adds a meal once when its request is sent again', () => {
+		const op: PlanOp = { op: 'addEntry', date: MON, mealTypeId: types().jantar, slug: SOPA, label: null, scale: 1, requestId: ID };
+		apply(op);
+		expect(entries(apply(op)).length).toBe(1);
+	});
+
+	it('adds a meal type once when its request is sent again', () => {
+		const before = app.plan.week(MON).mealTypes.length;
+		apply({ op: 'addMealType', name: 'Lanche', requestId: ID });
+		expect(apply({ op: 'addMealType', name: 'Lanche', requestId: ID }).mealTypes.length).toBe(before + 1);
+	});
+
+	it('parses the request id of addEntry and addMealType', () => {
+		const op = parsePlanOp({ op: 'addMealType', name: 'Lanche', requestId: ID });
+		expect(op).toEqual({ op: 'addMealType', name: 'Lanche', requestId: ID });
+		expect(parsePlanOp({ op: 'addMealType', name: 'Lanche', requestId: 'x' })).toMatch(/requestId/);
+		const entry = parsePlanOp({ op: 'addEntry', date: MON, mealTypeId: 1, slug: SOPA, requestId: ID });
+		expect(entry).toMatchObject({ op: 'addEntry', requestId: ID });
 	});
 });

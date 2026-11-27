@@ -29,6 +29,7 @@ import {
 import type { GroceryListData, ListOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
+import { claimRequest } from './op-request.ts';
 
 interface ContributionRow {
 	id: number;
@@ -195,6 +196,8 @@ export class GroceryStore {
 					return;
 				}
 				case 'add': {
+					// Sent before and applied: the answer is the current list.
+					if (!claimRequest(this.db, op.requestId)) return;
 					const parsed = parseIngredientLine(op.text, ingredientParserOptions(this.settings));
 					if (!parsed?.name) throw new ListOpError('Write an item name, for example "2 kg batatas".');
 					this.db

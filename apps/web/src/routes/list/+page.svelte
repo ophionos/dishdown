@@ -29,14 +29,18 @@
 		type PendingCheck
 	} from '#lib/client/list-queue.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
+	import { newestOf } from '#lib/client/newest.ts';
+	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Writable derived: follows the load data (SSR, invalidate, or the service
-	// worker's cache when offline) and takes the list that each POST answers with.
-	let serverList = $derived<GroceryListData>(data.list);
+	// The load data (SSR, invalidate, or the service worker's cache when
+	// offline), or the list the last POST answered with while that is newer: a
+	// load started by an SSE event can finish after the POST (newestOf).
+	let posted = $state<GroceryListData | null>(null);
+	const serverList = $derived(newestOf(data.list, posted));
 	// Check-offs not on the server yet. They load after mount (hydration).
 	let pending = $state<PendingCheck[]>([]);
 	// What the page shows: the server's list with the pending check-offs on top.
@@ -87,7 +91,7 @@
 				const result = await flushQueue(pending, (c) =>
 					postListOp({ op: 'check', key: c.key, checked: c.checked })
 				);
-				if (result.list && seq === requestSeq) serverList = result.list;
+				if (result.list && seq === requestSeq) posted = result.list;
 				setPending(removeSent(pending, result.done));
 				if (result.refused > 0) errorMessage = 'The server refused a saved check-off. It was dropped.';
 				if (result.offline) {
@@ -102,22 +106,29 @@
 		}
 	});
 
-	async function run(op: ListOp): Promise<boolean> {
+	// One request id per manual add, kept for its retries (#lib/request-id.ts).
+	const addKey = retryKey();
+
+	/** `key`: the retry key of an add; settled once the server answered. */
+	async function run(op: ListOp, key?: RetryKey): Promise<boolean> {
 		errorMessage = '';
 		// Send saved check-offs first, so "Remove checked" and "Uncheck all" see them.
 		await flush();
 		const seq = ++requestSeq;
 		try {
 			const next = await postListOp(op);
-			if (seq === requestSeq) serverList = next;
+			key?.settle();
+			if (seq === requestSeq) posted = next;
 			reachable = true;
 			return true;
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
+				// No answer: the server may have applied it. A retry keeps the id.
 				reachable = false;
-				errorMessage = 'You are offline. Check-offs are saved on this device; other changes need a connection.';
+				errorMessage = 'You are offline, or the server did not answer. Check-offs are saved on this device; other changes need a connection.';
 				return false;
 			}
+			key?.settle();
 			errorMessage = e instanceof Error ? e.message : String(e);
 			await invalidate('dishdown:list');
 			return false;
@@ -135,8 +146,11 @@
 		const text = newItem.trim();
 		if (!text || adding) return;
 		adding = true;
-		if (await run({ op: 'add', text })) newItem = '';
-		adding = false;
+		try {
+			if (await run({ op: 'add', text, requestId: addKey.idFor(text) }, addKey)) newItem = '';
+		} finally {
+			adding = false;
+		}
 	}
 
 	async function clearAll(): Promise<void> {
@@ -383,7 +397,12 @@
 						{/if}
 						{#if r.scale !== 1}<span class="muted">{formatScaleLabel(r.scale, list.locale)}</span>{/if}
 						<span class="muted">· {r.keys.length} {r.keys.length === 1 ? 'item' : 'items'}</span>
-						<button type="button" class="link-btn" onclick={() => run({ op: 'removeRecipe', path: r.path })}>
+						<button
+							type="button"
+							class="link-btn"
+							aria-label={`Remove ${r.title} from the list`}
+							onclick={() => run({ op: 'removeRecipe', path: r.path })}
+						>
 							Remove
 						</button>
 					</li>

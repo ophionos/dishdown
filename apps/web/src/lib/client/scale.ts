@@ -10,12 +10,12 @@ import {
 	decimalSeparatorFor,
 	formatScaledIngredient,
 	localiseDecimals,
-	scaleAmount,
+	scaledAmountText,
 	type ParsedIngredient
 } from '@dishdown/core';
+import { MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
 
-export const MIN_SCALE = 0.1;
-export const MAX_SCALE = 20;
+export { MIN_SCALE, MAX_SCALE };
 export const SCALE_PRESETS = [0.5, 1, 2] as const;
 /** The −/+ steps when the recipe has no servings count. */
 export const SCALE_LADDER = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20] as const;
@@ -129,10 +129,8 @@ export function scaledLineParts(
 ): ScaledLineParts | null {
 	if (!parsed || parsed.quantity == null || effective === 1 || !(effective > 0)) return null;
 	const rangeSeparator = '–';
-	const full = formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false });
-	const amount = scaleAmount(parsed, effective, rangeSeparator);
-	const altStr = amount.alt ? `/ ${amount.alt.text} ${amount.alt.unit}` : '';
-	const prefix = [amount.text, parsed.unit, altStr].filter(Boolean).join(' ');
+	const full = formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale });
+	const prefix = scaledAmountText(parsed, effective, { rangeSeparator, locale });
 	const sep = decimalSeparatorFor(locale);
 	if (prefix && full.startsWith(prefix)) {
 		return {

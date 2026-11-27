@@ -6,7 +6,7 @@
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
-	import { CONFLICT_MESSAGE, MAX_TITLE, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { CONFLICT_MESSAGE, MAX_TITLE, minutesFromText, TIME_ERRORS, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { LoadedSection } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -27,11 +27,25 @@
 	let leaveTo = $state<URL | null>(null);
 	let leaving = false;
 
+	const TIME_KEYS = ['prepTime', 'cookTime', 'totalTime'] as const;
+	const TIME_LABELS = { prepTime: 'Prep time', cookTime: 'Cook time', totalTime: 'Total time' } as const;
 	const formOp = $derived(buildSaveOp(data.edit, form));
 	const markdownDirty = $derived(markdown !== data.markdown);
 	const renameTo = $derived(rename && newTitle.trim() !== '' && newTitle.trim() !== data.title ? newTitle.trim() : null);
 	const dirty = $derived((tab === 'form' ? formOp !== null : markdownDirty) || renameTo !== null);
 	const nutritionOk = $derived(Object.values(form.nutrition).every(isNumberText));
+	// A changed time field must read as a duration (the server writes minutes).
+	// A value the note already holds is left alone, whatever it is.
+	const startFields = $derived(initialForm(data.edit).fields);
+	const timeErrors = $derived(
+		Object.fromEntries(
+			TIME_KEYS.map((k) => [
+				k,
+				form.fields[k].trim() !== startFields[k].trim() && minutesFromText(form.fields[k]) === undefined ? TIME_ERRORS[k] : ''
+			])
+		) as Record<(typeof TIME_KEYS)[number], string>
+	);
+	const timesOk = $derived(TIME_KEYS.every((k) => timeErrors[k] === ''));
 
 	const NUTRITION_LABELS = { caloriesProperty: 'Calories', proteinProperty: 'Protein (g)', fatProperty: 'Fat (g)', carbsProperty: 'Carbs (g)' } as const;
 
@@ -94,6 +108,17 @@
 		markdown = data.markdown;
 	}
 
+	// The notice can be above the fold: Stay takes focus (and scrolls into view),
+	// and Stay or Escape moves focus to Save, so the keyboard user is not lost.
+	function focusOnMount(node: HTMLElement): void {
+		node.focus();
+	}
+
+	function stay(): void {
+		leaveTo = null;
+		document.querySelector<HTMLButtonElement>('.recipe-form button[type="submit"]')?.focus();
+	}
+
 	beforeNavigate((navigation) => {
 		if (leaving || !dirty || !navigation.to) return;
 		if (navigation.type === 'leave') {
@@ -113,7 +138,7 @@
 </script>
 
 <svelte:head>
-	<title>Edit {data.title} · Dishdown</title>
+	<title>Edit {data.title} · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <form class="recipe-form" onsubmit={save}>
@@ -121,10 +146,11 @@
 	<h1>Edit recipe</h1>
 
 	{#if leaveTo}
-		<p class="notice" role="alert">
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<p class="notice" role="alert" onkeydown={(e) => e.key === 'Escape' && stay()}>
 			You have changes that are not saved.
 			<button type="button" class="btn small" onclick={leaveAnyway}>Leave without saving</button>
-			<button type="button" class="btn small" onclick={() => (leaveTo = null)}>Stay</button>
+			<button type="button" class="btn small" onclick={stay} use:focusOnMount>Stay</button>
 		</p>
 	{/if}
 
@@ -162,9 +188,13 @@
 			<fieldset>
 				<legend>Times and servings</legend>
 				<div class="grid">
-					<label><span>Prep (min)</span><input type="text" inputmode="numeric" bind:value={form.fields.prepTime} /></label>
-					<label><span>Cook (min)</span><input type="text" inputmode="numeric" bind:value={form.fields.cookTime} /></label>
-					<label><span>Total (min)</span><input type="text" inputmode="numeric" bind:value={form.fields.totalTime} /></label>
+					{#each TIME_KEYS as k (k)}
+						<label>
+							<span>{TIME_LABELS[k]}</span>
+							<input type="text" placeholder="45 min, 1h30" bind:value={form.fields[k]} aria-invalid={timeErrors[k] ? 'true' : undefined} />
+							{#if timeErrors[k]}<span class="hint" role="alert">{timeErrors[k]}</span>{/if}
+						</label>
+					{/each}
 					<label><span>Servings</span><input type="text" bind:value={form.fields.servings} /></label>
 				</div>
 			</fieldset>
@@ -223,7 +253,7 @@
 	{/if}
 
 	<div class="bar">
-		<button type="submit" class="btn primary" disabled={busy || !dirty || !nutritionOk}>{busy ? 'Saving…' : 'Save'}</button>
+		<button type="submit" class="btn primary" disabled={busy || !dirty || !nutritionOk || (tab === 'form' && !timesOk)}>{busy ? 'Saving…' : 'Save'}</button>
 		<a class="btn" href={`/recipes/${data.slug}`}>Cancel</a>
 		{#if !dirty}<span class="status">No changes</span>{/if}
 	</div>

@@ -18,6 +18,16 @@ describe('mode drafts', () => {
 		expect(fieldType('other', fields)).toBe('string');
 	});
 
+	it('takes the numbers that bind:value on a number input stores', () => {
+		// Svelte binds <input type="number"> as a number (or null when empty), not text.
+		const bound = (a: unknown, b: unknown = ''): DraftFilter => ({ field: 'calories', operator: 'between', a, b }) as unknown as DraftFilter;
+		expect(toFilter({ ...bound(500), operator: 'eq' }, fields)).toEqual({ field: 'calories', operator: 'eq', value: 500 });
+		expect(toFilter({ ...bound(500), operator: 'lt' }, fields)).toEqual({ field: 'calories', operator: 'lt', value: 500 });
+		expect(toFilter(bound(100, 500), fields)).toEqual({ field: 'calories', operator: 'between', value: [100, 500] });
+		expect(typeof toFilter({ ...bound(null), operator: 'lt' }, fields)).toBe('string');
+		expect(typeof toFilter({ ...bound(undefined), operator: 'eq' }, fields)).toBe('string');
+	});
+
 	it('converts each operator from the input text', () => {
 		expect(toFilter(draft('calories', 'lt', '500'), fields)).toEqual({ field: 'calories', operator: 'lt', value: 500 });
 		expect(toFilter(draft('calories', 'eq', '4'), fields)).toEqual({ field: 'calories', operator: 'eq', value: 4 });

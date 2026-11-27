@@ -141,6 +141,22 @@ describe('list-queue', () => {
 		expect(result).toEqual({ done: [], list: null, refused: 0, offline: true });
 	});
 
+	it('drops a check only for 400, 404, 409 and 422; other statuses keep the queue', async () => {
+		for (const status of [400, 404, 409, 422]) {
+			const result = await flushQueue([{ key: 'a', checked: true }], async () => {
+				throw new ListRequestError('Refused', status);
+			});
+			expect(result, String(status)).toEqual({ done: [{ key: 'a', checked: true }], list: null, refused: 1, offline: false });
+		}
+		// A login page, a timeout, a proxy limit and a rate limit say nothing about the check.
+		for (const status of [401, 403, 408, 413, 429, 502]) {
+			const result = await flushQueue([{ key: 'a', checked: true }], async () => {
+				throw new ListRequestError('Not now', status);
+			});
+			expect(result, String(status)).toEqual({ done: [], list: null, refused: 0, offline: true });
+		}
+	});
+
 	it('runs again after a run that finished without awaiting (the empty-queue case)', async () => {
 		let runs = 0;
 		const flush = singleFlight(async () => {

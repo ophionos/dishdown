@@ -51,12 +51,19 @@ export function fromFilter(f: FieldFilter): DraftFilter {
 }
 
 /** An empty box is not 0: NaN fails the check. */
-function num(text: string): number {
-	return text.trim() === '' ? Number.NaN : Number(text);
+// bind:value on <input type="number"> stores a number (null when empty), not
+// text, although DraftFilter says string: read every input value through this.
+function text(value: unknown): string {
+	return value === null || value === undefined ? '' : String(value).trim();
 }
 
-function numberOrText(text: string, type: FilterableType): unknown {
-	const t = text.trim();
+function num(value: unknown): number {
+	const t = text(value);
+	return t === '' ? Number.NaN : Number(t);
+}
+
+function numberOrText(value: unknown, type: FilterableType): unknown {
+	const t = text(value);
 	if (type === 'number') return num(t);
 	if (type === 'boolean') return t === 'true' ? true : t === 'false' ? false : t;
 	return t;
@@ -77,16 +84,16 @@ export function toFilter(d: DraftFilter, fields: readonly ModeField[]): FieldFil
 			value = num(d.a);
 			break;
 		case 'between':
-			value = type === 'date' ? [d.a.trim(), d.b.trim()] : [num(d.a), num(d.b)];
+			value = type === 'date' ? [text(d.a), text(d.b)] : [num(d.a), num(d.b)];
 			break;
 		case 'one-of':
-			value = d.a
+			value = text(d.a)
 				.split(',')
 				.map((s) => s.trim())
 				.filter((s) => s !== '');
 			break;
 		default:
-			value = needsValue(d.operator) ? d.a.trim() : null;
+			value = needsValue(d.operator) ? text(d.a) : null;
 	}
 	return parseFilter({ field: d.field, operator: d.operator, value });
 }

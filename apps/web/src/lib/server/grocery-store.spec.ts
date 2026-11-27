@@ -236,3 +236,31 @@ describe('changeStream (SSE)', () => {
 		expect(app.grocery.subscriberCount).toBe(base);
 	});
 });
+
+describe('GroceryStore: request ids', () => {
+	const ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+
+	it('applies an add once when its request is sent again', () => {
+		apply({ op: 'add', text: '2 cebola', requestId: ID });
+		const again = apply({ op: 'add', text: '2 cebola', requestId: ID });
+		expect(item(again, CEBOLA)?.quantity).toBe(2);
+	});
+
+	it('applies two adds with different ids, and adds without an id, every time', () => {
+		apply({ op: 'add', text: '1 cebola', requestId: ID });
+		apply({ op: 'add', text: '1 cebola', requestId: `${ID}x` });
+		apply({ op: 'add', text: '1 cebola' });
+		expect(item(apply({ op: 'add', text: '1 cebola' }), CEBOLA)?.quantity).toBe(4);
+	});
+
+	it('forgets the id of a refused add, so it can be sent again', () => {
+		expect(() => app.grocery.apply({ op: 'add', text: '2 kg', requestId: ID }, null)).toThrow(/item name/);
+		expect(item(apply({ op: 'add', text: '2 cebola', requestId: ID }), CEBOLA)?.quantity).toBe(2);
+	});
+
+	it('parses and checks the request id', () => {
+		expect(parseListOp({ op: 'add', text: 'ovos', requestId: ID })).toEqual({ op: 'add', text: 'ovos', requestId: ID });
+		expect(parseListOp({ op: 'add', text: 'ovos', requestId: 'short' })).toMatch(/requestId/);
+		expect(parseListOp({ op: 'add', text: 'ovos', requestId: 12 })).toMatch(/requestId/);
+	});
+});

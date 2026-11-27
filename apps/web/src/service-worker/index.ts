@@ -15,7 +15,9 @@
  * - The saved `/list` and `/plan` pages are refreshed after every accepted
  *   change to the list or the plan (the plan writes list rows too), and after a
  *   newer `/list/__data.json` arrives. Otherwise an offline reload would show
- *   them as they were at the first visit.
+ *   them as they were at the first visit. `/plan?week=` for this week and next
+ *   week (by the device's date) is saved with them. A saved copy of another
+ *   week never answers for a week (`searchSelectsData`).
  * - The editor pages (`/new`, `/recipes/x/edit`) are never saved: a form from
  *   a saved copy would edit an old version of the note. After an edit or a
  *   create, the index and the recipe page are saved afresh; after a rename,
@@ -25,6 +27,7 @@
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
+import { addDays, mondayOf, todayPlanDate } from '@dishdown/core';
 
 const SHELL_CACHE = `dishdown-shell-${version}`;
 const PAGE_CACHE = `dishdown-pages-${version}`;
@@ -152,6 +155,28 @@ function pageNodeLoaded(url: URL): boolean {
 	return invalidated === null || invalidated.endsWith('1');
 }
 
+/**
+ * True when the query string chooses the data, so a saved copy for another
+ * query is a different page: `/plan?week=` (and its `__data.json`). Another
+ * week's copy would show that week under this URL, and its "Next week" link
+ * would lead back to it. Elsewhere the query is read on the client
+ * (`?scale=`, the gallery filters), and any saved copy of the path will do.
+ */
+function searchSelectsData(url: URL): boolean {
+	const page = url.pathname.replace(/\/__data\.json$/, '');
+	return page === '/plan' && url.searchParams.has('week');
+}
+
+/**
+ * `/plan` and the plan pages for this week and next week, by the device's
+ * date. The plan links use `?week=`, so the bare `/plan` alone does not answer
+ * them offline.
+ */
+function planPaths(): string[] {
+	const monday = mondayOf(todayPlanDate());
+	return ['/plan', `/plan?week=${monday}`, `/plan?week=${addDays(monday, 7)}`];
+}
+
 async function networkFirst(event: FetchEvent, request: Request, url: URL): Promise<Response> {
 	const cache = await caches.open(PAGE_CACHE);
 	const key = pageKey(url);
@@ -172,7 +197,7 @@ async function networkFirst(event: FetchEvent, request: Request, url: URL): Prom
 	try {
 		return await withTimeout(network, NETWORK_TIMEOUT_MS);
 	} catch {
-		const saved = (await cache.match(key)) ?? (await cache.match(key, { ignoreSearch: true }));
+		const saved = (await cache.match(key)) ?? (searchSelectsData(url) ? undefined : await cache.match(key, { ignoreSearch: true }));
 		if (saved) return saved;
 		try {
 			// Nothing saved: wait for a slow network after all.
@@ -235,8 +260,12 @@ function offlineResponse(request: Request, url: URL): Response {
 }
 
 /** `/recipes/x` → `/recipes/x/__data.json`, `/` → `/__data.json`. */
+/** `/plan?week=x` -> `/plan/__data.json?week=x`. */
 function dataPath(page: string): string {
-	return page === '/' ? '/__data.json' : `${page}/__data.json`;
+	const q = page.indexOf('?');
+	const path = q === -1 ? page : page.slice(0, q);
+	const search = q === -1 ? '' : page.slice(q);
+	return `${path === '/' ? '' : path}/__data.json${search}`;
 }
 
 /** Fetches and saves one page or data URL. Failures are ignored: the old copy stays. */
@@ -267,7 +296,7 @@ function refreshPages(): Promise<void> {
 		const cache = await caches.open(PAGE_CACHE);
 		do {
 			refreshAgain = false;
-			for (const path of ['/list', '/plan']) {
+			for (const path of ['/list', ...planPaths()]) {
 				await save(cache, path);
 				await save(cache, dataPath(path));
 			}
@@ -324,7 +353,7 @@ function warm(force: boolean): Promise<void> {
 		const res = await fetch('/api/offline-pages', { cache: 'no-store' });
 		if (!res.ok) return;
 		const { pages } = (await res.json()) as { pages: string[] };
-		const urls = pages.flatMap((p) => [p, dataPath(p)]);
+		const urls = [...new Set([...pages, ...planPaths()])].flatMap((p) => [p, dataPath(p)]);
 		let next = 0;
 		const worker = async () => {
 			while (next < urls.length) await save(cache, urls[next++]!);
