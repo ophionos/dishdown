@@ -1,94 +1,120 @@
 # Dishdown: Redom Kitchen
 
-A self-hosted web app for Markdown recipes, dated meal plans and a pt-PT shopping list.
-The recipes are plain Markdown files on disk.
+A self-hosted recipe app where **your recipes stay plain Markdown files**. Dishdown reads
+a folder of notes (an Obsidian vault works), and adds a phone-friendly recipe view, a dated
+meal plan, a merged shopping list that works offline, and import from recipe sites.
 
-## Status
+> **Status:** early, and in daily use by one household. There is no tagged release yet;
+> the `main` image is the newest build. Expect changes.
 
-These parts work (`DESIGN.md` §11 steps 3 to 6e):
+**Dishdown** is dish + Markdown. **Redom Kitchen** is a Portuguese play on words:
+*(Re)stos de (On)tem*, "yesterday's leftovers", said quickly, sounds like "Redom".
 
-- a recipe gallery with search, tag and folder filters, and sorting;
-- a recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
-  ingredient checkboxes;
-- timers started from duration phrases in the steps ("cozer 10 minutos", "bake for
-  25-30 minutes"). Several can run at once. They survive navigation and a reload;
-- cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or
-  localhost) and enlarges the text.
+## Why another recipe app
 
-- a shopping list (`/list`): add a recipe from its page at the current scale, or type an
-  item ("2 kg batatas"). The same ingredient from several recipes becomes one line. Items
-  are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe. Check-offs
-  appear on other open devices at once (Server-Sent Events). "Copy" puts the list on the
-  clipboard as text.
+- **Your files are the database.** Recipes are Markdown notes with YAML frontmatter, in
+  folders you choose. Edit them in Dishdown, in Obsidian, or in any text editor. Dishdown
+  rewrites only the lines it changes, so the rest of a note keeps its bytes.
+- **Meal plans with real dates.** Each meal can have a time window (`13h30~15h`) or "not at
+  home". Dishdown warns when a recipe does not fit, and the suggester leaves out recipes
+  that take too long.
+- **Leftovers on purpose.** Mark a dinner as "Redom" to cook extra: the next day's lunch
+  becomes the leftovers, and the shopping list buys for both.
+- **A shopping list in your recipes' language.** A rule-based parser with per-language
+  vocabularies reads the ingredient lines, merges the same ingredient from several recipes,
+  and groups the list by supermarket aisle. It speaks English and European Portuguese
+  today; a new language is a set of locale files, not a new parser. Many recipe apps parse
+  English only.
+- **Small and offline-first.** One Node process with SQLite, about 80 MiB of memory. The
+  recipes, the list and this week's plan stay available with no connection, and check-offs
+  sync when it returns.
 
-- offline use: a service worker saves the app, every recipe page, the shopping list and
-  the meal plan of the current week.
-  Images are saved after they are viewed once. With no connection, saved pages open and
-  check-offs still work. They are saved on the device and sent when the connection
-  returns. Adding or removing items needs a connection. A service worker runs only over
-  HTTPS or on `localhost`, so serve it with `tailscale serve` or another HTTPS proxy.
-  The web manifest has only an SVG icon: Chrome can install the app, but iOS needs a PNG
-  icon, which is not there yet.
+Mealie and Tandoor are good apps with their own databases. Dishdown is for people who want
+the Markdown files to stay the source of truth.
 
-- cook history on each recipe page: "Mark as cooked" with a date, a note and a photo.
-  The browser shrinks the photo to a JPEG under 512 KB before upload. The history is
-  stored in the note's frontmatter, so it stays with the recipe. A photo file is deleted
-  when its entry is deleted or its photo is replaced. The plugin's `## Cook History` body
-  section is hidden on the page when the frontmatter has a history.
+## Features
 
-- a meal plan (`/plan`), one week at a time. Each day has the configured meal types
-  (Almoço and Jantar for `pt-PT`), each with an optional time window (`13h30~15h`) or
-  "not at home". A recipe that takes longer than its window gets a warning. A "Redom"
-  meal makes extra portions: the next day gets a leftovers entry, or the unscheduled
-  queue when nobody is at home then. "Add to list" puts the planned recipes of a date
-  range on the shopping list, with the extra portions included.
-  "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
-  recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
-  the `favorite` field. Recipes longer than that meal's time window are left out.
-  `/settings` edits the modes: add one, change its filters and scoring rules, reorder,
-  delete, or pick the default. A built-in mode can be reset but not deleted.
+- **Recipes:** gallery with search and filters, servings scaler, step timers from phrases
+  like "bake for 25-30 minutes", cook mode that keeps the screen on, cook history with
+  photos.
+- **Editing:** a structured form or a Markdown editor, new recipes, renames that keep the
+  plan and list intact.
+- **Import:** from a web address (schema.org data and rules for Portuguese sites), pasted
+  text, schema.org JSON files and Mealie exports.
+- **Planning:** a weekly view of dated meals, time windows, leftovers, and a suggester with
+  editable modes ("Find new recipes", "Rediscover favorites").
+- **Shopping list:** merged and grouped by aisle, live check-offs across devices, offline
+  check-offs.
+- **Sharing:** read-only links to one recipe, with an expiry and revoke.
+- **Interface:** English and European Portuguese; System, Light, Dark, AMOLED and eInk
+  themes.
+- **Sign-in (optional):** a shared password, or the user from a reverse proxy such as
+  `tailscale serve`.
 
-- recipe editing: "Edit" on a recipe page opens a form with the times, servings,
-  ingredients, steps, notes, image and nutrition. A section is a list with one item per
-  line and `## Name` lines for groups. Only the changed parts of the note are rewritten,
-  so the rest of the file keeps its bytes and line endings. RecipeMD notes are edited
-  the same way. "Edit as Markdown" (CodeMirror) edits the whole note. A save is refused
-  when the file changed since the page opened (in Obsidian or a sync tool, for example).
-  An optional rename changes the file name and keeps the recipe on the plan and the
-  list. Links in other notes are not changed. "New recipe" on the gallery creates a note
-  in a folder, in RecipeMD format by default. Editing needs a connection.
-- recipe import: the New recipe form reads a recipe from a web address (pages with
-  schema.org Recipe data, which most recipe sites have, and YouTube or TikTok
-  descriptions) or from pasted text, with the Portuguese section words. A page without
-  recipe data is read as text, with a warning to check every field. The form shows
-  the result to check before the note is created. The image is saved into `images/`.
-  Import reads only public addresses (no local network), with limits of 5 MB and 15 s.
+[`docs/features.md`](docs/features.md) describes each part in detail.
 
-- file import: `/import` (linked from New recipe) reads schema.org JSON files and Mealie
-  recipe exports (`.json`, or a `.zip` with its image) in the browser. It shows how many
-  recipes it found, then creates them one by one in a folder you choose. A taken name is
-  skipped, or kept with a number ("Name (2)"). One recipe can open in the New recipe form
-  to check first. A Mealie full backup is refused.
-- share links: "Share" on a recipe page makes a public, read-only address
-  (`/s/<random token>`) for that one recipe. A link expires after 1 day, 7 days or 30
-  days, or never, and can be revoked on the recipe page or on `/settings`. The shared
-  page has the recipe with scaling and timers. It has no cook history, no way into the
-  rest of the app, and it serves only that recipe's images. Anyone who has the address
-  can read the recipe, so treat it like a password.
+## A recipe note
 
-- sign-in (optional): a shared password (`basic`), or the user from a reverse proxy
-  such as `tailscale serve` (`header`). See "Authentication" below.
+Dishdown reads [RecipeMD](https://recipemd.org/) notes (`---` dividers) and notes with
+`## Ingredients` / `## Instructions` headings:
 
-`DESIGN.md` is the specification and holds the plan of work.
+```markdown
+---
+tags:
+  - Food
+  - Meat
+servings: "4"
+prepTime: 15
+cookTime: 35
+---
+# Weeknight Chicken Curry
 
-## Layout
+A mild curry from the store cupboard. Serve it with [[Sides/Fluffy Basmati Rice]].
 
-- `packages/core`: the domain logic. Pure TypeScript, no framework. One runtime
-  dependency (`yaml`).
-- `apps/web`: the SvelteKit 3 app (`adapter-node`). It serves the UI and the API from one
-  Node process.
-- `examples/en` and `examples/pt-PT`: a few synthetic recipes in English and in European
-  Portuguese, each a complete data folder. The server specs use `examples/pt-PT`.
+---
+
+- *2 tbsp* sunflower oil
+- *1* onion (finely chopped)
+- *600 g* chicken thighs
+- Salt to taste
+
+---
+
+1. Fry the onion for 8 minutes, until soft and golden.
+2. Add the chicken and simmer for 20-25 minutes.
+```
+
+More examples are in [`examples/en`](examples/en) and [`examples/pt-PT`](examples/pt-PT).
+
+## Try it
+
+### With Docker
+
+The image `ghcr.io/ophionos/dishdown` runs on `linux/amd64` and `linux/arm64` (a
+Raspberry Pi 4 or 5 with a 64-bit OS).
+
+```sh
+mkdir -p data/recipes data/images
+cp your-recipes/*.md data/recipes/      # or start empty and use "New recipe"
+sudo chown -R 1000:1000 data            # the image runs as uid 1000
+docker run -d --name dishdown -p 127.0.0.1:3000:3000 -v "$PWD/data:/data" \
+  -e TZ=Europe/Lisbon ghcr.io/ophionos/dishdown:main
+```
+
+Then open <http://localhost:3000>. For a lasting setup, use [`compose.yaml`](compose.yaml)
+and see "Docker" below.
+
+### From source
+
+Node 26 is required.
+
+```sh
+git clone https://github.com/ophionos/dishdown.git
+cd dishdown
+npm install
+npm run dev        # English example recipes
+npm run dev:pt     # Portuguese example recipes, pt-PT parsing
+```
 
 ## Recipes on disk
 
@@ -96,21 +122,23 @@ These parts work (`DESIGN.md` §11 steps 3 to 6e):
 $DISHDOWN_DATA_DIR/
   recipes/**/*.md   one recipe per file; subfolders are allowed
   images/           images referenced from the notes (they can also sit next to a note)
-  dishdown.db       SQLite: the shopping list (created at startup)
+  dishdown.db       SQLite: the meal plan, the shopping list, settings and share links
 ```
 
-Back up the whole folder, with the server stopped. While it runs, SQLite keeps recent
-writes in `dishdown.db-wal`, so a plain file copy can miss them or catch a half-written
-page. For a backup without a stop, use `sqlite3 dishdown.db ".backup backup.db"`.
-Dishdown writes to `recipes/` only to change a recipe's cook history, and then only the
-frontmatter: the `cookHistory` list, `lastMade` and the cooked count. Every other line stays
-as it was. A write goes to a temp file first and then replaces the note. Cook photos go
-to `images/cooked/`.
+Dishdown writes to `recipes/` when you edit, create, rename or import a recipe, and when
+you add cook history (the `cookHistory` list, `lastMade` and the cooked count in the
+frontmatter). An edit rewrites only the lines it changes. A write goes to a temp file first
+and then replaces the note. Cook photos go to `images/cooked/`, imported images to
+`images/imported/`.
 
-Both formats work: RecipeMD (`---` dividers) and heading-based notes (`## Ingredients` /
-`## Instructions`). The server watches the folder, so new or changed files show up after a
-page reload. If the `recipes/` folder did not exist when the server started, restart the
-server once after you create it.
+The server watches the folder, so new or changed files show up after a page reload. If the
+`recipes/` folder did not exist when the server started, restart the server once after you
+create it.
+
+**Backups.** Back up the whole folder, with the server stopped. While it runs, SQLite keeps
+recent writes in `dishdown.db-wal`, so a plain file copy can miss them or catch a
+half-written page. For a backup without a stop, use
+`sqlite3 dishdown.db ".backup backup.db"`.
 
 ## Configuration
 
@@ -119,6 +147,7 @@ server once after you create it.
 | `DISHDOWN_DATA_DIR` | `./data` (from the working directory) | Folder that holds `recipes/`, `images/` and `dishdown.db` |
 | `DISHDOWN_LOCALE` | `en` | Recipe language for parsing and number format: `en` or `pt-PT`. Another value stops the server at startup |
 | `DISHDOWN_LANGUAGE` | `en` | Default UI language: `en` or `pt-PT`. Each device can pick another on `/settings`. Another value stops the server at startup |
+| `TZ` | the system's | Time zone for "today" on the meal plan |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address (`adapter-node`) |
 | `BODY_SIZE_LIMIT` | `512K` | Largest request body (`adapter-node`). Cook photos are resized to fit the default; the server refuses a photo above 512 KB in any case |
 | `DISHDOWN_AUTH` | `none` | `none`, `basic` or `header` (see "Authentication"). Another value stops the server at startup |
@@ -168,47 +197,14 @@ When the signed-in user on a device changes, Dishdown deletes the earlier user's
 pages and unsent check-offs on that device. There is no sign-out button: sign out at the
 proxy, or close the browser in `basic` mode.
 
-## Development
-
-Node 26 is required (see `.nvmrc`). `.npmrc` sets `engine-strict=true`, so another
-version fails `npm install`.
-
-```sh
-npm install
-npm run dev              # dev server with the English examples (examples/en), locale en
-npm run dev:pt           # the Portuguese examples (examples/pt-PT), DISHDOWN_LOCALE=pt-PT
-npm run dev -- --port 5174   # extra arguments go to vite
-npm run typecheck        # source: tsc for core, svelte-check and the service worker for web
-npm run typecheck:tests  # tests/ folders, checked separately
-npm test                 # vitest in every workspace
-npm run baselines        # parser baselines over fixtures/corpus/ (skips without it)
-npm run build            # production build into apps/web/build
-```
-
-`npm run dev` sets `DISHDOWN_DATA_DIR` to the example folder of the locale unless you set
-it yourself. The dev server writes to that folder (the database, and notes when you edit
-or mark a recipe as cooked). To keep the examples clean, point `DISHDOWN_DATA_DIR` at a
-copy, and use `git restore examples/` after a test.
-
-## Running the build
-
-`apps/web/build` has no runtime dependencies. It runs with plain Node:
-
-```sh
-DISHDOWN_DATA_DIR=/srv/dishdown/data DISHDOWN_LOCALE=pt-PT PORT=3000 node apps/web/build
-```
-
-`GET /health` answers with JSON (`status`, versions and the recipe count).
-
 ## Docker
 
-The image `ghcr.io/ophionos/dishdown` is built for `linux/amd64` and `linux/arm64`
-(a Raspberry Pi 4 or 5 with a 64-bit OS). Tags:
+Tags of `ghcr.io/ophionos/dishdown`:
 
 - `latest` and `<version>` (for example `0.1.0`): releases.
 - `main` and `sha-<commit>`: the newest build of the `main` branch.
 
-`compose.yaml` in this repository is a starting point:
+[`compose.yaml`](compose.yaml) in this repository is a starting point:
 
 ```sh
 mkdir -p data/recipes data/images
@@ -233,8 +229,53 @@ tailscale serve --bg 3000          # HTTPS on your Tailscale network
 
 Build the image yourself with `docker build -t dishdown .` from the repository root.
 
-## Licence
+## Development
+
+Node 26 is required (see `.nvmrc`). `.npmrc` sets `engine-strict=true`, so another
+version fails `npm install`.
+
+```sh
+npm install
+npm run dev              # dev server with the English examples (examples/en), locale en
+npm run dev:pt           # the Portuguese examples (examples/pt-PT), DISHDOWN_LOCALE=pt-PT
+npm run dev -- --port 5174   # extra arguments go to vite
+npm run typecheck        # source: tsc for core, svelte-check and the service worker for web
+npm run typecheck:tests  # tests/ folders, checked separately
+npm test                 # vitest in every workspace
+npm run baselines        # parser baselines over fixtures/corpus/ (skips without it)
+npm run build            # production build into apps/web/build
+```
+
+`npm run dev` sets `DISHDOWN_DATA_DIR` to the example folder of the locale unless you set
+it yourself. The dev server writes to that folder (the database, and notes when you edit
+or mark a recipe as cooked). To keep the examples clean, point `DISHDOWN_DATA_DIR` at a
+copy, and use `git restore examples/` after a test.
+
+`apps/web/build` has no runtime dependencies. It runs with plain Node:
+
+```sh
+DISHDOWN_DATA_DIR=/srv/dishdown/data DISHDOWN_LOCALE=pt-PT PORT=3000 node apps/web/build
+```
+
+`GET /health` answers with JSON (`status`, versions and the recipe count).
+
+**Layout:**
+
+- `packages/core`: the domain logic. Pure TypeScript, no framework. One runtime
+  dependency (`yaml`).
+- `apps/web`: the SvelteKit 3 app (`adapter-node`). It serves the UI and the API from one
+  Node process.
+- `examples/en` and `examples/pt-PT`: a few synthetic recipes in English and in European
+  Portuguese, each a complete data folder. The server specs use `examples/pt-PT`.
+
+[`DESIGN.md`](DESIGN.md) is the specification and holds the plan of work.
+
+## Origin and licence
+
+Dishdown started as a standalone port of a personal fork of the Obsidian plugin
+[Recipe Box](https://github.com/AdamArcane/obsidian-recipebox), without Obsidian. The
+parser, editor, suggester and importers come from that fork.
 
 Dishdown is licensed under the GNU Affero General Public License v3.0 only
-(`AGPL-3.0-only`). See `LICENSE`. Code adapted from other projects keeps its notice in
-`THIRD_PARTY_NOTICES`.
+(`AGPL-3.0-only`). See [`LICENSE`](LICENSE). Code adapted from other projects keeps its
+notice in [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).

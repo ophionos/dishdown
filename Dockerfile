@@ -29,7 +29,7 @@ RUN npm run build \
 
 FROM node:${NODE_VERSION}-slim
 LABEL org.opencontainers.image.title="Dishdown" \
-	org.opencontainers.image.description="Self-hosted Markdown recipes, dated meal plans and a pt-PT shopping list" \
+	org.opencontainers.image.description="Self-hosted Markdown recipes, dated meal plans and a multi-language shopping list" \
 	org.opencontainers.image.source="https://github.com/ophionos/dishdown" \
 	org.opencontainers.image.licenses="AGPL-3.0-only"
 # SHUTDOWN_TIMEOUT: docker stop sends SIGKILL after 10 s. Open SSE streams keep the

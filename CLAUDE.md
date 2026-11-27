@@ -1,6 +1,7 @@
 # Dishdown
 
-A self-hosted web app for Markdown recipes, dated meal plans and a pt-PT shopping list.
+A self-hosted web app for Markdown recipes, dated meal plans and a multi-language shopping
+list (English and European Portuguese so far).
 Display name: "Dishdown: Redom Kitchen".
 
 ## DESIGN.md is the specification
