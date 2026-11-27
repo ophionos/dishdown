@@ -3,6 +3,7 @@ import { building } from '$app/env';
 import { getApp } from '#lib/server/app-state.ts';
 import { isSharePath } from '#lib/share-types.ts';
 import { peerAddress } from '#lib/server/auth.ts';
+import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 
 /**
  * Runs once before the first request. adapter-node awaits it at startup, so an
@@ -34,7 +35,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	if (result.kind === 'forbidden') return new Response(result.message, { status: 403, headers: NO_STORE_TEXT });
 	event.locals.userId = result.userId;
-	const response = await resolve(event);
+	// The only call of `resolve`: it renders the device's theme into the page (§11 step 7b).
+	// `transformPageChunk` runs on HTML pages only, so other responses are untouched.
+	const theme = parseTheme(event.cookies.get(THEME_COOKIE));
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('%dishdown.theme%', theme)
+	});
 	if (isSharePath(event.url.pathname)) {
 		// The token is in the address: it must not reach another site in a Referer
 		// header (a note can show an external image or link), and no search engine

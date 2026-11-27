@@ -420,6 +420,24 @@ against `npm run dev:pt` on a temp copy with the corpus).
   the read of duration text in notes. Not yet walked through in a browser: offline plan
   weeks on the build, "Not at home" on `/plan`.
 
+§11 step 7b, first part (top bar, list mode, themes) is done, 2026-11-27. Checked in
+Chrome against `npm run dev:pt` on a temp copy of the data. The theme on pages from the
+worker cache was not checked on the build. Translations (the rest of 7b) are next.
+
+- Top bar items use `--control-radius` and `--control-h-s`. Pills (999px) are only
+  for chips, tags and badges.
+- List mode: `lib/client/recipe-view-mode.ts` (localStorage `dishdown.recipes.view.v1`).
+  SSR renders the grid; the stored mode applies after mount. The row cells are always
+  rendered, also when empty, so the columns line up.
+- Themes: `lib/theme.ts` (cookie `dishdown-theme`, `parseTheme`) and
+  `lib/client/theme.svelte.ts` (`applyTheme`). `handle` puts the theme into
+  `%dishdown.theme%` in `app.html` with `transformPageChunk`. An inline script in
+  `app.html` reads the cookie again before paint, for pages from the worker cache.
+- Colour tokens in `app.css` are `light-dark()` values; `color-scheme` picks the side
+  per `data-theme`. AMOLED and eInk override tokens. In eInk `--accent-soft` is white:
+  a "current" or "selected" state needs another mark (see the nav in `+layout.svelte`).
+  Do not add a `prefers-color-scheme` media query: it ignores a forced theme.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

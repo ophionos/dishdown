@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { filterGalleryItems, sortGalleryItems } from '@dishdown/core';
+	import { filterGalleryItems, formatMinutes, sortGalleryItems } from '@dishdown/core';
+	import {
+		browserStorage,
+		readViewMode,
+		writeViewMode,
+		type ViewMode
+	} from '#lib/client/recipe-view-mode.ts';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
@@ -46,6 +52,17 @@
 	);
 
 	let urlTimer: ReturnType<typeof setTimeout> | null = null;
+
+	// The server always renders the grid; the stored mode applies after mount (hydration).
+	let viewMode = $state<ViewMode>('grid');
+	$effect(() => {
+		viewMode = readViewMode(browserStorage());
+	});
+
+	function setViewMode(mode: ViewMode): void {
+		viewMode = mode;
+		writeViewMode(mode, browserStorage());
+	}
 
 	// `location`, not `page.url`: after a shallow URL change, `page.url` can still hold the old URL (seen with replaceState).
 	/** Writes the query to the URL (debounced: Safari limits history calls). */
@@ -153,6 +170,14 @@
 					</select>
 				</div>
 			{/if}
+			<div class="view-toggle" role="group" aria-label="View">
+				<button type="button" aria-pressed={viewMode === 'grid'} onclick={() => setViewMode('grid')}>
+					<Icon name="grid" /> Grid
+				</button>
+				<button type="button" aria-pressed={viewMode === 'list'} onclick={() => setViewMode('list')}>
+					<Icon name="list" /> List
+				</button>
+			</div>
 		</div>
 
 		{#if data.tags.length > 0}
@@ -169,11 +194,31 @@
 		{/if}
 
 		{#if results.length > 0}
-			<ul class="grid" lang={data.locale}>
-				{#each results as recipe (recipe.slug)}
-					<li><RecipeCard {recipe} lang={data.locale} /></li>
-				{/each}
-			</ul>
+			{#if viewMode === 'list'}
+				<ul class="rows" lang={data.locale}>
+					{#each results as recipe (recipe.slug)}
+						<li>
+							<a class="row" href={recipe.href}>
+								<span class="row-title">{recipe.title}</span>
+								<!-- The cells are always there (empty when unknown), so the columns line up. -->
+								<span class="row-folder">{recipe.folder}</span>
+								<span class="row-time">
+									{#if recipe.totalTime}<Icon name="clock" /> <span class="visually-hidden">Total time</span>{formatMinutes(recipe.totalTime)}{/if}
+								</span>
+								<span class="row-last">
+									{#if recipe.meta.lastMade}<span class="row-last-label">Last made</span> {recipe.meta.lastMade}{/if}
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<ul class="grid" lang={data.locale}>
+					{#each results as recipe (recipe.slug)}
+						<li><RecipeCard {recipe} lang={data.locale} /></li>
+					{/each}
+				</ul>
+			{/if}
 		{:else}
 			<section class="empty small" aria-labelledby="nomatch-title">
 				<h2 id="nomatch-title">No recipes match</h2>
@@ -260,6 +305,119 @@
 		color: var(--text-muted);
 		font-size: 0.9rem;
 		font-weight: 550;
+	}
+
+	.view-toggle {
+		display: inline-flex;
+		margin-left: auto;
+	}
+
+	.view-toggle button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-height: var(--control-h);
+		padding: 0.35rem 0.8rem;
+		border: 1px solid var(--border-strong);
+		background: var(--surface);
+		color: var(--text-muted);
+		font-weight: 550;
+		cursor: pointer;
+	}
+
+	.view-toggle button:first-child {
+		border-radius: var(--control-radius) 0 0 var(--control-radius);
+	}
+
+	.view-toggle button:last-child {
+		margin-left: -1px;
+		border-radius: 0 var(--control-radius) var(--control-radius) 0;
+	}
+
+	.view-toggle button:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.view-toggle button[aria-pressed='true'] {
+		background: var(--text);
+		border-color: var(--text);
+		color: var(--bg);
+		position: relative;
+	}
+
+	.rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		overflow: hidden;
+	}
+
+	.rows li + li {
+		border-top: 1px solid var(--border);
+	}
+
+	.row {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.15rem 1rem;
+		padding: 0.6rem 0.9rem;
+		color: var(--text);
+		text-decoration: none;
+	}
+
+	.row:hover {
+		background: var(--surface-2);
+	}
+
+	.row-title {
+		flex: 1 1 14rem;
+		min-width: 0;
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+
+	.row-folder,
+	.row-last {
+		color: var(--text-muted);
+		font-size: 0.9rem;
+	}
+
+	.row-time {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--text-muted);
+		font-size: 0.9rem;
+		white-space: nowrap;
+	}
+
+	@media (min-width: 30.01rem) {
+		.row-folder {
+			flex: 0 0 9rem;
+		}
+
+		.row-time {
+			flex: 0 0 5rem;
+		}
+
+		.row-last {
+			flex: 0 0 9rem;
+			text-align: right;
+		}
+
+		.row-last-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
 	}
 
 	.tag-filter {

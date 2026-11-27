@@ -116,9 +116,22 @@
 		height: 100%;
 		display: grid;
 		place-items: center;
+		/* light-dark() follows the theme's color-scheme (app.css), not the OS. */
 		background:
-			radial-gradient(circle at 30% 25%, hsl(var(--hue) 55% 88% / 0.9), transparent 60%),
-			linear-gradient(135deg, hsl(var(--hue) 40% 82%), hsl(calc(var(--hue) + 40) 45% 74%));
+			radial-gradient(
+				circle at 30% 25%,
+				light-dark(hsl(var(--hue) 55% 88% / 0.9), hsl(var(--hue) 35% 32% / 0.9)),
+				transparent 60%
+			),
+			linear-gradient(
+				135deg,
+				light-dark(hsl(var(--hue) 40% 82%), hsl(var(--hue) 25% 22%)),
+				light-dark(hsl(calc(var(--hue) + 40) 45% 74%), hsl(calc(var(--hue) + 40) 25% 18%))
+			);
+	}
+
+	:global(:root[data-theme='eink']) .placeholder {
+		filter: grayscale(1);
 	}
 
 	.placeholder span {
@@ -127,25 +140,11 @@
 		width: 4.5rem;
 		height: 4.5rem;
 		border-radius: 50%;
-		background: rgb(255 255 255 / 0.55);
-		box-shadow: inset 0 0 0 6px rgb(255 255 255 / 0.35);
-		color: hsl(var(--hue) 35% 28%);
+		background: light-dark(rgb(255 255 255 / 0.55), rgb(0 0 0 / 0.25));
+		box-shadow: inset 0 0 0 6px light-dark(rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.06));
+		color: light-dark(hsl(var(--hue) 35% 28%), hsl(var(--hue) 45% 80%));
 		font-size: 2rem;
 		font-weight: 700;
-	}
-
-	@media (prefers-color-scheme: dark) {
-		.placeholder {
-			background:
-				radial-gradient(circle at 30% 25%, hsl(var(--hue) 35% 32% / 0.9), transparent 60%),
-				linear-gradient(135deg, hsl(var(--hue) 25% 22%), hsl(calc(var(--hue) + 40) 25% 18%));
-		}
-
-		.placeholder span {
-			background: rgb(0 0 0 / 0.25);
-			box-shadow: inset 0 0 0 6px rgb(255 255 255 / 0.06);
-			color: hsl(var(--hue) 45% 80%);
-		}
 	}
 
 	.fav {

@@ -1,6 +1,13 @@
 /*
  * Global tokens and base styles. Components use scoped styles and these
- * custom properties. Light and dark themes follow prefers-color-scheme.
+ * custom properties.
+ *
+ * Themes (DESIGN.md §11 step 7b): `<html data-theme>` is system (the default),
+ * light, dark, amoled or eink. Each colour token that differs between light and
+ * dark is one `light-dark(light, dark)`, so there is one list of tokens. The
+ * `color-scheme` of the theme picks the side: `light dark` (system) follows the
+ * OS setting, `light` and `dark` force it. AMOLED and eInk override a few tokens
+ * at the end of the token section.
  */
 :root {
 	color-scheme: light dark;
@@ -8,25 +15,26 @@
 	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
 	--font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
 
-	--bg: #faf7f2;
-	--surface: #ffffff;
-	--surface-2: #f3eee6;
-	--surface-3: #e9e2d6;
-	--text: #22201c;
-	--text-muted: #625b52;
-	--border: #e2dace;
-	--border-strong: #c9bfb0;
-	--accent: #a3401b;
-	--accent-hover: #86330f;
-	--accent-soft: #f7e4d9;
-	--on-accent: #ffffff;
-	--herb: #3f6b3a;
-	--herb-soft: #e3eedc;
-	--warn: #7a5200;
-	--warn-soft: #fbefd0;
-	--done: #b3261e;
-	--done-soft: #fde3df;
-	--focus: #1f5fbf;
+	/* light-dark(light, dark). Keep `--bg` of each theme in lib/theme.ts (THEME_COLORS). */
+	--bg: light-dark(#faf7f2, #161412);
+	--surface: light-dark(#ffffff, #201d1a);
+	--surface-2: light-dark(#f3eee6, #292521);
+	--surface-3: light-dark(#e9e2d6, #35302a);
+	--text: light-dark(#22201c, #eee8e0);
+	--text-muted: light-dark(#625b52, #b0a79c);
+	--border: light-dark(#e2dace, #3a342d);
+	--border-strong: light-dark(#c9bfb0, #554c42);
+	--accent: light-dark(#a3401b, #f0936a);
+	--accent-hover: light-dark(#86330f, #f6ad8b);
+	--accent-soft: light-dark(#f7e4d9, #3d261b);
+	--on-accent: light-dark(#ffffff, #1d120c);
+	--herb: light-dark(#3f6b3a, #a5cf98);
+	--herb-soft: light-dark(#e3eedc, #23321f);
+	--warn: light-dark(#7a5200, #f0c96a);
+	--warn-soft: light-dark(#fbefd0, #3a2f14);
+	--done: light-dark(#b3261e, #ff8a80);
+	--done-soft: light-dark(#fde3df, #45201c);
+	--focus: light-dark(#1f5fbf, #8ab4ff);
 
 	--radius-s: 6px;
 	--radius: 12px;
@@ -36,9 +44,11 @@
 	--control-radius: 8px;
 	--control-h: 2.5rem;
 	--control-h-s: 2.25rem;
-	--shadow-s: 0 1px 2px rgb(60 40 20 / 0.06), 0 1px 3px rgb(60 40 20 / 0.08);
-	--shadow: 0 2px 6px rgb(60 40 20 / 0.06), 0 8px 24px rgb(60 40 20 / 0.08);
-	--shadow-l: 0 8px 32px rgb(40 25 10 / 0.18);
+	--shadow-s: 0 1px 2px light-dark(rgb(60 40 20 / 0.06), rgb(0 0 0 / 0.4)),
+		0 1px 3px light-dark(rgb(60 40 20 / 0.08), transparent);
+	--shadow: 0 2px 6px light-dark(rgb(60 40 20 / 0.06), rgb(0 0 0 / 0.35)),
+		0 8px 24px light-dark(rgb(60 40 20 / 0.08), rgb(0 0 0 / 0.3));
+	--shadow-l: 0 8px 32px light-dark(rgb(40 25 10 / 0.18), rgb(0 0 0 / 0.55));
 
 	--content-max: 72rem;
 	--gutter: clamp(1rem, 4vw, 2rem);
@@ -46,31 +56,73 @@
 	--tray-space: 0px;
 }
 
-@media (prefers-color-scheme: dark) {
-	:root {
-		--bg: #161412;
-		--surface: #201d1a;
-		--surface-2: #292521;
-		--surface-3: #35302a;
-		--text: #eee8e0;
-		--text-muted: #b0a79c;
-		--border: #3a342d;
-		--border-strong: #554c42;
-		--accent: #f0936a;
-		--accent-hover: #f6ad8b;
-		--accent-soft: #3d261b;
-		--on-accent: #1d120c;
-		--herb: #a5cf98;
-		--herb-soft: #23321f;
-		--warn: #f0c96a;
-		--warn-soft: #3a2f14;
-		--done: #ff8a80;
-		--done-soft: #45201c;
-		--focus: #8ab4ff;
-		--shadow-s: 0 1px 2px rgb(0 0 0 / 0.4);
-		--shadow: 0 2px 8px rgb(0 0 0 / 0.35), 0 8px 24px rgb(0 0 0 / 0.3);
-		--shadow-l: 0 8px 32px rgb(0 0 0 / 0.55);
-	}
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+/* The dark tokens, with no grey panels: black pages, near-black cards, kept borders. */
+:root[data-theme='amoled'] {
+	color-scheme: dark;
+	--bg: #000000;
+	--surface: #000000;
+	--surface-2: #0d0d0d;
+	--surface-3: #1a1a1a;
+	--border: #2b2b2b;
+	--border-strong: #5a5a5a;
+	--shadow-s: none;
+	--shadow: none;
+	--shadow-l: none;
+}
+
+/* Black on white, high contrast, no motion, no shadows, grayscale images. */
+:root[data-theme='eink'] {
+	color-scheme: light;
+	--bg: #ffffff;
+	--surface: #ffffff;
+	--surface-2: #f4f4f4;
+	--surface-3: #e6e6e6;
+	--text: #000000;
+	--text-muted: #333333;
+	--border: #555555;
+	--border-strong: #000000;
+	--accent: #000000;
+	--accent-hover: #333333;
+	--accent-soft: #ffffff;
+	--on-accent: #ffffff;
+	--herb: #000000;
+	--herb-soft: #ffffff;
+	--warn: #000000;
+	--warn-soft: #ffffff;
+	--done: #000000;
+	--done-soft: #ffffff;
+	--focus: #000000;
+	--shadow-s: none;
+	--shadow: none;
+	--shadow-l: none;
+}
+
+:root[data-theme='eink'] {
+	scroll-behavior: auto;
+}
+
+:root[data-theme='eink'] *,
+:root[data-theme='eink'] *::before,
+:root[data-theme='eink'] *::after {
+	transition: none !important;
+	animation: none !important;
+}
+
+:root[data-theme='eink'] img {
+	filter: grayscale(1);
+}
+
+:root[data-theme='eink'] ::selection {
+	background: #000000;
+	color: #ffffff;
 }
 
 *,

@@ -6,9 +6,20 @@
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ShareLinks from '#lib/components/ShareLinks.svelte';
+	import { applyTheme, themeChoice } from '#lib/client/theme.svelte.ts';
+	import type { Theme } from '#lib/theme.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const THEME_OPTIONS: { value: Theme; label: string; hint?: string }[] = [
+		{ value: 'system', label: 'System' },
+		{ value: 'light', label: 'Light' },
+		{ value: 'dark', label: 'Dark' },
+		{ value: 'amoled', label: 'AMOLED', hint: 'pure black' },
+		{ value: 'eink', label: 'eInk', hint: 'high contrast, no motion' }
+	];
+	const theme = $derived(themeChoice.chosen ?? data.theme);
 
 	// Writable derived: follows the load data and takes what each POST answers with.
 	let suggester = $derived<ModesData>(data.suggester);
@@ -72,6 +83,27 @@
 
 <div class="page">
 	<h1>Settings</h1>
+
+	<section aria-labelledby="appearance-title">
+		<h2 id="appearance-title">Appearance</h2>
+		<fieldset class="themes">
+			<legend>Theme</legend>
+			<p class="intro">Kept on this device. System follows the setting of your device.</p>
+			{#each THEME_OPTIONS as option (option.value)}
+				<label class="theme-option">
+					<input
+						type="radio"
+						name="theme"
+						value={option.value}
+						checked={theme === option.value}
+						onchange={() => applyTheme(option.value)}
+					/>
+					<span>{option.label}</span>
+					{#if option.hint}<span class="hint">{option.hint}</span>{/if}
+				</label>
+			{/each}
+		</fieldset>
+	</section>
 
 	<section aria-labelledby="modes-title">
 		<h2 id="modes-title">Suggester modes</h2>
@@ -197,6 +229,58 @@
 
 	.shares {
 		margin-top: 2.5rem;
+	}
+
+	section + section {
+		margin-top: 2.5rem;
+	}
+
+	.themes {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		display: grid;
+		gap: 0.4rem;
+	}
+
+	.themes legend {
+		padding: 0;
+		font-weight: 650;
+	}
+
+	.themes .intro {
+		margin: 0.2rem 0 0.4rem;
+	}
+
+	.theme-option {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--control-h-s);
+		padding: 0 0.85rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--control-radius);
+		background: var(--surface);
+		cursor: pointer;
+	}
+
+	.theme-option:has(input:checked) {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+
+	.theme-option:has(input:focus-visible) {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+
+	.theme-option input {
+		margin: 0;
+	}
+
+	.hint {
+		color: var(--text-muted);
+		font-size: 0.85rem;
 	}
 
 	.intro {

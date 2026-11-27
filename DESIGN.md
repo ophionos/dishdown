@@ -507,6 +507,20 @@ New in Dishdown:
        data.
      - The layout data carries the user id. The device keeps the last one in
        localStorage `dishdown.user.v1`.
+7b. Interface work from the user's first walkthrough (2026-11-27). **Decided** (user,
+   2026-11-27): this comes before step 8, so the first image has it.
+   - The top bar menu items have the shape of every other control: `--control-radius`
+     and `--control-h-s`, with the label centered (they were pills, 2 px off center).
+   - Recipes view: a Grid/List toggle next to the filters. List mode is compact rows:
+     title, folder, total time, last made. The choice is per device (localStorage).
+   - Themes: System (the default), Light, Dark, AMOLED and eInk, chosen on
+     `/settings`, per device. The choice is a cookie, so the server renders the theme
+     and the page does not flash. AMOLED: a pure black background and no grey panels.
+     eInk: black on white, high contrast, no transitions, no shadows, grayscale images.
+   - UI language, separate from the locale. `DISHDOWN_LOCALE` stays the parsing and
+     grocery locale. A new `DISHDOWN_LANGUAGE` sets the default UI language (default
+     `en`; an unknown value stops the server). `/settings` lets a device pick another,
+     kept in a cookie. The first languages are `en` and `pt-PT`.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.
 

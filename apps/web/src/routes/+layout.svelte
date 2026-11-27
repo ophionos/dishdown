@@ -7,9 +7,14 @@
 	import TimerTray from '#lib/components/TimerTray.svelte';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { isSharePath } from '#lib/share-types.ts';
+	import { THEME_COLORS } from '#lib/theme.ts';
+	import { themeChoice } from '#lib/client/theme.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	// The device's theme (step 7b): the server's cookie value, or the one just chosen on /settings.
+	const theme = $derived(themeChoice.chosen ?? data.theme);
 
 	// Step 7: the offline data of another user goes first (lib/client/user-change.ts).
 	// This runs while the layout starts, before any page's effects, because the list
@@ -54,8 +59,12 @@
 <svelte:head>
 	<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 	{#if !shared}<link rel="manifest" href="/manifest.webmanifest" />{/if}
-	<meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)" />
-	<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)" />
+	{#if theme === 'system'}
+		<meta name="theme-color" content={THEME_COLORS.light} media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content={THEME_COLORS.dark} media="(prefers-color-scheme: dark)" />
+	{:else}
+		<meta name="theme-color" content={THEME_COLORS[theme]} />
+	{/if}
 </svelte:head>
 
 <a class="skip-link" href="#main">Skip to content</a>
@@ -172,13 +181,22 @@
 		padding: 0;
 	}
 
+	/* The same shape as .btn and the fields (bug bash, 2026-11-27): a pill here
+	   next to 8px controls looked out of place, and line-height 1.55 put the
+	   label above the middle. A fixed height and flex centering fix both. */
 	nav a {
-		display: inline-block;
-		padding: 0.45rem 0.85rem;
-		border-radius: 999px;
+		display: inline-flex;
+		align-items: center;
+		height: var(--control-h-s);
+		padding: 0 0.85rem;
+		border-radius: var(--control-radius);
 		color: var(--text-muted);
 		font-weight: 600;
+		line-height: 1.2;
 		text-decoration: none;
+		transition:
+			background-color 0.15s ease,
+			color 0.15s ease;
 	}
 
 	nav a:hover {
@@ -189,6 +207,12 @@
 	nav a[aria-current='page'] {
 		background: var(--accent-soft);
 		color: var(--accent);
+	}
+
+	/* eInk has a white --accent-soft, so the current item needs another mark. */
+	:global([data-theme='eink']) nav a[aria-current='page'] {
+		background: var(--text);
+		color: var(--bg);
 	}
 
 	main {
@@ -227,7 +251,7 @@
 		}
 
 		nav a {
-			padding: 0.45rem 0.6rem;
+			padding: 0 0.6rem;
 		}
 	}
 </style>
