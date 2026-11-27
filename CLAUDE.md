@@ -16,7 +16,7 @@ traps already found in the code this project ports.
 ## State
 
 §11 step 1 (scaffold, without Docker) is built and verified locally, 2026-11-09. The
-scaffold was committed on `main` as `3bbc69a` (SvelteKit 2), then moved to SvelteKit 3 with
+scaffold was committed on `main` as `dece111` (SvelteKit 2), then moved to SvelteKit 3 with
 `npx sv migrate sveltekit-3`. There is no remote yet; it will be the public
 `ophionos/dishdown`. The user confirmed §4 (npm workspaces,
 Node 26), §7 and the AGPL-3.0 licence. Docker is §11 step 8.
@@ -39,7 +39,7 @@ plugin with 0 differences on all 677 corpus lines.
   them give the 677 lines. The 71st uses `## Ingredientes`, which the plugin harness also
   skipped. The result matches the plugin: 510 / 376 / 0 cup / 0 q.b. / 364 keys.
 
-§11 step 3 (read-only app) is done and committed (`97110fb`), 2026-11-09. It has the
+§11 step 3 (read-only app) is done and committed (`1466c47`), 2026-11-09. It has the
 recipe index, the gallery, the recipe page, scaling, timers and cook mode.
 
 - Env: `DISHDOWN_DATA_DIR` (default `./data` from the working directory; recipes in
@@ -68,7 +68,7 @@ recipe index, the gallery, the recipe page, scaling, timers and cook mode.
   `hydration_mismatch` is logged only in dev, so check hydration with `npm run dev`.
 
 §11 step 4a (shopping list, without the service worker) is done and committed
-(`9007e6d`), 2026-11-09. Its client code was then checked in headless Chrome against
+(`1f0845b`), 2026-11-09. Its client code was then checked in headless Chrome against
 `npm run dev:pt`: the "Add to list" dialog, check-offs, live updates between two tabs,
 grouping, and no hydration warnings.
 
@@ -99,7 +99,7 @@ grouping, and no hydration warnings.
   review the per-category list when you change the table.
 
 §11 step 4b (service worker, offline cache, offline check-off queue) is done and
-committed (`1129299`), 2026-11-09. Verified in headless Chrome against `node apps/web/build`
+committed (`da29514`), 2026-11-09. Verified in headless Chrome against `node apps/web/build`
 with the server stopped and restarted (the reliable way to go offline: CDP offline
 emulation does not cover the worker's own requests).
 
@@ -132,7 +132,7 @@ emulation does not cover the worker's own requests).
 - A change of the signed-in user clears the `dishdown-pages-*` caches and the queue
   (step 7, `lib/client/user-change.ts`).
 
-§11 step 5 (dated meal plan, time windows, Redom) is done and committed (`abb8fe3`),
+§11 step 5 (dated meal plan, time windows, Redom) is done and committed (`cb5537d`),
 2026-11-09. Checked in headless Chrome against `npm run dev:pt` (no hydration warnings) and
 offline against the build.
 
