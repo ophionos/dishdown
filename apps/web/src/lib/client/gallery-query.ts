@@ -9,21 +9,23 @@ import {
 	type GallerySortField
 } from '@dishdown/core';
 
+export type SortId = 'title' | 'title-desc' | 'newest' | 'oldest' | 'modified' | 'rating';
+
 export interface SortOption {
-	id: string;
-	label: string;
+	/** Also the key of the label in the UI text (`recipes.sorts`). */
+	id: SortId;
 	field: GallerySortField;
 	direction: GallerySortDirection;
 }
 
 /** The sort choices of the gallery's select. The first is the default. */
 export const SORT_OPTIONS: readonly SortOption[] = [
-	{ id: 'title', label: 'Title A–Z', field: 'title', direction: 'asc' },
-	{ id: 'title-desc', label: 'Title Z–A', field: 'title', direction: 'desc' },
-	{ id: 'newest', label: 'Newest first', field: 'date-added', direction: 'desc' },
-	{ id: 'oldest', label: 'Oldest first', field: 'date-added', direction: 'asc' },
-	{ id: 'modified', label: 'Recently changed', field: 'date-modified', direction: 'desc' },
-	{ id: 'rating', label: 'Highest rated', field: 'rating', direction: 'desc' }
+	{ id: 'title', field: 'title', direction: 'asc' },
+	{ id: 'title-desc', field: 'title', direction: 'desc' },
+	{ id: 'newest', field: 'date-added', direction: 'desc' },
+	{ id: 'oldest', field: 'date-added', direction: 'asc' },
+	{ id: 'modified', field: 'date-modified', direction: 'desc' },
+	{ id: 'rating', field: 'rating', direction: 'desc' }
 ];
 
 export interface GalleryQuery {

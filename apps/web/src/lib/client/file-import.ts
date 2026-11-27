@@ -20,6 +20,7 @@ import {
 	type ImportProblem,
 	type ImportUnitResult
 } from '@dishdown/core';
+import { messagesFor, type Messages } from '#lib/i18n/index.ts';
 import { MAX_TITLE, type CreateResult } from '#lib/recipe-edit-types.ts';
 import { ListRequestError, postOp } from './grocery-client.ts';
 import { resizePhoto } from './photo-resize.ts';
@@ -37,7 +38,10 @@ export interface ReadResult {
 	warnings: string[];
 }
 
-export async function readPickedFiles(files: readonly File[]): Promise<ReadResult> {
+type ImporterMessages = Messages['importer'];
+const EN = (): ImporterMessages => messagesFor('en').importer;
+
+export async function readPickedFiles(files: readonly File[], m: ImporterMessages = EN()): Promise<ReadResult> {
 	const result: ReadResult = { entries: [], problems: [], warnings: [] };
 	for (const file of files) {
 		const lower = file.name.toLowerCase();
@@ -45,13 +49,13 @@ export async function readPickedFiles(files: readonly File[]): Promise<ReadResul
 			if (lower.endsWith('.zip')) {
 				const bytes = new Uint8Array(await file.arrayBuffer());
 				if (bytes.length > LARGE_ZIP_BYTES) {
-					result.warnings.push(`${file.name} is large (over 100 MB). Reading it may be slow, especially on a phone.`);
+					result.warnings.push(m.zipLarge(file.name));
 				}
 				let unzipped: Record<string, Uint8Array>;
 				try {
 					unzipped = unzipSync(bytes);
 				} catch {
-					result.problems.push({ label: file.name, reason: 'Could not read this zip file.' });
+					result.problems.push({ label: file.name, reason: m.zipUnreadable });
 					continue;
 				}
 				const { entries, problem } = expandZip(file.name, unzipped);
@@ -60,10 +64,10 @@ export async function readPickedFiles(files: readonly File[]): Promise<ReadResul
 			} else if (lower.endsWith('.json')) {
 				result.entries.push({ path: file.name, bytes: new Uint8Array(await file.arrayBuffer()), fromZip: false });
 			} else {
-				result.problems.push({ label: file.name, reason: 'Only .json and .zip files are supported.' });
+				result.problems.push({ label: file.name, reason: m.wrongType });
 			}
 		} catch {
-			result.problems.push({ label: file.name, reason: 'Could not read this file.' });
+			result.problems.push({ label: file.name, reason: m.fileUnreadable });
 		}
 	}
 	return result;
@@ -89,14 +93,14 @@ export interface PreparedImport {
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Groups the files into units and converts each one. A unit that holds no recipe is a problem. */
-export function prepareImport(read: ReadResult): PreparedImport {
+export function prepareImport(read: ReadResult, m: ImporterMessages = EN()): PreparedImport {
 	const { units, problems } = groupIntoUnits(read.entries);
 	const recipes: PreparedRecipe[] = [];
 	const out: ImportProblem[] = [...read.problems, ...problems];
 	for (const unit of units) {
 		const recipe = convertUnit(unit);
 		if (!recipe) {
-			out.push({ label: unit.label, reason: 'Not a recipe: expected a schema.org Recipe or a Mealie recipe export with a name.' });
+			out.push({ label: unit.label, reason: m.notARecipe });
 			continue;
 		}
 		// The title and the servings are one-line values in the note.
@@ -112,6 +116,8 @@ export function prepareImport(read: ReadResult): PreparedImport {
 
 export interface ImportDeps {
 	fetch?: typeof fetch;
+	/** The UI text for the messages this module makes. English when absent. */
+	messages?: Messages;
 	/** Shrinks an image to a JPEG under the server's limit. */
 	resize?: (image: Blob) => Promise<Blob>;
 }
@@ -131,6 +137,8 @@ const MIME_BY_EXTENSION: Record<string, string> = {
  * create. Throws an Error with a message for the user.
  */
 export async function uploadBundledImage(image: ImageAsset, title: string, deps: ImportDeps = {}): Promise<string> {
+	const all = deps.messages ?? messagesFor('en');
+	const m = all.importer;
 	const fetcher = deps.fetch ?? fetch;
 	const resize = deps.resize ?? ((b: Blob) => resizePhoto(b));
 	const ext = imageExtensionFromFilename(image.path) ?? '';
@@ -145,10 +153,10 @@ export async function uploadBundledImage(image: ImageAsset, title: string, deps:
 			signal: AbortSignal.timeout(SLOW_REQUEST_MS)
 		});
 	} catch {
-		throw new Error('No connection to the server. The image was not saved.');
+		throw new Error(m.noConnection);
 	}
 	if (!res.ok) {
-		let message = `The server refused the image (HTTP ${res.status}).`;
+		let message = m.imageRefused(res.status);
 		try {
 			const body = (await res.json()) as { message?: unknown };
 			if (typeof body.message === 'string') message = body.message;
@@ -158,7 +166,7 @@ export async function uploadBundledImage(image: ImageAsset, title: string, deps:
 		throw new Error(message);
 	}
 	const body = (await res.json()) as { path?: unknown };
-	if (typeof body.path !== 'string') throw new Error('The server gave no image path.');
+	if (typeof body.path !== 'string') throw new Error(m.noImagePath);
 	return body.path;
 }
 
@@ -183,6 +191,8 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
  * numbers the name.
  */
 export async function runImport(recipes: readonly PreparedRecipe[], options: ImportOptions, deps: ImportDeps = {}): Promise<ImportRunResult> {
+	const all = deps.messages ?? messagesFor('en');
+	const m = all.importer;
 	const fetcher = deps.fetch ?? fetch;
 	const folder = options.folder.trim().replace(/^\/+|\/+$/g, '');
 	const results: ImportUnitResult[] = [];
@@ -201,11 +211,11 @@ export async function runImport(recipes: readonly PreparedRecipe[], options: Imp
 				try {
 					image = await uploadBundledImage(item.image, item.title, deps);
 				} catch (e) {
-					warnings.push(`The image was not imported: ${errorText(e)}`);
+					warnings.push(m.imageNotImported(errorText(e)));
 				}
 			}
 			const form = { ...formFromImport({ ...emptyNewRecipeForm(), folder }, item.recipe), image };
-			const req = createRequestFromForm(form);
+			const req = createRequestFromForm(form, all.recipeForm);
 			if (typeof req === 'string') {
 				results.push({ label: item.label, status: 'failed', title: item.title, reason: req, warnings });
 				continue;

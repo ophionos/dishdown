@@ -4,6 +4,7 @@ import { getApp } from '#lib/server/app-state.ts';
 import { isSharePath } from '#lib/share-types.ts';
 import { peerAddress } from '#lib/server/auth.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
+import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
 
 /**
  * Runs once before the first request. adapter-node awaits it at startup, so an
@@ -35,11 +36,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	if (result.kind === 'forbidden') return new Response(result.message, { status: 403, headers: NO_STORE_TEXT });
 	event.locals.userId = result.userId;
-	// The only call of `resolve`: it renders the device's theme into the page (§11 step 7b).
-	// `transformPageChunk` runs on HTML pages only, so other responses are untouched.
+	// The only call of `resolve`: it renders the device's theme and UI language into the
+	// page (§11 step 7b). `transformPageChunk` runs on HTML pages only, so other
+	// responses are untouched. The language is the layout load's: cookie, else config.
 	const theme = parseTheme(event.cookies.get(THEME_COOKIE));
+	const language = parseLanguage(event.cookies.get(LANGUAGE_COOKIE)) ?? (await getApp()).config.language;
 	const response = await resolve(event, {
-		transformPageChunk: ({ html }) => html.replace('%dishdown.theme%', theme)
+		transformPageChunk: ({ html }) => html.replace('%dishdown.theme%', theme).replace('%dishdown.lang%', language)
 	});
 	if (isSharePath(event.url.pathname)) {
 		// The token is in the address: it must not reach another site in a Referer

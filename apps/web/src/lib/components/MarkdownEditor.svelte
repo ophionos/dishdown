@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { MarkdownEditorHandle } from '#lib/client/codemirror.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
 
 	let { value = $bindable(), label }: { value: string; label: string } = $props();
 
@@ -36,7 +37,7 @@
 <div class="md-editor" bind:this={host} hidden={!loaded}></div>
 {#if !loaded}
 	<textarea class="fallback" aria-label={label} spellcheck="true" bind:value></textarea>
-	{#if failed}<p class="hint">The full editor could not load. You can edit the plain text.</p>{/if}
+	{#if failed}<p class="hint">{t().editor.markdownLoadFailed}</p>{/if}
 {/if}
 
 <style>

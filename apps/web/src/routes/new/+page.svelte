@@ -6,7 +6,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
-	import { MAX_TITLE, minutesFromText, TIME_ERRORS, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
+	import { MAX_TITLE, minutesFromText, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { ImportRequest, ImportResponse } from '#lib/import-types.ts';
 	import type { PageProps } from './$types';
 
@@ -14,12 +15,13 @@
 
 	/** An import or a create with an image download can take the server's 15 s fetch limit and more. */
 	const SLOW_REQUEST_MS = 45_000;
-	const NUTRIENT_LABELS: Record<(typeof NUTRIENTS)[number], string> = {
-		calories: 'Calories (kcal)',
-		protein: 'Protein (g)',
-		fat: 'Fat (g)',
-		carbs: 'Carbs (g)'
-	};
+	const nutrientLabel = (key: (typeof NUTRIENTS)[number]): string =>
+		({
+			calories: t().recipeForm.caloriesKcal,
+			protein: t().recipeForm.protein,
+			fat: t().recipeForm.fat,
+			carbs: t().recipeForm.carbs
+		})[key];
 
 	let form = $state<NewRecipeForm>(emptyNewRecipeForm());
 	let busy = $state(false);
@@ -38,16 +40,12 @@
 
 	const dirty = $derived(hasContent(form));
 
-	const TIME_FIELDS = [
-		['prepTime', 'Prep time'],
-		['cookTime', 'Cook time'],
-		['totalTime', 'Total time']
-	] as const;
+	const TIME_KEYS = ['prepTime', 'cookTime', 'totalTime'] as const;
 	// The same check as the server's (minutesFromText), shown on the field before any post.
 	const timeErrors = $derived({
-		prepTime: minutesFromText(form.prepTime) === undefined ? TIME_ERRORS.prepTime : '',
-		cookTime: minutesFromText(form.cookTime) === undefined ? TIME_ERRORS.cookTime : '',
-		totalTime: minutesFromText(form.totalTime) === undefined ? TIME_ERRORS.totalTime : ''
+		prepTime: minutesFromText(form.prepTime) === undefined ? t().recipeForm.timeErrors.prepTime : '',
+		cookTime: minutesFromText(form.cookTime) === undefined ? t().recipeForm.timeErrors.cookTime : '',
+		totalTime: minutesFromText(form.totalTime) === undefined ? t().recipeForm.timeErrors.totalTime : ''
 	});
 
 	// "Review in the form" from /import: the recipe waits in sessionStorage. It loads
@@ -62,7 +60,7 @@
 			}
 			if (handed) {
 				form = formFromImport(form, handed);
-				importWarning = 'The recipe comes from a file. Check every field before you save.';
+				importWarning = t().newRecipe.fromFileNotice;
 			}
 		});
 	});
@@ -87,7 +85,7 @@
 			if (dirty) pending = result;
 			else applyImport(result);
 		} catch (e) {
-			importError = offlineOr(e, 'You are offline. Import needs a connection.');
+			importError = offlineOr(e, t().newRecipe.offlineImport);
 		} finally {
 			importing = false;
 		}
@@ -112,7 +110,7 @@
 			invalid.focus();
 			return;
 		}
-		const req = createRequestFromForm(form);
+		const req = createRequestFromForm(form, t().recipeForm);
 		if (typeof req === 'string') {
 			errorMessage = req;
 			return;
@@ -124,7 +122,7 @@
 			leaving = true;
 			await goto(`/recipes/${result.slug}`, { replace: true });
 		} catch (e) {
-			errorMessage = offlineOr(e, 'You are offline. The recipe was not created.');
+			errorMessage = offlineOr(e, t().newRecipe.offlineCreate);
 		} finally {
 			busy = false;
 		}
@@ -138,56 +136,56 @@
 </script>
 
 <svelte:head>
-	<title>New recipe · Dishdown: Redom Kitchen</title>
+	<title>{t().newRecipe.pageTitle}</title>
 </svelte:head>
 
 <div class="recipe-form">
-	<a class="back" href="/"><Icon name="back" /> All recipes</a>
-	<h1>New recipe</h1>
+	<a class="back" href="/"><Icon name="back" /> {t().newRecipe.allRecipes}</a>
+	<h1>{t().newRecipe.heading}</h1>
 
 	{#if leaveTo}
 		<p class="notice" role="alert">
-			You have changes that are not saved.
+			{t().recipeForm.unsavedChanges}
 			<button
 				type="button"
 				class="btn small"
 				onclick={() => {
 					leaving = true;
 					void goto(leaveTo!);
-				}}>Leave without saving</button
+				}}>{t().recipeForm.leaveWithoutSaving}</button
 			>
-			<button type="button" class="btn small" onclick={() => (leaveTo = null)}>Stay</button>
+			<button type="button" class="btn small" onclick={() => (leaveTo = null)}>{t().recipeForm.stay}</button>
 		</p>
 	{/if}
 
 	<section class="import" aria-labelledby="import-heading">
-		<h2 id="import-heading">Import</h2>
+		<h2 id="import-heading">{t().newRecipe.importHeading}</h2>
 		<form class="import-row" onsubmit={importFromUrl}>
-			<label class="visually-hidden" for="import-url">Web address of a recipe</label>
+			<label class="visually-hidden" for="import-url">{t().newRecipe.importUrlLabel}</label>
 			<input id="import-url" type="url" inputmode="url" placeholder="https://…" bind:value={importUrl} />
-			<button type="submit" class="btn" disabled={importing || importUrl.trim() === ''}>{importing ? 'Reading…' : 'Import'}</button>
+			<button type="submit" class="btn" disabled={importing || importUrl.trim() === ''}>{importing ? t().newRecipe.reading : t().newRecipe.import}</button>
 		</form>
-		<p class="hint">A page with recipe data (most recipe sites), or a YouTube or TikTok video with the recipe in its description.</p>
-		<p class="hint"><a href="/import">Import files (JSON, Mealie)</a></p>
+		<p class="hint">{t().newRecipe.importHint}</p>
+		<p class="hint"><a href="/import">{t().newRecipe.importFiles}</a></p>
 		<details>
-			<summary>Paste the recipe text instead</summary>
+			<summary>{t().newRecipe.pasteInstead}</summary>
 			<label class="field">
-				<span class="field-label">Recipe text</span>
+				<span class="field-label">{t().newRecipe.recipeText}</span>
 				<textarea rows="8" bind:value={importText}></textarea>
-				<p class="hint">Headings such as "Ingredientes" and "Preparação" divide the text into ingredients and steps.</p>
+				<p class="hint">{t().newRecipe.recipeTextHint}</p>
 			</label>
 			<label class="field">
-				<span class="field-label">Title (optional)</span>
+				<span class="field-label">{t().newRecipe.titleOptional}</span>
 				<input type="text" maxlength={MAX_TITLE} bind:value={importTitle} />
 			</label>
-			<button type="button" class="btn" disabled={importing || importText.trim() === ''} onclick={importFromText}>Read text</button>
+			<button type="button" class="btn" disabled={importing || importText.trim() === ''} onclick={importFromText}>{t().newRecipe.readText}</button>
 		</details>
 		{#if importError}<p class="error" role="alert">{importError}</p>{/if}
 		{#if pending}
 			<p class="notice" role="alert">
-				The import replaces what you typed in the form.
-				<button type="button" class="btn small" onclick={() => applyImport(pending!)}>Replace</button>
-				<button type="button" class="btn small" onclick={() => (pending = null)}>Keep my text</button>
+				{t().newRecipe.replaceNotice}
+				<button type="button" class="btn small" onclick={() => applyImport(pending!)}>{t().newRecipe.replace}</button>
+				<button type="button" class="btn small" onclick={() => (pending = null)}>{t().newRecipe.keepMine}</button>
 			</p>
 		{/if}
 		{#if importWarning}<p class="notice" role="status">{importWarning}</p>{/if}
@@ -195,83 +193,79 @@
 
 	<form onsubmit={create}>
 		<label class="field">
-			<span class="field-label">Title</span>
+			<span class="field-label">{t().newRecipe.title}</span>
 			<input type="text" required maxlength={MAX_TITLE} bind:value={form.title} />
-			<p class="hint">The title is also the file name.</p>
+			<p class="hint">{t().newRecipe.titleHint}</p>
 		</label>
 
 		<label class="field">
-			<span class="field-label">Folder</span>
-			<input type="text" list="folders" placeholder="(top folder)" bind:value={form.folder} />
+			<span class="field-label">{t().newRecipe.folder}</span>
+			<input type="text" list="folders" placeholder={t().newRecipe.topFolder} bind:value={form.folder} />
 			<datalist id="folders">
 				{#each data.folders.filter((f) => f !== '') as f (f)}<option value={f}></option>{/each}
 			</datalist>
-			<p class="hint">A folder below recipes/. Use "/" for a folder inside a folder. A new name makes a new folder.</p>
+			<p class="hint">{t().newRecipe.folderHint}</p>
 		</label>
 
 		<fieldset>
-			<label class="check"><input type="checkbox" bind:checked={form.recipeMd} /> RecipeMD format</label>
-			<p class="hint">
-				{form.recipeMd
-					? 'The note uses RecipeMD: the ingredients and the method are separated by "---" lines.'
-					: 'The note uses "## Ingredients" and "## Instructions" headings.'}
-			</p>
+			<label class="check"><input type="checkbox" bind:checked={form.recipeMd} /> {t().newRecipe.recipeMd}</label>
+			<p class="hint">{form.recipeMd ? t().newRecipe.recipeMdOn : t().newRecipe.recipeMdOff}</p>
 		</fieldset>
 
 		<label class="field">
-			<span class="field-label">Description</span>
+			<span class="field-label">{t().newRecipe.description}</span>
 			<textarea rows="3" bind:value={form.description}></textarea>
 		</label>
 
 		<fieldset>
-			<legend>Times and servings</legend>
+			<legend>{t().recipeForm.timesAndServings}</legend>
 			<div class="grid">
-				{#each TIME_FIELDS as [key, label] (key)}
+				{#each TIME_KEYS as key (key)}
 					<label>
-						<span>{label}</span>
+						<span>{t().recipeForm[key]}</span>
 						<input type="text" bind:value={form[key]} aria-invalid={timeErrors[key] ? 'true' : undefined} />
 						{#if timeErrors[key]}<p class="error" role="alert">{timeErrors[key]}</p>{/if}
 					</label>
 				{/each}
-				<label><span>Servings</span><input type="text" bind:value={form.servings} /></label>
+				<label><span>{t().recipeForm.servings}</span><input type="text" bind:value={form.servings} /></label>
 			</div>
-			<p class="hint">A number is minutes. "45 min", "1h30" and "1 hora e 30 minutos" also work.</p>
+			<p class="hint">{t().newRecipe.timeHint}</p>
 		</fieldset>
 
 		<label class="field">
-			<span class="field-label">Ingredients</span>
-			<textarea class="list" rows="10" bind:value={form.ingredients} placeholder={'*200 g* flour\n*2* eggs\n## Topping\n*1* lemon'}></textarea>
-			<p class="hint">One item per line. A line that starts with "## " starts a group. Put an amount in *stars* to make it scale.</p>
+			<span class="field-label">{t().recipeForm.ingredients}</span>
+			<textarea class="list" rows="10" bind:value={form.ingredients} placeholder={t().newRecipe.ingredientsPlaceholder}></textarea>
+			<p class="hint">{t().newRecipe.ingredientsHint}</p>
 		</label>
 
 		<label class="field">
-			<span class="field-label">Steps</span>
+			<span class="field-label">{t().recipeForm.steps}</span>
 			<textarea class="list" rows="10" bind:value={form.steps}></textarea>
-			<p class="hint">One step per line.</p>
+			<p class="hint">{t().newRecipe.stepsHint}</p>
 		</label>
 
 		<label class="field">
-			<span class="field-label">Notes</span>
+			<span class="field-label">{t().recipeForm.notes}</span>
 			<textarea rows="4" bind:value={form.notes}></textarea>
-			<p class="hint">Markdown.</p>
+			<p class="hint">{t().editor.notesHint}</p>
 		</label>
 
 		<label class="field">
-			<span class="field-label">Image</span>
+			<span class="field-label">{t().recipeForm.image}</span>
 			<input type="url" inputmode="url" placeholder="https://…" bind:value={form.image} />
-			<p class="hint">The address of an image. Dishdown saves a copy in images/ when it creates the recipe.</p>
+			<p class="hint">{t().newRecipe.imageHint}</p>
 		</label>
 
 		<label class="field">
-			<span class="field-label">Source</span>
+			<span class="field-label">{t().newRecipe.source}</span>
 			<input type="url" inputmode="url" placeholder="https://…" bind:value={form.sourceUrl} />
 		</label>
 
 		<fieldset>
-			<legend>Nutrition</legend>
+			<legend>{t().newRecipe.nutrition}</legend>
 			<div class="grid">
 				{#each NUTRIENTS as key (key)}
-					<label><span>{NUTRIENT_LABELS[key]}</span><input type="text" inputmode="decimal" bind:value={form[key]} /></label>
+					<label><span>{nutrientLabel(key)}</span><input type="text" inputmode="decimal" bind:value={form[key]} /></label>
 				{/each}
 			</div>
 		</fieldset>
@@ -279,9 +273,9 @@
 		{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
 		<div class="bar">
-			<button type="submit" class="btn primary" disabled={busy || form.title.trim() === ''}>{busy ? 'Creating…' : 'Create recipe'}</button>
-			<a class="btn" href="/">Cancel</a>
-			{#if form.title.trim() === ''}<span class="muted">Give the recipe a title first.</span>{/if}
+			<button type="submit" class="btn primary" disabled={busy || form.title.trim() === ''}>{busy ? t().newRecipe.creating : t().newRecipe.create}</button>
+			<a class="btn" href="/">{t().common.cancel}</a>
+			{#if form.title.trim() === ''}<span class="muted">{t().newRecipe.needTitle}</span>{/if}
 		</div>
 	</form>
 </div>

@@ -9,6 +9,7 @@
 	import { isSharePath } from '#lib/share-types.ts';
 	import { THEME_COLORS } from '#lib/theme.ts';
 	import { themeChoice } from '#lib/client/theme.svelte.ts';
+	import { syncLanguageFromCookie, t } from '#lib/i18n/use.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -42,6 +43,11 @@
 		timerStore.init();
 	});
 
+	// A page from the worker cache may carry an older language (lib/i18n/use.svelte.ts).
+	$effect(() => {
+		untrack(syncLanguageFromCookie);
+	});
+
 	// Ask the service worker to refresh its offline copy of the pages. It skips
 	// the request when its last pass is recent.
 	// The worker is registered here, not by SvelteKit (`serviceWorker.register` is
@@ -67,7 +73,7 @@
 	{/if}
 </svelte:head>
 
-<a class="skip-link" href="#main">Skip to content</a>
+<a class="skip-link" href="#main">{t().nav.skip}</a>
 
 <header class="site-header">
 	<div class="header-inner">
@@ -82,12 +88,12 @@
 			<span class="brand-sub">Redom Kitchen</span>
 		</svelte:element>
 		{#if !shared}
-			<nav aria-label="Main">
+			<nav aria-label={t().nav.main}>
 				<ul>
-					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>Recipes</a></li>
-					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}>Plan</a></li>
-					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}>List</a></li>
-					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>Settings</a></li>
+					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>{t().nav.recipes}</a></li>
+					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}>{t().nav.plan}</a></li>
+					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}>{t().nav.list}</a></li>
+					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>{t().nav.settings}</a></li>
 				</ul>
 			</nav>
 		{/if}

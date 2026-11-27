@@ -3,7 +3,6 @@
 	import {
 		DEFAULT_SHARE_EXPIRY,
 		SHARE_EXPIRIES,
-		SHARE_EXPIRY_LABELS,
 		sharePath,
 		type ShareExpiry,
 		type ShareLinkView,
@@ -11,6 +10,7 @@
 	} from '#lib/share-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { expiryText, shareUrl } from '#lib/client/share-client.ts';
+	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	/**
@@ -48,7 +48,7 @@
 
 	function message(e: unknown): string {
 		return e instanceof ListRequestError && e.status === 0
-			? 'You are offline. Share links need a connection.'
+			? t().share.offline
 			: e instanceof Error
 				? e.message
 				: String(e);
@@ -113,7 +113,7 @@
 
 {#snippet list()}
 	{#if links.length === 0}
-		<p class="empty">{slug === null ? 'No active share links.' : 'No active links for this recipe.'}</p>
+		<p class="empty">{slug === null ? t().share.noLinksAll : t().share.noLinksRecipe}</p>
 	{:else}
 		<ul class="links">
 			{#each links as link (link.token)}
@@ -124,7 +124,7 @@
 								<a href={`/recipes/${link.recipeSlug}`}>{link.recipeTitle}</a>
 							{:else}
 								{link.recipeTitle}
-								<span class="gone">(no longer in the recipes folder)</span>
+								<span class="gone">{t().share.gone}</span>
 							{/if}
 						</p>
 					{/if}
@@ -135,12 +135,12 @@
 							type="text"
 							readonly
 							value={address(link.token)}
-							aria-label="Share link address"
+							aria-label={t().share.address}
 							onfocus={(e) => e.currentTarget.select()}
 						/>
 						<button type="button" class="btn small" onclick={() => copy(link.token)}>
 							<Icon name="copy" />
-							{copied === link.token ? 'Copied' : 'Copy'}
+							{copied === link.token ? t().share.copied : t().share.copy}
 						</button>
 						<button
 							type="button"
@@ -148,12 +148,12 @@
 							disabled={revoking === link.token}
 							onclick={() => revoke(link.token)}
 						>
-							Revoke
+							{t().share.revoke}
 						</button>
 					</div>
 					<p class="meta">
-						{expiryText(link.expiresAt, now)}
-						{#if hint === link.token}<span class="hint" role="status">Press Ctrl+C to copy</span>{/if}
+						{expiryText(link.expiresAt, now, currentLanguage())}
+						{#if hint === link.token}<span class="hint" role="status">{t().share.copyHint}</span>{/if}
 					</p>
 				</li>
 			{/each}
@@ -161,18 +161,18 @@
 	{/if}
 {/snippet}
 
-<div class="share" lang="en">
+<div class="share" lang={currentLanguage()}>
 	{#if slug !== null}
 		<button type="button" class="btn small" onclick={open}>
-			<Icon name="link" /> Share
+			<Icon name="link" /> {t().share.share}
 		</button>
 
 		<dialog bind:this={dialog} aria-labelledby="share-title" onclose={() => (errorMessage = '')}>
 			<div class="body">
 				<header>
-					<h2 id="share-title">Share this recipe</h2>
+					<h2 id="share-title">{t().share.title}</h2>
 					<p class="sub">
-						Anyone with the link can read this recipe, without the cook history, until it expires or you revoke it.
+						{t().share.intro}
 					</p>
 				</header>
 
@@ -184,14 +184,14 @@
 					}}
 				>
 					<label>
-						<span>Link works for</span>
+						<span>{t().share.linkWorksFor}</span>
 						<select bind:value={expiry} disabled={creating}>
 							{#each SHARE_EXPIRIES as value (value)}
-								<option {value}>{SHARE_EXPIRY_LABELS[value]}</option>
+								<option {value}>{t().share.expiryChoices[value]}</option>
 							{/each}
 						</select>
 					</label>
-					<button type="submit" class="btn primary" disabled={creating}>Create link</button>
+					<button type="submit" class="btn primary" disabled={creating}>{t().share.createLink}</button>
 				</form>
 
 				{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
@@ -199,7 +199,7 @@
 				{@render list()}
 
 				<footer>
-					<button type="button" class="btn" onclick={() => dialog?.close()}>Close</button>
+					<button type="button" class="btn" onclick={() => dialog?.close()}>{t().share.close}</button>
 				</footer>
 			</div>
 		</dialog>

@@ -1,0 +1,157 @@
+/**
+ * English UI text of one area, spread into `en.ts` (phase B of DESIGN.md §11
+ * step 7b). The rules are in the header of `en.ts`. Put each group of this
+ * area here as a top-level key; `pt-PT-editor.ts` must have the same shape.
+ *
+ * Groups: `recipeForm` (fields shared by the edit page and New recipe),
+ * `editor` (edit page), `newRecipe` (New recipe, with the URL and text
+ * import), `importer` (the file import page and its client module).
+ */
+import { plural } from '../plural.ts';
+
+const area = {
+	recipeForm: {
+		prepTime: 'Prep time',
+		cookTime: 'Cook time',
+		totalTime: 'Total time',
+		timeErrors: {
+			prepTime: 'The prep time must be a duration such as "45", "45 min" or "1h30".',
+			cookTime: 'The cook time must be a duration such as "45", "45 min" or "1h30".',
+			totalTime: 'The total time must be a duration such as "45", "45 min" or "1h30".'
+		},
+		timesAndServings: 'Times and servings',
+		servings: 'Servings',
+		ingredients: 'Ingredients',
+		steps: 'Steps',
+		notes: 'Notes',
+		image: 'Image',
+		calories: 'Calories',
+		caloriesKcal: 'Calories (kcal)',
+		protein: 'Protein (g)',
+		fat: 'Fat (g)',
+		carbs: 'Carbs (g)',
+		nutritionNumber: {
+			calories: 'The calories value must be a number.',
+			protein: 'The protein value must be a number.',
+			fat: 'The fat value must be a number.',
+			carbs: 'The carbs value must be a number.'
+		},
+		unsavedChanges: 'You have changes that are not saved.',
+		leaveWithoutSaving: 'Leave without saving',
+		stay: 'Stay'
+	},
+	editor: {
+		pageTitle: (title: string) => `Edit ${title} · Dishdown: Redom Kitchen`,
+		heading: 'Edit recipe',
+		renameFile: 'Rename the recipe file',
+		newTitle: 'New title',
+		fileIs: 'The file is',
+		renameHint: 'A rename keeps the recipe on the plan and the list. Links to it in other notes do not change.',
+		tabsLabel: 'Editor',
+		tabForm: 'Form',
+		tabMarkdown: 'Edit as Markdown',
+		discardNotice: 'Changes in this tab are lost when you switch.',
+		switchAndDiscard: 'Switch and discard',
+		timePlaceholder: '45 min, 1h30',
+		listHint: 'One item per line. A line that starts with "## " starts a group.',
+		sectionIneligible: 'This section has text that is not a simple list. Use "Edit as Markdown" to change it.',
+		noIngredientsSection: 'The note has no ingredients section. Text here adds one.',
+		noStepsSection: 'The note has no steps section. Text here adds one.',
+		notesHint: 'Markdown.',
+		notesAdds: 'Text here adds a Notes section.',
+		imageAndNutrition: 'Image and nutrition',
+		imageHint: 'A file in images/ or a web address.',
+		imageFromNote: 'The image comes from the note text. Change it with "Edit as Markdown".',
+		nutritionNumber: 'A nutrition value must be a number.',
+		markdownLabel: 'Recipe note as Markdown',
+		markdownHint: 'The whole note, frontmatter included. The save is refused when the file changed since you opened this page.',
+		markdownLoadFailed: 'The full editor could not load. You can edit the plain text.',
+		offlineNotSaved: 'You are offline. The recipe was not saved.',
+		reload: 'Reload (your changes are lost)',
+		noChanges: 'No changes'
+	},
+	newRecipe: {
+		pageTitle: 'New recipe · Dishdown: Redom Kitchen',
+		heading: 'New recipe',
+		allRecipes: 'All recipes',
+		fromFileNotice: 'The recipe comes from a file. Check every field before you save.',
+		offlineImport: 'You are offline. Import needs a connection.',
+		offlineCreate: 'You are offline. The recipe was not created.',
+		importHeading: 'Import',
+		importUrlLabel: 'Web address of a recipe',
+		reading: 'Reading…',
+		import: 'Import',
+		importHint: 'A page with recipe data (most recipe sites), or a YouTube or TikTok video with the recipe in its description.',
+		importFiles: 'Import files (JSON, Mealie)',
+		pasteInstead: 'Paste the recipe text instead',
+		recipeText: 'Recipe text',
+		recipeTextHint: 'Headings such as "Ingredientes" and "Preparação" divide the text into ingredients and steps.',
+		titleOptional: 'Title (optional)',
+		readText: 'Read text',
+		replaceNotice: 'The import replaces what you typed in the form.',
+		replace: 'Replace',
+		keepMine: 'Keep my text',
+		title: 'Title',
+		titleHint: 'The title is also the file name.',
+		folder: 'Folder',
+		topFolder: '(top folder)',
+		folderHint: 'A folder below recipes/. Use "/" for a folder inside a folder. A new name makes a new folder.',
+		recipeMd: 'RecipeMD format',
+		recipeMdOn: 'The note uses RecipeMD: the ingredients and the method are separated by "---" lines.',
+		recipeMdOff: 'The note uses "## Ingredients" and "## Instructions" headings.',
+		description: 'Description',
+		timeHint: 'A number is minutes. "45 min", "1h30" and "1 hora e 30 minutos" also work.',
+		ingredientsPlaceholder: '*200 g* flour\n*2* eggs\n## Topping\n*1* lemon',
+		ingredientsHint: 'One item per line. A line that starts with "## " starts a group. Put an amount in *stars* to make it scale.',
+		stepsHint: 'One step per line.',
+		imageHint: 'The address of an image. Dishdown saves a copy in images/ when it creates the recipe.',
+		source: 'Source',
+		nutrition: 'Nutrition',
+		creating: 'Creating…',
+		create: 'Create recipe',
+		needTitle: 'Give the recipe a title first.'
+	},
+	importer: {
+		pageTitle: 'Import files · Dishdown: Redom Kitchen',
+		heading: 'Import files',
+		backToNew: 'New recipe',
+		files: 'Files',
+		filesHint:
+			'JSON files with a schema.org Recipe, and Mealie recipe exports (a .zip with its image, or the .json). A file can hold several recipes. Dishdown reads the files in this browser.',
+		readingFiles: 'Reading the files…',
+		summary: (found: number, notRecognized: number) =>
+			`${found} ${plural('en', found, { one: 'recipe', other: 'recipes' })} found, ${notRecognized} not recognized`,
+		withImage: 'with image',
+		notRecognized: 'Not recognized',
+		folder: 'Folder',
+		topFolder: '(top folder)',
+		folderHint: 'A folder below recipes/. A new name makes a new folder. Empty means the top folder.',
+		ifTaken: 'If the name is taken',
+		skip: 'Skip',
+		keepBoth: 'Keep both',
+		skipHint: 'The recipe is not imported. The existing note is not changed.',
+		keepBothHint: 'The new recipe gets a number: "Name (2)". The existing note is not changed.',
+		importing: 'Importing…',
+		importN: (n: number) => `Import ${n} ${plural('en', n, { one: 'recipe', other: 'recipes' })}`,
+		stopping: 'Stopping…',
+		stop: 'Stop',
+		progress: (done: number, total: number) => `${done} of ${total}`,
+		preparing: 'Preparing…',
+		reviewInForm: 'Review in the form',
+		results: (done: number, total: number, stopped: boolean) => `${done} of ${total} imported${stopped ? ' (stopped)' : ''}`,
+		status: { imported: 'Imported', skipped: 'Skipped', failed: 'Failed' },
+		imageNotImported: (reason: string) => `The image was not imported: ${reason}`,
+		cannotHandOff: 'This browser cannot pass the recipe to the form. Use "Import".',
+		// From the client module (file reading, preparing, running).
+		zipLarge: (name: string) => `${name} is large (over 100 MB). Reading it may be slow, especially on a phone.`,
+		zipUnreadable: 'Could not read this zip file.',
+		wrongType: 'Only .json and .zip files are supported.',
+		fileUnreadable: 'Could not read this file.',
+		notARecipe: 'Not a recipe: expected a schema.org Recipe or a Mealie recipe export with a name.',
+		noConnection: 'No connection to the server. The image was not saved.',
+		imageRefused: (status: number) => `The server refused the image (HTTP ${status}).`,
+		noImagePath: 'The server gave no image path.'
+	}
+};
+
+export default area;

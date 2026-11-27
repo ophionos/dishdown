@@ -31,6 +31,7 @@
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { PageProps } from './$types';
 
@@ -93,7 +94,7 @@
 				);
 				if (result.list && seq === requestSeq) posted = result.list;
 				setPending(removeSent(pending, result.done));
-				if (result.refused > 0) errorMessage = 'The server refused a saved check-off. It was dropped.';
+				if (result.refused > 0) errorMessage = t().list.refusedCheck;
 				if (result.offline) {
 					reachable = false;
 					break;
@@ -125,7 +126,7 @@
 			if (e instanceof ListRequestError && e.status === 0) {
 				// No answer: the server may have applied it. A retry keeps the id.
 				reachable = false;
-				errorMessage = 'You are offline, or the server did not answer. Check-offs are saved on this device; other changes need a connection.';
+				errorMessage = t().list.offlineAction;
 				return false;
 			}
 			key?.settle();
@@ -169,7 +170,7 @@
 			copied = true;
 			setTimeout(() => (copied = false), 2000);
 		} catch {
-			errorMessage = 'The browser did not allow copying. Copying needs HTTPS or localhost.';
+			errorMessage = t().list.copyBlocked;
 		}
 	}
 
@@ -183,7 +184,7 @@
 	}
 
 	function sourceText(item: GroceryListData['items'][number]): string {
-		return item.sources.map((s) => (s.kind === 'recipe' ? s.label : 'added by hand')).join(' · ');
+		return item.sources.map((s) => (s.kind === 'recipe' ? s.label : t().list.addedByHandLower)).join(' · ');
 	}
 
 	onMount(() => {
@@ -237,21 +238,21 @@
 </script>
 
 <svelte:head>
-	<title>Shopping list · Dishdown: Redom Kitchen</title>
+	<title>{t().list.pageTitle} · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <div class="page">
 	<header class="head">
 		<div>
-			<h1>Shopping list</h1>
+			<h1>{t().list.pageTitle}</h1>
 			<p class="summary" aria-live="polite">
 				{#if list.items.length === 0}
-					The list is empty.
+					{t().list.empty}
 				{:else}
-					{remaining} to buy{#if checkedCount > 0}, {checkedCount} in the basket{/if}.
+					{t().list.summary(remaining, checkedCount)}
 				{/if}
-				<span class="live" data-state={status} title="Changes from other devices appear here automatically.">
-					{status === 'live' ? 'Live' : status === 'connecting' ? 'Connecting…' : 'Offline'}
+				<span class="live" data-state={status} title={t().list.liveHint}>
+					{status === 'live' ? t().list.live : status === 'connecting' ? t().list.connecting : t().list.offline}
 				</span>
 			</p>
 		</div>
@@ -259,25 +260,25 @@
 			<div class="head-actions">
 				<button type="button" class="btn" onclick={copyList}>
 					<Icon name={copied ? 'check' : 'copy'} />
-					{copied ? 'Copied' : 'Copy'}
+					{copied ? t().list.copied : t().list.copy}
 				</button>
 			</div>
 		{/if}
 	</header>
 
 	<form class="add" onsubmit={addItem}>
-		<label class="visually-hidden" for="new-item">Add an item</label>
+		<label class="visually-hidden" for="new-item">{t().list.addItem}</label>
 		<input
 			id="new-item"
 			type="text"
 			lang={list.locale}
-			placeholder="Add an item, for example “2 kg batatas”"
+			placeholder={t().list.addItemPlaceholder}
 			autocomplete="off"
 			maxlength="500"
 			bind:value={newItem}
 		/>
 		<button type="submit" class="btn primary" disabled={adding || newItem.trim() === ''}>
-			<Icon name="plus" /> Add
+			<Icon name="plus" /> {t().list.add}
 		</button>
 	</form>
 
@@ -285,38 +286,35 @@
 		<p class="error" role="alert">{errorMessage}</p>
 	{/if}
 	{#if pending.length > 0 && !flushing}
-		<p class="pending" role="status">
-			{pending.length === 1 ? '1 check-off is' : `${pending.length} check-offs are`} saved on this device. They are
-			sent when the connection returns.
-		</p>
+		<p class="pending" role="status">{t().list.pending(pending.length)}</p>
 	{/if}
 
 	{#if list.items.length > 0}
 		<div class="toolbar">
-			<div class="segmented" role="group" aria-label="Group by">
+			<div class="segmented" role="group" aria-label={t().list.groupBy}>
 				<button type="button" class="btn" aria-pressed={grouping === 'category'} onclick={() => setGrouping('category')}>
-					By aisle
+					{t().list.byAisle}
 				</button>
 				<button type="button" class="btn" aria-pressed={grouping === 'recipe'} onclick={() => setGrouping('recipe')}>
-					By recipe
+					{t().list.byRecipe}
 				</button>
 			</div>
 			<div class="bulk">
 				{#if checkedCount > 0}
-					<button type="button" class="link-btn" onclick={() => run({ op: 'removeChecked' })}>Remove checked</button>
-					<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>Uncheck all</button>
+					<button type="button" class="link-btn" onclick={() => run({ op: 'removeChecked' })}>{t().list.removeChecked}</button>
+					<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>{t().list.uncheckAll}</button>
 				{/if}
 				<button type="button" class="link-btn danger" onclick={clearAll} onblur={() => (confirmClear = false)}>
-					{confirmClear ? 'Click again to clear the list' : 'Clear list'}
+					{confirmClear ? t().list.clearConfirm : t().list.clear}
 				</button>
 			</div>
 		</div>
 
 		{#each groups as group (group.name)}
-			<section class="group" aria-label={group.name || 'Added by hand'}>
+			<section class="group" aria-label={group.name || t().list.addedByHand}>
 				<h2 lang={grouping === 'category' ? list.locale : undefined}>
 					{#if grouping === 'recipe' && group.name === ''}
-						Added by hand
+						<span lang={currentLanguage()}>{t().list.addedByHand}</span>
 					{:else}
 						{group.name}
 					{/if}
@@ -343,8 +341,8 @@
 							<button
 								type="button"
 								class="icon-btn remove"
-								aria-label={`Remove ${item.name}`}
-								title="Remove from the list"
+								aria-label={t().list.removeItem(item.name)}
+								title={t().list.removeFromList}
 								onclick={() => run({ op: 'remove', key: item.key })}
 							>
 								<Icon name="close" />
@@ -357,34 +355,32 @@
 	{:else}
 		<div class="empty">
 			<Icon name="cart" />
-			<p>Add items above, or open a recipe and choose <strong>Add to list</strong>.</p>
-			<a class="btn" href="/">Browse recipes</a>
+			<p>{@html t().list.emptyHelpHtml}</p>
+			<a class="btn" href="/">{t().list.browse}</a>
 		</div>
 	{/if}
 
 	{#if list.plan.meals > 0}
 		<section class="recipes" aria-labelledby="plan-title">
-			<h2 id="plan-title">From the meal plan</h2>
+			<h2 id="plan-title">{t().list.fromPlan}</h2>
 			<p class="plan-line">
-				<a href={list.plan.from ? `/plan?week=${list.plan.from}` : '/plan'}
-					>{list.plan.meals === 1 ? '1 planned meal' : `${list.plan.meals} planned meals`}</a
-				>
+				<a href={list.plan.from ? `/plan?week=${list.plan.from}` : '/plan'}>{t().list.plannedMeals(list.plan.meals)}</a>
 				{#if list.plan.from && list.plan.to}
 					<span class="muted"
-						>· {formatPlanDate(list.plan.from, list.locale)}{#if list.plan.to !== list.plan.from}&nbsp;– {formatPlanDate(
+						>· {formatPlanDate(list.plan.from, currentLanguage())}{#if list.plan.to !== list.plan.from}&nbsp;– {formatPlanDate(
 								list.plan.to,
-								list.locale
+								currentLanguage()
 							)}{/if}</span
 					>
 				{/if}
-				<button type="button" class="link-btn" onclick={() => run({ op: 'removePlan' })}>Remove</button>
+				<button type="button" class="link-btn" onclick={() => run({ op: 'removePlan' })}>{t().list.remove}</button>
 			</p>
 		</section>
 	{/if}
 
 	{#if list.recipes.length > 0}
 		<section class="recipes" aria-labelledby="recipes-title">
-			<h2 id="recipes-title">Recipes on this list</h2>
+			<h2 id="recipes-title">{t().list.recipesOnList}</h2>
 			<ul>
 				{#each list.recipes as r (r.path)}
 					<li>
@@ -393,17 +389,17 @@
 								>{r.title}</a
 							>
 						{:else}
-							<span lang={list.locale}>{r.title}</span> <span class="muted">(no longer in the recipes folder)</span>
+							<span lang={list.locale}>{r.title}</span> <span class="muted">{t().list.missingNote}</span>
 						{/if}
-						{#if r.scale !== 1}<span class="muted">{formatScaleLabel(r.scale, list.locale)}</span>{/if}
-						<span class="muted">· {r.keys.length} {r.keys.length === 1 ? 'item' : 'items'}</span>
+						{#if r.scale !== 1}<span class="muted">{formatScaleLabel(r.scale, currentLanguage())}</span>{/if}
+						<span class="muted">· {t().list.items(r.keys.length)}</span>
 						<button
 							type="button"
 							class="link-btn"
-							aria-label={`Remove ${r.title} from the list`}
+							aria-label={t().list.removeRecipe(r.title)}
 							onclick={() => run({ op: 'removeRecipe', path: r.path })}
 						>
-							Remove
+							{t().list.remove}
 						</button>
 					</li>
 				{/each}

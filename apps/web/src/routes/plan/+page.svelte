@@ -18,6 +18,7 @@
 	import { newestOf } from '#lib/client/newest.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { isScaleInRange, MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import SuggestPanel from '#lib/components/SuggestPanel.svelte';
 	import type { PageProps } from './$types';
@@ -64,8 +65,12 @@
 	let listFrom = $derived(weekFrom);
 	let listTo = $derived(weekTo);
 
-	const typeIds = $derived(new Set(plan.mealTypes.map((t) => t.id)));
-	const weekLabel = $derived(`${formatPlanDate(plan.from, plan.locale)} – ${formatPlanDate(plan.to, plan.locale)}`);
+	const typeIds = $derived(new Set(plan.mealTypes.map((m) => m.id)));
+	// Dates and numbers shown are in the UI language; `plan.locale` is the
+	// recipes' language (it marks recipe text with `lang`).
+	const weekLabel = $derived(
+		`${formatPlanDate(plan.from, currentLanguage())} – ${formatPlanDate(plan.to, currentLanguage())}`
+	);
 	const isThisWeek = $derived(today !== null && today >= plan.from && today <= plan.to);
 
 	let requestSeq = 0;
@@ -94,7 +99,7 @@
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
 				// No answer: the server may have applied it. A retry keeps the id.
-				errorMessage = 'You are offline, or the server did not answer. Changes to the plan need a connection.';
+				errorMessage = t().plan.offlineAction;
 				return false;
 			}
 			key?.settle();
@@ -124,7 +129,7 @@
 	}
 
 	function typeName(id: number | null): string {
-		return plan.mealTypes.find((t) => t.id === id)?.name ?? 'Other';
+		return plan.mealTypes.find((m) => m.id === id)?.name ?? t().plan.other;
 	}
 
 	/** "45 min", "1h30". */
@@ -163,7 +168,7 @@
 			const end = parseClock(windowEnd);
 			window = start === null || end === null ? null : makeTimeWindow(start, end);
 			if (window === null) {
-				errorMessage = 'Give a start and an end time. The end must be after the start.';
+				errorMessage = t().plan.windowInvalid;
 				return;
 			}
 		}
@@ -253,7 +258,7 @@
 
 	async function saveScale(e: PlanEntryView): Promise<void> {
 		if (!isScaleInRange(editScale)) {
-			errorMessage = `The scale must be from ${MIN_SCALE} to ${MAX_SCALE}.`;
+			errorMessage = t().plan.scaleRange(MIN_SCALE, MAX_SCALE);
 			return;
 		}
 		if (editScale !== e.scale) await run({ op: 'setScale', id: e.id, scale: editScale });
@@ -261,7 +266,7 @@
 
 	async function saveRedom(e: PlanEntryView): Promise<void> {
 		if (editRedom && !(editPortions > 0 && editPortions <= 100)) {
-			errorMessage = 'The extra portions must be above 0 and at most 100.';
+			errorMessage = t().plan.extraPortionsRange;
 			return;
 		}
 		await run({ op: 'setRedom', id: e.id, portions: editRedom ? editPortions : null });
@@ -270,7 +275,7 @@
 	async function move(e: PlanEntryView, toQueue: boolean): Promise<void> {
 		const mealTypeId = moveType === '' ? null : Number(moveType);
 		if (!toQueue && moveDate === '') {
-			errorMessage = 'Choose a date, or move the meal to the queue.';
+			errorMessage = t().plan.chooseDate;
 			return;
 		}
 		if (await run({ op: 'moveEntry', id: e.id, date: toQueue ? null : moveDate, mealTypeId })) editId = null;
@@ -285,17 +290,18 @@
 	async function addDaysToList(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (listTo < listFrom) {
-			errorMessage = 'The last day must not be before the first day.';
+			errorMessage = t().plan.listRangeInvalid;
 			return;
 		}
 		if (await run({ op: 'addToList', from: listFrom, to: listTo })) {
 			const skipped = lastSkipped;
-			const range = `${formatPlanDate(listFrom, plan.locale)} to ${formatPlanDate(listTo, plan.locale)}`;
+			const lang = currentLanguage();
+			const range = t().plan.rangeText(formatPlanDate(listFrom, lang), formatPlanDate(listTo, lang));
 			if (skipped.length === 0) {
-				notice = `The meals from ${range} are on the shopping list.`;
+				notice = t().plan.addedToList(range);
 			} else {
-				const names = skipped.map((m) => `${m.title} (${formatPlanDate(m.date, plan.locale)})`).join(', ');
-				notice = `The meals from ${range} are on the shopping list, except ${names}. The recipe note is missing for ${skipped.length === 1 ? 'this meal' : 'these meals'}.`;
+				const names = skipped.map((m) => `${m.title} (${formatPlanDate(m.date, lang)})`).join(', ');
+				notice = t().plan.addedToListExcept(range, names, skipped.length);
 			}
 		}
 	}
@@ -312,7 +318,7 @@
 
 	async function renameMealType(id: number, input: HTMLInputElement): Promise<void> {
 		const name = input.value.trim();
-		const current = plan.mealTypes.find((t) => t.id === id)?.name;
+		const current = plan.mealTypes.find((m) => m.id === id)?.name;
 		if (!name || name === current) {
 			input.value = current ?? '';
 			return;
@@ -344,7 +350,7 @@
 </script>
 
 <svelte:head>
-	<title>Meal plan · Dishdown: Redom Kitchen</title>
+	<title>{t().plan.pageTitle} · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <datalist id="plan-recipes">
@@ -362,21 +368,23 @@
 				{#if href}<a {href}>{entryTitle(e)}</a>{:else}{entryTitle(e)}{/if}
 			</span>
 			{#if e.recipe && e.recipe.slug === null}
-				<span class="muted">(no longer in the recipes folder)</span>
+				<span class="muted">{t().plan.missingNote}</span>
 			{/if}
 			<span class="tags">
 				{#if e.leftoversOf}
 					<span class="tag leftovers-tag"
-						>Leftovers{#if e.leftoversOf.date}&nbsp;from {formatPlanDate(e.leftoversOf.date, plan.locale)}{/if}</span
+						>{e.leftoversOf.date
+							? t().plan.leftoversFrom(formatPlanDate(e.leftoversOf.date, currentLanguage()))
+							: t().plan.leftovers}</span
 					>
 				{/if}
 				{#if e.leftoversOf === null && e.scale !== 1}
-					<span class="tag">{formatScaleLabel(e.scale, plan.locale)}</span>
+					<span class="tag">{formatScaleLabel(e.scale, currentLanguage())}</span>
 				{/if}
 				{#if e.redomPortions !== null}
-					<span class="tag redom" title="Extra portions for leftovers">Redom +{e.redomPortions}</span>
+					<span class="tag redom" title={t().plan.redomHint}>Redom +{e.redomPortions}</span>
 				{/if}
-				{#if e.onList}<span class="tag on-list">On the list</span>{/if}
+				{#if e.onList}<span class="tag on-list">{t().plan.onList}</span>{/if}
 				{#if e.leftoversOf === null && e.recipe?.totalTime}
 					<span class="tag time" class:too-long={fit === 'too-long'}>
 						<Icon name="clock" />
@@ -388,8 +396,8 @@
 				type="button"
 				class="icon-btn edit"
 				aria-expanded={editId === e.id}
-				aria-label={`Change ${entryTitle(e)}`}
-				title="Change"
+				aria-label={t().plan.changeEntry(entryTitle(e))}
+				title={t().plan.change}
 				onclick={() => openEdit(e)}
 			>
 				<Icon name={editId === e.id ? 'close' : 'pencil'} />
@@ -397,10 +405,10 @@
 		</div>
 		{#if fit === 'too-long' && window?.kind === 'home'}
 			<p class="warn">
-				This recipe takes {formatMinutes(e.recipe!.totalTime!)}. The window is {formatMinutes(window.end - window.start)}.
+				{t().plan.tooLong(formatMinutes(e.recipe!.totalTime!), formatMinutes(window.end - window.start))}
 			</p>
 		{:else if fit === 'away'}
-			<p class="warn">Nobody is at home for this meal.</p>
+			<p class="warn">{t().plan.nobodyHome}</p>
 		{/if}
 
 		{#if editId === e.id}
@@ -408,46 +416,46 @@
 				{#if e.recipe && e.leftoversOf === null}
 					<div class="field-row">
 						<label>
-							Scale
+							{t().plan.scale}
 							<input type="number" min={MIN_SCALE} max={MAX_SCALE} step="0.05" bind:value={editScale} />
 						</label>
-						<button type="button" class="btn small" disabled={busy} onclick={() => saveScale(e)}>Set scale</button>
+						<button type="button" class="btn small" disabled={busy} onclick={() => saveScale(e)}>{t().plan.setScale}</button>
 					</div>
 					<div class="field-row">
 						<label class="check">
 							<input type="checkbox" bind:checked={editRedom} />
-							Redom: make extra for leftovers
+							{t().plan.redomCheck}
 						</label>
 						{#if editRedom}
 							<label>
-								Extra portions
+								{t().plan.extraPortions}
 								<input type="number" min="1" max="100" step="1" bind:value={editPortions} />
 							</label>
 						{/if}
-						<button type="button" class="btn small" disabled={busy} onclick={() => saveRedom(e)}>Save</button>
+						<button type="button" class="btn small" disabled={busy} onclick={() => saveRedom(e)}>{t().plan.save}</button>
 					</div>
 				{/if}
 				<div class="field-row">
 					<label>
-						Date
+						{t().plan.date}
 						<input type="date" bind:value={moveDate} />
 					</label>
 					<label>
-						Meal
+						{t().plan.meal}
 						<select bind:value={moveType}>
-							{#each plan.mealTypes as t (t.id)}
-								<option value={String(t.id)}>{t.name}</option>
+							{#each plan.mealTypes as mt (mt.id)}
+								<option value={String(mt.id)}>{mt.name}</option>
 							{/each}
 						</select>
 					</label>
-					<button type="button" class="btn small" disabled={busy} onclick={() => move(e, false)}>Move</button>
+					<button type="button" class="btn small" disabled={busy} onclick={() => move(e, false)}>{t().plan.move}</button>
 					{#if e.date !== null}
-						<button type="button" class="btn small" disabled={busy} onclick={() => move(e, true)}>To the queue</button>
+						<button type="button" class="btn small" disabled={busy} onclick={() => move(e, true)}>{t().plan.toQueue}</button>
 					{/if}
 				</div>
 				<div class="field-row">
 					<button type="button" class="link-btn danger" disabled={busy} onclick={() => remove(e)}>
-						Remove from the plan{#if e.redomPortions !== null}&nbsp;(and its leftovers){/if}
+						{t().plan.removeFromPlan}{#if e.redomPortions !== null}&nbsp;{t().plan.andLeftovers}{/if}
 					</button>
 				</div>
 			</div>
@@ -460,28 +468,28 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="add-wrap" onkeydown={addKeydown}>
 		<form class="add" onsubmit={(event) => addMeal(event, date, mealTypeId)}>
-			<label class="visually-hidden" for={`add-${slotKey(date, mealTypeId)}`}>Recipe or meal</label>
+			<label class="visually-hidden" for={`add-${slotKey(date, mealTypeId)}`}>{t().plan.recipeOrMeal}</label>
 			<input
 				id={`add-${slotKey(date, mealTypeId)}`}
 				type="text"
 				list="plan-recipes"
 				lang={plan.locale}
-				placeholder="A recipe, or any meal"
+				placeholder={t().plan.recipeOrMealPlaceholder}
 				autocomplete="off"
 				maxlength="200"
 				use:focusOnMount
 				bind:value={addText}
 			/>
-			<button type="submit" class="btn small primary" disabled={busy || addText.trim() === ''}>Add</button>
+			<button type="submit" class="btn small primary" disabled={busy || addText.trim() === ''}>{t().plan.add}</button>
 			<button
 				type="button"
 				class="btn small"
 				aria-expanded={suggestSlot === slotKey(date, mealTypeId)}
 				onclick={() => (suggestSlot = suggestSlot === slotKey(date, mealTypeId) ? null : slotKey(date, mealTypeId))}
 			>
-				Suggest
+				{t().plan.suggest}
 			</button>
-			<button type="button" class="btn small" onclick={closeAdd}>Cancel</button>
+			<button type="button" class="btn small" onclick={closeAdd}>{t().common.cancel}</button>
 		</form>
 		{#if suggestSlot === slotKey(date, mealTypeId)}
 			<SuggestPanel
@@ -500,22 +508,22 @@
 <div class="page">
 	<header class="head">
 		<div>
-			<h1>Meal plan</h1>
+			<h1>{t().plan.pageTitle}</h1>
 			<p class="summary">
 				{weekLabel}
-				<span class="live" data-state={live} title="Changes from other devices appear here automatically.">
-					{live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting…' : 'Offline'}
+				<span class="live" data-state={live} title={t().plan.liveHint}>
+					{live === 'live' ? t().plan.live : live === 'connecting' ? t().plan.connecting : t().plan.offline}
 				</span>
 			</p>
 		</div>
-		<nav class="week-nav" aria-label="Weeks">
-			<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label="Previous week">
+		<nav class="week-nav" aria-label={t().plan.weeks}>
+			<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label={t().plan.previousWeek}>
 				<Icon name="back" />
 			</a>
 			{#if !isThisWeek}
-				<a class="btn small" href="/plan">This week</a>
+				<a class="btn small" href="/plan">{t().plan.thisWeek}</a>
 			{/if}
-			<a class="btn small next" href={`/plan?week=${addDays(plan.from, 7)}`} aria-label="Next week">
+			<a class="btn small next" href={`/plan?week=${addDays(plan.from, 7)}`} aria-label={t().plan.nextWeek}>
 				<Icon name="back" />
 			</a>
 		</nav>
@@ -525,77 +533,81 @@
 		<p class="error" role="alert">{errorMessage}</p>
 	{/if}
 	{#if notice}
-		<p class="notice" role="status">{notice} <a href="/list">Open the list</a></p>
+		<p class="notice" role="status">{notice} <a href="/list">{t().plan.openList}</a></p>
 	{/if}
 
 	{#if plan.mealTypes.length === 0}
-		<p class="empty">There are no meal types. Add one under <strong>Meal types</strong> below.</p>
+		<p class="empty">{@html t().plan.noMealTypesHtml}</p>
 	{/if}
 
 	<ol class="days">
 		{#each plan.days as day (day.date)}
 			<li class="day" class:today={day.date === today} aria-current={day.date === today ? 'date' : undefined}>
 				<h2>
-					{formatPlanDate(day.date, plan.locale, 'long')}
-					{#if day.date === today}<span class="today-tag">Today</span>{/if}
+					{formatPlanDate(day.date, currentLanguage(), 'long')}
+					{#if day.date === today}<span class="today-tag">{t().plan.today}</span>{/if}
 				</h2>
-				{#each plan.mealTypes as t (t.id)}
-					{@const window = windowOf(day, t.id)}
-					{@const key = slotKey(day.date, t.id)}
-					<section class="slot" class:away={window?.kind === 'away'} aria-label={`${t.name}, ${formatPlanDate(day.date, plan.locale)}`}>
+				{#each plan.mealTypes as mt (mt.id)}
+					{@const window = windowOf(day, mt.id)}
+					{@const key = slotKey(day.date, mt.id)}
+					<section
+						class="slot"
+						class:away={window?.kind === 'away'}
+						aria-label={t().plan.slotLabel(mt.name, formatPlanDate(day.date, currentLanguage()))}
+					>
 						<div class="slot-head">
-							<h3>{t.name}</h3>
+							<h3>{mt.name}</h3>
 							<button
 								type="button"
 								class="window"
 								class:set={window !== null}
 								aria-expanded={windowSlot === key}
-								title="Time at home for this meal"
-								onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, t.id, window))}
+								title={t().plan.windowHint}
+								onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, mt.id, window))}
 							>
-								{#if window?.kind === 'away'}Not at home{:else if window}{formatTimeWindow(window)}{:else}Set time{/if}
+								{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window)}{:else}{t().plan.setTime}{/if}
 							</button>
 							<button
 								type="button"
 								class="icon-btn add-btn"
-								aria-label={`Add a meal: ${t.name}, ${formatPlanDate(day.date, plan.locale)}`}
-								title="Add a meal"
-								onclick={() => openAdd(day.date, t.id)}
+								aria-label={t().plan.addMealFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
+								title={t().plan.addMeal}
+								onclick={() => openAdd(day.date, mt.id)}
 							>
 								<Icon name="plus" />
 							</button>
 						</div>
 						{#if windowSlot === key}
-							<form class="window-form" onsubmit={(event) => saveWindow(event, day.date, t.id)}>
+							<form class="window-form" onsubmit={(event) => saveWindow(event, day.date, mt.id)}>
 								<label class="check">
 									<input type="checkbox" bind:checked={windowAway} />
-									Not at home
+									{t().plan.notAtHome}
 								</label>
 								{#if !windowAway}
-									<label>From <input type="time" bind:value={windowStart} required /></label>
-									<label>to <input type="time" bind:value={windowEnd} required /></label>
+									<label>{t().plan.from} <input type="time" bind:value={windowStart} required /></label>
+									<label>{t().plan.to} <input type="time" bind:value={windowEnd} required /></label>
 								{/if}
-								<button type="submit" class="btn small primary" disabled={busy}>Save</button>
+								<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
 								{#if window}
-									<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, t.id)}>
-										Clear
+									<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, mt.id)}>
+										{t().plan.clear}
 									</button>
 								{/if}
 							</form>
 						{/if}
-						{#if entriesOf(day, t.id).length > 0}
+						{#if entriesOf(day, mt.id).length > 0}
 							<ul class="entries">
-								{#each entriesOf(day, t.id) as e (e.id)}
+								{#each entriesOf(day, mt.id) as e (e.id)}
 									{@render entryRow(e, window)}
 								{/each}
 							</ul>
 						{/if}
-						{@render addForm(day.date, t.id)}
+						{@render addForm(day.date, mt.id)}
 					</section>
 				{/each}
 				{#if otherEntries(day).length > 0}
-					<section class="slot" aria-label={`Other meals, ${formatPlanDate(day.date, plan.locale)}`}>
-						<div class="slot-head"><h3>Other</h3></div>
+					<section class="slot" aria-label={t().plan.otherMeals(formatPlanDate(day.date, currentLanguage()))}>
+						<div class="slot-head"><h3>{t().plan.other}</h3></div>
 						<ul class="entries">
 							{#each otherEntries(day) as e (e.id)}
 								{@render entryRow(e, null)}
@@ -609,12 +621,12 @@
 
 	<section class="panel" aria-labelledby="queue-title">
 		<div class="panel-head">
-			<h2 id="queue-title">Queue <span class="count">{plan.queue.length}</span></h2>
+			<h2 id="queue-title">{t().plan.queue} <span class="count">{plan.queue.length}</span></h2>
 			<button type="button" class="btn small" onclick={() => openAdd(null, plan.leftoversMealTypeId)}>
-				<Icon name="plus" /> Add
+				<Icon name="plus" /> {t().plan.add}
 			</button>
 		</div>
-		<p class="muted">Meals without a date. Leftovers go here when nobody is at home for their meal.</p>
+		<p class="muted">{t().plan.queueHelp}</p>
 		{#if plan.queue.length > 0}
 			<ul class="entries">
 				{#each plan.queue as e (e.id)}
@@ -626,46 +638,43 @@
 	</section>
 
 	<section class="panel" aria-labelledby="to-list-title">
-		<h2 id="to-list-title">Add days to the shopping list</h2>
-		<p class="muted">
-			Puts the ingredients of every planned recipe in these days on the list, with Redom portions included. Leftovers add
-			nothing. Meals already on the list are updated, not doubled.
-		</p>
+		<h2 id="to-list-title">{t().plan.toListTitle}</h2>
+		<p class="muted">{t().plan.toListHelp}</p>
 		<form class="field-row" onsubmit={addDaysToList}>
-			<label>From <input type="date" bind:value={listFrom} required /></label>
-			<label>to <input type="date" bind:value={listTo} required /></label>
-			<button type="submit" class="btn primary" disabled={busy}><Icon name="cart" /> Add to list</button>
+			<label>{t().plan.dateFrom} <input type="date" bind:value={listFrom} required /></label>
+			<label>{t().plan.dateTo} <input type="date" bind:value={listTo} required /></label>
+			<button type="submit" class="btn primary" disabled={busy}><Icon name="cart" /> {t().plan.addToList}</button>
 		</form>
 	</section>
 
 	<details class="panel types">
-		<summary><h2>Meal types</h2></summary>
+		<summary><h2>{t().plan.mealTypes}</h2></summary>
 		<ul class="type-list">
-			{#each plan.mealTypes as t, i (t.id)}
+			{#each plan.mealTypes as mt, i (mt.id)}
 				<li>
-					<label class="visually-hidden" for={`type-${t.id}`}>Name</label>
+					<label class="visually-hidden" for={`type-${mt.id}`}>{t().plan.name}</label>
 					<input
-						id={`type-${t.id}`}
+						id={`type-${mt.id}`}
 						type="text"
-						value={t.name}
+						value={mt.name}
 						maxlength="60"
-						onchange={(event) => renameMealType(t.id, event.currentTarget)}
+						onchange={(event) => renameMealType(mt.id, event.currentTarget)}
 					/>
 					<button
 						type="button"
 						class="icon-btn"
-						aria-label={`Move ${t.name} up`}
+						aria-label={t().plan.moveTypeUp(mt.name)}
 						disabled={i === 0 || busy}
-						onclick={() => run({ op: 'moveMealType', id: t.id, offset: -1 })}
+						onclick={() => run({ op: 'moveMealType', id: mt.id, offset: -1 })}
 					>
 						<span class="arrow up"><Icon name="back" /></span>
 					</button>
 					<button
 						type="button"
 						class="icon-btn"
-						aria-label={`Move ${t.name} down`}
+						aria-label={t().plan.moveTypeDown(mt.name)}
 						disabled={i === plan.mealTypes.length - 1 || busy}
-						onclick={() => run({ op: 'moveMealType', id: t.id, offset: 1 })}
+						onclick={() => run({ op: 'moveMealType', id: mt.id, offset: 1 })}
 					>
 						<span class="arrow down"><Icon name="back" /></span>
 					</button>
@@ -673,30 +682,30 @@
 						<input
 							type="radio"
 							name="leftovers-type"
-							checked={plan.leftoversMealTypeId === t.id}
-							onchange={() => run({ op: 'setLeftoversMealType', id: t.id })}
+							checked={plan.leftoversMealTypeId === mt.id}
+							onchange={() => run({ op: 'setLeftoversMealType', id: mt.id })}
 						/>
-						Leftovers
+						{t().plan.leftovers}
 					</label>
 					<button
 						type="button"
 						class="icon-btn remove"
-						aria-label={`Remove ${t.name}`}
-						title="Remove"
+						aria-label={t().plan.removeType(mt.name)}
+						title={t().common.remove}
 						disabled={busy}
-						onclick={() => run({ op: 'removeMealType', id: t.id })}
+						onclick={() => run({ op: 'removeMealType', id: mt.id })}
 					>
 						<Icon name="trash" />
 					</button>
 				</li>
 			{/each}
 		</ul>
-		<p class="muted">Redom leftovers go to the next day, in the meal type marked “Leftovers”.</p>
+		<p class="muted">{t().plan.leftoversTypeHelp}</p>
 		<form class="field-row" onsubmit={addMealType}>
-			<label class="visually-hidden" for="new-type">New meal type</label>
-			<input id="new-type" type="text" placeholder="New meal type" maxlength="60" bind:value={newTypeName} />
+			<label class="visually-hidden" for="new-type">{t().plan.newMealType}</label>
+			<input id="new-type" type="text" placeholder={t().plan.newMealType} maxlength="60" bind:value={newTypeName} />
 			<button type="submit" class="btn small" disabled={busy || newTypeName.trim() === ''}>
-				<Icon name="plus" /> Add
+				<Icon name="plus" /> {t().plan.add}
 			</button>
 		</form>
 	</details>

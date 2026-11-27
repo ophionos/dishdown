@@ -2,24 +2,25 @@
 	import { invalidate } from '$app/navigation';
 	import { MAX_MODE_NAME, type ModeOp, type ModesData, type ModeView } from '#lib/suggest-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
-	import { directionPhrase, fieldType } from '#lib/client/mode-draft.ts';
+	import { fieldType } from '#lib/client/mode-draft.ts';
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import { applyTheme, themeChoice } from '#lib/client/theme.svelte.ts';
-	import type { Theme } from '#lib/theme.ts';
+	import { THEMES } from '#lib/theme.ts';
+	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
+	import { applyLanguage, currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const THEME_OPTIONS: { value: Theme; label: string; hint?: string }[] = [
-		{ value: 'system', label: 'System' },
-		{ value: 'light', label: 'Light' },
-		{ value: 'dark', label: 'Dark' },
-		{ value: 'amoled', label: 'AMOLED', hint: 'pure black' },
-		{ value: 'eink', label: 'eInk', hint: 'high contrast, no motion' }
-	];
 	const theme = $derived(themeChoice.chosen ?? data.theme);
+
+	function themeHint(value: string): string | null {
+		if (value === 'amoled') return t().settings.amoledHint;
+		if (value === 'eink') return t().settings.einkHint;
+		return null;
+	}
 
 	// Writable derived: follows the load data and takes what each POST answers with.
 	let suggester = $derived<ModesData>(data.suggester);
@@ -38,7 +39,7 @@
 		} catch (e) {
 			errorMessage =
 				e instanceof ListRequestError && e.status === 0
-					? 'You are offline. Settings need a connection.'
+					? t().settings.offline
 					: e instanceof Error
 						? e.message
 						: String(e);
@@ -71,46 +72,49 @@
 	}
 
 	function summary(m: ModeView): string {
-		const rules = m.rules.map((r) => directionPhrase(r.field, fieldType(r.field, suggester.fields), r.direction));
-		const filters = m.filters.length === 0 ? '' : ` · ${m.filters.length} filter${m.filters.length === 1 ? '' : 's'}`;
-		return (rules.length ? rules.join(' › ') : 'No scoring rules') + filters;
+		const rules = m.rules.map((r) => t().modes.direction(r.field, fieldType(r.field, suggester.fields), r.direction));
+		const filters = m.filters.length === 0 ? '' : ` · ${t().settings.filterCount(m.filters.length)}`;
+		return (rules.length ? rules.join(' › ') : t().settings.noRules) + filters;
 	}
 </script>
 
 <svelte:head>
-	<title>Settings · Dishdown: Redom Kitchen</title>
+	<title>{t().settings.title} · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
 <div class="page">
-	<h1>Settings</h1>
+	<h1>{t().settings.title}</h1>
 
 	<section aria-labelledby="appearance-title">
-		<h2 id="appearance-title">Appearance</h2>
+		<h2 id="appearance-title">{t().settings.appearance}</h2>
 		<fieldset class="themes">
-			<legend>Theme</legend>
-			<p class="intro">Kept on this device. System follows the setting of your device.</p>
-			{#each THEME_OPTIONS as option (option.value)}
+			<legend>{t().settings.theme}</legend>
+			<p class="intro">{t().settings.themeIntro}</p>
+			{#each THEMES as value (value)}
+				{@const hint = themeHint(value)}
 				<label class="theme-option">
-					<input
-						type="radio"
-						name="theme"
-						value={option.value}
-						checked={theme === option.value}
-						onchange={() => applyTheme(option.value)}
-					/>
-					<span>{option.label}</span>
-					{#if option.hint}<span class="hint">{option.hint}</span>{/if}
+					<input type="radio" name="theme" {value} checked={theme === value} onchange={() => applyTheme(value)} />
+					<span>{t().settings.themes[value]}</span>
+					{#if hint}<span class="hint">{hint}</span>{/if}
+				</label>
+			{/each}
+		</fieldset>
+		<fieldset class="themes">
+			<legend>{t().settings.language}</legend>
+			<p class="intro">{t().settings.languageIntro}</p>
+			{#each LANGUAGES as lang (lang)}
+				<label class="theme-option">
+					<input type="radio" name="language" value={lang} checked={currentLanguage() === lang} onchange={() => applyLanguage(lang)} />
+					<!-- Each language in its own words, so a reader of it can find it. -->
+					<span lang={lang}>{LANGUAGE_NAMES[lang]}</span>
 				</label>
 			{/each}
 		</fieldset>
 	</section>
 
 	<section aria-labelledby="modes-title">
-		<h2 id="modes-title">Suggester modes</h2>
-		<p class="intro">
-			"Suggest" on the meal plan ranks recipes with a mode. Filters narrow the recipes; scoring rules rank what is
-			left, and the top rule matters most. Built-in modes can be changed and reset, but not deleted.
-		</p>
+		<h2 id="modes-title">{t().settings.modes}</h2>
+		<p class="intro">{t().settings.modesIntro}</p>
 
 		{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
@@ -120,16 +124,16 @@
 					<div class="head">
 						<div class="title">
 							<strong>{m.name}</strong>
-							{#if m.isDefault}<span class="badge">Default</span>{/if}
-							{#if m.isBuiltin}<span class="badge muted">Built-in</span>{/if}
+							{#if m.isDefault}<span class="badge">{t().settings.defaultMode}</span>{/if}
+							{#if m.isBuiltin}<span class="badge muted">{t().settings.builtIn}</span>{/if}
 							<p class="summary">{summary(m)}</p>
 						</div>
 						<div class="actions">
 							<button
 								type="button"
 								class="icon-btn ghost small"
-								aria-label={`Move ${m.name} up`}
-								title="Move up"
+								aria-label={t().settings.moveModeUp(m.name)}
+								title={t().common.moveUp}
 								disabled={busy || i === 0}
 								onclick={() => run({ op: 'moveMode', id: m.id, offset: -1 })}
 							>
@@ -138,8 +142,8 @@
 							<button
 								type="button"
 								class="icon-btn ghost small"
-								aria-label={`Move ${m.name} down`}
-								title="Move down"
+								aria-label={t().settings.moveModeDown(m.name)}
+								title={t().common.moveDown}
 								disabled={busy || i === suggester.modes.length - 1}
 								onclick={() => run({ op: 'moveMode', id: m.id, offset: 1 })}
 							>
@@ -151,7 +155,7 @@
 								aria-expanded={editing === m.id}
 								onclick={() => (editing = editing === m.id ? null : m.id)}
 							>
-								Edit
+								{t().common.edit}
 							</button>
 							{#if m.isBuiltin}
 								<button
@@ -161,7 +165,7 @@
 									onclick={() => twoClick(m.id, { op: 'resetMode', id: m.id })}
 									onblur={() => (confirm = null)}
 								>
-									{confirm === `resetMode:${m.id}` ? 'Click again to reset' : 'Reset'}
+									{confirm === `resetMode:${m.id}` ? t().settings.confirmReset : t().common.reset}
 								</button>
 							{:else}
 								<button
@@ -171,7 +175,7 @@
 									onclick={() => twoClick(m.id, { op: 'deleteMode', id: m.id })}
 									onblur={() => (confirm = null)}
 								>
-									{confirm === `deleteMode:${m.id}` ? 'Click again to delete' : 'Delete'}
+									{confirm === `deleteMode:${m.id}` ? t().settings.confirmDelete : t().common.delete}
 								</button>
 							{/if}
 						</div>
@@ -196,18 +200,16 @@
 
 		<form class="create" onsubmit={create}>
 			<label>
-				<span class="visually-hidden">New mode name</span>
-				<input type="text" placeholder="New mode name" maxlength={MAX_MODE_NAME} bind:value={newName} />
+				<span class="visually-hidden">{t().settings.newModeName}</span>
+				<input type="text" placeholder={t().settings.newModeName} maxlength={MAX_MODE_NAME} bind:value={newName} />
 			</label>
-			<button type="submit" class="btn primary" disabled={busy || newName.trim() === ''}>Add a mode</button>
+			<button type="submit" class="btn primary" disabled={busy || newName.trim() === ''}>{t().settings.addMode}</button>
 		</form>
 	</section>
 
 	<section class="shares" aria-labelledby="shares-title">
-		<h2 id="shares-title">Share links</h2>
-		<p class="intro">
-			Anyone with an active link can read that recipe, without the cook history. Create a link on the recipe page.
-		</p>
+		<h2 id="shares-title">{t().settings.shares}</h2>
+		<p class="intro">{t().settings.sharesIntro}</p>
 		<ShareLinks slug={null} links={data.shares} />
 	</section>
 </div>
@@ -241,6 +243,10 @@
 		border: 0;
 		display: grid;
 		gap: 0.4rem;
+	}
+
+	.themes + .themes {
+		margin-top: 1.5rem;
 	}
 
 	.themes legend {

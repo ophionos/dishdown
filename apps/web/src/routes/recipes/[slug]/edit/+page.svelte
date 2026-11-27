@@ -6,7 +6,8 @@
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
-	import { CONFLICT_MESSAGE, MAX_TITLE, minutesFromText, TIME_ERRORS, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
+	import { CONFLICT_MESSAGE, MAX_TITLE, minutesFromText, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { LoadedSection } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -28,7 +29,6 @@
 	let leaving = false;
 
 	const TIME_KEYS = ['prepTime', 'cookTime', 'totalTime'] as const;
-	const TIME_LABELS = { prepTime: 'Prep time', cookTime: 'Cook time', totalTime: 'Total time' } as const;
 	const formOp = $derived(buildSaveOp(data.edit, form));
 	const markdownDirty = $derived(markdown !== data.markdown);
 	const renameTo = $derived(rename && newTitle.trim() !== '' && newTitle.trim() !== data.title ? newTitle.trim() : null);
@@ -41,18 +41,25 @@
 		Object.fromEntries(
 			TIME_KEYS.map((k) => [
 				k,
-				form.fields[k].trim() !== startFields[k].trim() && minutesFromText(form.fields[k]) === undefined ? TIME_ERRORS[k] : ''
+				form.fields[k].trim() !== startFields[k].trim() && minutesFromText(form.fields[k]) === undefined ? t().recipeForm.timeErrors[k] : ''
 			])
 		) as Record<(typeof TIME_KEYS)[number], string>
 	);
 	const timesOk = $derived(TIME_KEYS.every((k) => timeErrors[k] === ''));
 
-	const NUTRITION_LABELS = { caloriesProperty: 'Calories', proteinProperty: 'Protein (g)', fatProperty: 'Fat (g)', carbsProperty: 'Carbs (g)' } as const;
+	const NUTRITION_KEYS = ['caloriesProperty', 'proteinProperty', 'fatProperty', 'carbsProperty'] as const;
+	const nutritionLabel = (key: (typeof NUTRITION_KEYS)[number]): string =>
+		({
+			caloriesProperty: t().recipeForm.calories,
+			proteinProperty: t().recipeForm.protein,
+			fatProperty: t().recipeForm.fat,
+			carbsProperty: t().recipeForm.carbs
+		})[key];
 
-	function sectionHint(section: LoadedSection, name: string): string {
-		if (section.status === 'ineligible') return `This section has text that is not a simple list. Use "Edit as Markdown" to change it.`;
-		if (section.status === 'missing') return `The note has no ${name} section. Text here adds one.`;
-		return 'One item per line. A line that starts with "## " starts a group.';
+	function sectionHint(section: LoadedSection, name: 'ingredients' | 'steps'): string {
+		if (section.status === 'ineligible') return t().editor.sectionIneligible;
+		if (section.status === 'missing') return name === 'ingredients' ? t().editor.noIngredientsSection : t().editor.noStepsSection;
+		return t().editor.listHint;
 	}
 
 	function switchTab(next: Tab): void {
@@ -90,7 +97,7 @@
 			conflict = e instanceof ListRequestError && e.status === 409 && e.message === CONFLICT_MESSAGE;
 			errorMessage =
 				e instanceof ListRequestError && e.status === 0
-					? 'You are offline. The recipe was not saved.'
+					? t().editor.offlineNotSaved
 					: e instanceof Error
 						? e.message
 						: String(e);
@@ -138,124 +145,123 @@
 </script>
 
 <svelte:head>
-	<title>Edit {data.title} · Dishdown: Redom Kitchen</title>
+	<title>{t().editor.pageTitle(data.title)}</title>
 </svelte:head>
 
 <form class="recipe-form" onsubmit={save}>
 	<a class="back" href={`/recipes/${data.slug}`}><Icon name="back" /> {data.title}</a>
-	<h1>Edit recipe</h1>
+	<h1>{t().editor.heading}</h1>
 
 	{#if leaveTo}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<p class="notice" role="alert" onkeydown={(e) => e.key === 'Escape' && stay()}>
-			You have changes that are not saved.
-			<button type="button" class="btn small" onclick={leaveAnyway}>Leave without saving</button>
-			<button type="button" class="btn small" onclick={stay} use:focusOnMount>Stay</button>
+			{t().recipeForm.unsavedChanges}
+			<button type="button" class="btn small" onclick={leaveAnyway}>{t().recipeForm.leaveWithoutSaving}</button>
+			<button type="button" class="btn small" onclick={stay} use:focusOnMount>{t().recipeForm.stay}</button>
 		</p>
 	{/if}
 
 	<fieldset>
-		<label class="check"><input type="checkbox" bind:checked={rename} /> Rename the recipe file</label>
+		<label class="check"><input type="checkbox" bind:checked={rename} /> {t().editor.renameFile}</label>
 		{#if rename}
 			<label class="field" style="margin-top: 0.5rem">
-				<span class="visually-hidden">New title</span>
+				<span class="visually-hidden">{t().editor.newTitle}</span>
 				<input type="text" maxlength={MAX_TITLE} bind:value={newTitle} />
 			</label>
 		{/if}
 		<p class="hint">
-			The file is <code>{data.path}</code>. A rename keeps the recipe on the plan and the list. Links to it in other notes do not change.
+			{t().editor.fileIs} <code>{data.path}</code>. {t().editor.renameHint}
 		</p>
 	</fieldset>
 
-	<div class="tabs" role="tablist" aria-label="Editor">
+	<div class="tabs" role="tablist" aria-label={t().editor.tabsLabel}>
 		<button type="button" role="tab" id="tab-form" aria-controls="panel-form" aria-selected={tab === 'form'} onclick={() => switchTab('form')}>
-			Form
+			{t().editor.tabForm}
 		</button>
 		<button type="button" role="tab" id="tab-md" aria-controls="panel-md" aria-selected={tab === 'markdown'} onclick={() => switchTab('markdown')}>
-			Edit as Markdown
+			{t().editor.tabMarkdown}
 		</button>
 	</div>
 	{#if pendingTab}
 		<p class="notice" role="alert">
-			Changes in this tab are lost when you switch.
-			<button type="button" class="btn small" onclick={() => switchTab(pendingTab!)}>Switch and discard</button>
-			<button type="button" class="btn small" onclick={() => (pendingTab = null)}>Stay</button>
+			{t().editor.discardNotice}
+			<button type="button" class="btn small" onclick={() => switchTab(pendingTab!)}>{t().editor.switchAndDiscard}</button>
+			<button type="button" class="btn small" onclick={() => (pendingTab = null)}>{t().recipeForm.stay}</button>
 		</p>
 	{/if}
 
 	{#if tab === 'form'}
 		<div id="panel-form" role="tabpanel" aria-labelledby="tab-form">
 			<fieldset>
-				<legend>Times and servings</legend>
+				<legend>{t().recipeForm.timesAndServings}</legend>
 				<div class="grid">
 					{#each TIME_KEYS as k (k)}
 						<label>
-							<span>{TIME_LABELS[k]}</span>
-							<input type="text" placeholder="45 min, 1h30" bind:value={form.fields[k]} aria-invalid={timeErrors[k] ? 'true' : undefined} />
+							<span>{t().recipeForm[k]}</span>
+							<input type="text" placeholder={t().editor.timePlaceholder} bind:value={form.fields[k]} aria-invalid={timeErrors[k] ? 'true' : undefined} />
 							{#if timeErrors[k]}<span class="hint" role="alert">{timeErrors[k]}</span>{/if}
 						</label>
 					{/each}
-					<label><span>Servings</span><input type="text" bind:value={form.fields.servings} /></label>
+					<label><span>{t().recipeForm.servings}</span><input type="text" bind:value={form.fields.servings} /></label>
 				</div>
 			</fieldset>
 
 			<label class="field">
-				<span class="field-label">Ingredients</span>
+				<span class="field-label">{t().recipeForm.ingredients}</span>
 				<textarea class="list" rows="10" bind:value={form.ingredients} readonly={data.edit.ingredients.status === 'ineligible'}></textarea>
 				<p class="hint">{sectionHint(data.edit.ingredients, 'ingredients')}</p>
 			</label>
 
 			<label class="field">
-				<span class="field-label">Steps</span>
+				<span class="field-label">{t().recipeForm.steps}</span>
 				<textarea class="list" rows="10" bind:value={form.steps} readonly={data.edit.steps.status === 'ineligible'}></textarea>
 				<p class="hint">{sectionHint(data.edit.steps, 'steps')}</p>
 			</label>
 
 			<label class="field">
-				<span class="field-label">Notes</span>
+				<span class="field-label">{t().recipeForm.notes}</span>
 				<textarea rows="5" bind:value={form.notes}></textarea>
-				<p class="hint">Markdown. {data.edit.notes.present ? '' : 'Text here adds a Notes section.'}</p>
+				<p class="hint">{t().editor.notesHint} {data.edit.notes.present ? '' : t().editor.notesAdds}</p>
 			</label>
 
 			<details>
-				<summary>Image and nutrition</summary>
+				<summary>{t().editor.imageAndNutrition}</summary>
 				<label class="field">
-					<span class="field-label">Image</span>
+					<span class="field-label">{t().recipeForm.image}</span>
 					<input type="text" bind:value={form.fields.image} disabled={!data.edit.image.editable} />
 					<p class="hint">
-						{data.edit.image.editable ? 'A file in images/ or a web address.' : 'The image comes from the note text. Change it with "Edit as Markdown".'}
+						{data.edit.image.editable ? t().editor.imageHint : t().editor.imageFromNote}
 					</p>
 				</label>
 				<div class="grid">
-					{#each Object.entries(NUTRITION_LABELS) as [key, label] (key)}
-						{@const k = key as keyof typeof NUTRITION_LABELS}
+					{#each NUTRITION_KEYS as k (k)}
 						<label>
-							<span>{label}</span>
+							<span>{nutritionLabel(k)}</span>
 							<input type="text" inputmode="decimal" bind:value={form.nutrition[k]} aria-invalid={!isNumberText(form.nutrition[k])} />
 						</label>
 					{/each}
 				</div>
-				{#if !nutritionOk}<p class="hint" role="alert">A nutrition value must be a number.</p>{/if}
+				{#if !nutritionOk}<p class="hint" role="alert">{t().editor.nutritionNumber}</p>{/if}
 			</details>
 		</div>
 	{:else}
 		<div id="panel-md" role="tabpanel" aria-labelledby="tab-md">
-			<MarkdownEditor bind:value={markdown} label="Recipe note as Markdown" />
-			<p class="hint">The whole note, frontmatter included. The save is refused when the file changed since you opened this page.</p>
+			<MarkdownEditor bind:value={markdown} label={t().editor.markdownLabel} />
+			<p class="hint">{t().editor.markdownHint}</p>
 		</div>
 	{/if}
 
 	{#if errorMessage}
 		<p class="error" role="alert">
 			{errorMessage}
-			{#if conflict}<button type="button" class="btn small" onclick={reload}>Reload (your changes are lost)</button>{/if}
+			{#if conflict}<button type="button" class="btn small" onclick={reload}>{t().editor.reload}</button>{/if}
 		</p>
 	{/if}
 
 	<div class="bar">
-		<button type="submit" class="btn primary" disabled={busy || !dirty || !nutritionOk || (tab === 'form' && !timesOk)}>{busy ? 'Saving…' : 'Save'}</button>
-		<a class="btn" href={`/recipes/${data.slug}`}>Cancel</a>
-		{#if !dirty}<span class="status">No changes</span>{/if}
+		<button type="submit" class="btn primary" disabled={busy || !dirty || !nutritionOk || (tab === 'form' && !timesOk)}>{busy ? t().common.saving : t().common.save}</button>
+		<a class="btn" href={`/recipes/${data.slug}`}>{t().common.cancel}</a>
+		{#if !dirty}<span class="status">{t().editor.noChanges}</span>{/if}
 	</div>
 </form>
 

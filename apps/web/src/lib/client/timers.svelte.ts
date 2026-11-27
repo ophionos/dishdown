@@ -33,10 +33,10 @@ class TimerStore {
 	timers = $state<TimerRecord[]>([]);
 	/** The clock the tray renders against. Updated by the tick while a timer runs. */
 	now = $state(0);
-	/** Text for the tray's polite live region (a timer started). */
-	announcement = $state('');
-	/** Text for the tray's assertive live region (a timer finished). */
-	alert = $state('');
+	/** The timer that started last, for the tray's polite live region (the tray words it). */
+	lastStarted = $state<TimerRecord | null>(null);
+	/** The timers that finished last, for the tray's assertive live region. */
+	lastFinished = $state<TimerRecord[]>([]);
 
 	#started = false;
 	#interval: ReturnType<typeof setInterval> | null = null;
@@ -67,7 +67,7 @@ class TimerStore {
 		this.now = now;
 		const timer = createTimer(input, now, makeTimerId(now));
 		this.timers = appendTimer(this.timers, timer);
-		this.announcement = `Timer started: ${timer.label}`;
+		this.lastStarted = timer;
 		this.#commit();
 		return timer;
 	}
@@ -131,7 +131,7 @@ class TimerStore {
 		const { timers, finished } = settleTimers(this.timers, this.now);
 		if (finished.length === 0) return;
 		this.timers = timers;
-		this.alert = `Timer done: ${finished.map((t) => `${t.recipeTitle}, ${t.label}`).join('; ')}`;
+		this.lastFinished = finished;
 		playCompletionBeep();
 		this.#commit();
 	}

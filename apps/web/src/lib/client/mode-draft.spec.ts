@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModeField } from '#lib/suggest-types.ts';
-import { directionPhrase, fieldType, fromFilter, moveItem, toFilter, withField, type DraftFilter } from './mode-draft.ts';
+import { fieldType, fromFilter, moveItem, toFilter, withField, type DraftFilter } from './mode-draft.ts';
 
 const fields: ModeField[] = [
 	{ key: 'calories', type: 'number', values: [] },
@@ -63,12 +63,6 @@ describe('mode drafts', () => {
 	it('keeps the operator when the new field type has it, else takes the first', () => {
 		expect(withField(draft('calories', 'between', '1', '2'), 'lastMade', fields)).toEqual(draft('lastMade', 'between', '1', '2'));
 		expect(withField(draft('calories', 'gt', '1'), '#Vegan', fields)).toEqual(draft('#Vegan', 'has'));
-	});
-
-	it('phrases directions like the plugin', () => {
-		expect(directionPhrase('lastMade', 'date', 'favor-low')).toBe('Less recent lastMade');
-		expect(directionPhrase('favorite', 'boolean', 'favor-high')).toBe('Has favorite');
-		expect(directionPhrase('cookedCount', 'number', 'favor-none')).toBe('No cookedCount');
 	});
 
 	it('moves items within bounds only', () => {

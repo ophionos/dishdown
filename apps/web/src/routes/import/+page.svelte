@@ -4,6 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { prepareImport, readPickedFiles, runImport, uploadBundledImage, type PreparedImport } from '#lib/client/file-import.ts';
 	import { stashHandoff } from '#lib/client/import-handoff.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
 	import type { ConflictPolicy, ImportUnitResult } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -39,7 +40,7 @@
 		if (files.length === 0) return;
 		reading = true;
 		try {
-			prepared = prepareImport(await readPickedFiles(files));
+			prepared = prepareImport(await readPickedFiles(files, t().importer), t().importer);
 		} catch (e) {
 			readError = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -58,12 +59,16 @@
 		results = [];
 		progress = { done: 0, total: prepared.recipes.length };
 		try {
-			const out = await runImport(prepared.recipes, {
-				folder,
-				policy,
-				isCancelled: () => cancelRequested,
-				onProgress: (done, total) => (progress = { done, total })
-			});
+			const out = await runImport(
+				prepared.recipes,
+				{
+					folder,
+					policy,
+					isCancelled: () => cancelRequested,
+					onProgress: (done, total) => (progress = { done, total })
+				},
+				{ messages: t() }
+			);
 			results = out.results;
 			wasStopped = out.cancelled;
 		} finally {
@@ -87,9 +92,9 @@
 			let heroImage = item.recipe.heroImage;
 			if (item.image) {
 				try {
-					heroImage = await uploadBundledImage(item.image, item.title);
+					heroImage = await uploadBundledImage(item.image, item.title, { messages: t() });
 				} catch (e) {
-					reviewWarning = `The image was not imported: ${e instanceof Error ? e.message : String(e)}`;
+					reviewWarning = t().importer.imageNotImported(e instanceof Error ? e.message : String(e));
 				}
 			}
 			let stored = false;
@@ -99,7 +104,7 @@
 				// Storage is blocked.
 			}
 			if (!stored) {
-				reviewWarning = 'This browser cannot pass the recipe to the form. Use "Import".';
+				reviewWarning = t().importer.cannotHandOff;
 				return;
 			}
 			await goto('/new');
@@ -108,46 +113,42 @@
 		}
 	}
 
-	const STATUS_LABEL: Record<ImportUnitResult['status'], string> = { imported: 'Imported', skipped: 'Skipped', failed: 'Failed' };
 </script>
 
 <svelte:head>
-	<title>Import files · Dishdown: Redom Kitchen</title>
+	<title>{t().importer.pageTitle}</title>
 </svelte:head>
 
 <div class="recipe-form">
-	<a class="back" href="/new"><Icon name="back" /> New recipe</a>
-	<h1>Import files</h1>
+	<a class="back" href="/new"><Icon name="back" /> {t().importer.backToNew}</a>
+	<h1>{t().importer.heading}</h1>
 
 	<form onsubmit={start}>
 		<label class="field">
-			<span class="field-label">Files</span>
+			<span class="field-label">{t().importer.files}</span>
 			<input type="file" multiple accept=".json,.zip,application/json,application/zip" disabled={running} onchange={onPick} />
-			<p class="hint">
-				JSON files with a schema.org Recipe, and Mealie recipe exports (a .zip with its image, or the .json). A file can hold
-				several recipes. Dishdown reads the files in this browser.
-			</p>
+			<p class="hint">{t().importer.filesHint}</p>
 		</label>
 
-		{#if reading}<p class="hint" role="status">Reading the files…</p>{/if}
+		{#if reading}<p class="hint" role="status">{t().importer.readingFiles}</p>{/if}
 		{#if readError}<p class="error" role="alert">{readError}</p>{/if}
 
 		{#if prepared}
 			{#each prepared.warnings as w (w)}<p class="notice" role="status">{w}</p>{/each}
 			<section class="summary" aria-labelledby="summary-heading">
-				<h2 id="summary-heading">{found} {found === 1 ? 'recipe' : 'recipes'} found, {notRecognized} not recognized</h2>
+				<h2 id="summary-heading">{t().importer.summary(found, notRecognized)}</h2>
 				{#if found > 0}
 					<ul class="rows">
 						{#each prepared.recipes as r (r.label)}
 							<li>
 								<span class="name">{r.title}</span>
-								<span class="meta">{r.label}{r.hasImage ? ' · with image' : ''}</span>
+								<span class="meta">{r.label}{r.hasImage ? ` · ${t().importer.withImage}` : ''}</span>
 							</li>
 						{/each}
 					</ul>
 				{/if}
 				{#if notRecognized > 0}
-					<h3>Not recognized</h3>
+					<h3>{t().importer.notRecognized}</h3>
 					<ul class="rows problems">
 						{#each prepared.problems as p, i (`${i}:${p.label}`)}
 							<li>
@@ -161,35 +162,33 @@
 
 			{#if found > 0}
 				<label class="field">
-					<span class="field-label">Folder</span>
-					<input type="text" list="folders" placeholder="(top folder)" bind:value={folder} disabled={running} />
+					<span class="field-label">{t().importer.folder}</span>
+					<input type="text" list="folders" placeholder={t().importer.topFolder} bind:value={folder} disabled={running} />
 					<datalist id="folders">
 						{#each data.folders.filter((f) => f !== '') as f (f)}<option value={f}></option>{/each}
 					</datalist>
-					<p class="hint">A folder below recipes/. A new name makes a new folder. Empty means the top folder.</p>
+					<p class="hint">{t().importer.folderHint}</p>
 				</label>
 
 				<fieldset>
-					<legend>If the name is taken</legend>
-					<label class="check"><input type="radio" name="policy" value="skip" bind:group={policy} disabled={running} /> Skip</label>
-					<label class="check"><input type="radio" name="policy" value="keep-both" bind:group={policy} disabled={running} /> Keep both</label>
-					<p class="hint">
-						{policy === 'skip' ? 'The recipe is not imported. The existing note is not changed.' : 'The new recipe gets a number: "Name (2)". The existing note is not changed.'}
-					</p>
+					<legend>{t().importer.ifTaken}</legend>
+					<label class="check"><input type="radio" name="policy" value="skip" bind:group={policy} disabled={running} /> {t().importer.skip}</label>
+					<label class="check"><input type="radio" name="policy" value="keep-both" bind:group={policy} disabled={running} /> {t().importer.keepBoth}</label>
+					<p class="hint">{policy === 'skip' ? t().importer.skipHint : t().importer.keepBothHint}</p>
 				</fieldset>
 
 				{#if reviewWarning}<p class="notice" role="status">{reviewWarning}</p>{/if}
 
 				<div class="bar">
 					<button type="submit" class="btn primary" disabled={running || reviewing}>
-						{running ? 'Importing…' : `Import ${found === 1 ? '1 recipe' : `${found} recipes`}`}
+						{running ? t().importer.importing : t().importer.importN(found)}
 					</button>
 					{#if running}
-						<button type="button" class="btn" disabled={stopping} onclick={stop}>{stopping ? 'Stopping…' : 'Stop'}</button>
+						<button type="button" class="btn" disabled={stopping} onclick={stop}>{stopping ? t().importer.stopping : t().importer.stop}</button>
 						<progress max={progress.total} value={progress.done}></progress>
-						<span class="status" role="status">{progress.done} of {progress.total}</span>
+						<span class="status" role="status">{t().importer.progress(progress.done, progress.total)}</span>
 					{:else if found === 1}
-						<button type="button" class="btn" disabled={reviewing} onclick={review}>{reviewing ? 'Preparing…' : 'Review in the form'}</button>
+						<button type="button" class="btn" disabled={reviewing} onclick={review}>{reviewing ? t().importer.preparing : t().importer.reviewInForm}</button>
 					{/if}
 				</div>
 			{/if}
@@ -199,13 +198,13 @@
 	{#if finished}
 		<section class="results" aria-labelledby="results-heading">
 			<h2 id="results-heading">
-				{imported} of {progress.total} imported{wasStopped ? ' (stopped)' : ''}
+				{t().importer.results(imported, progress.total, wasStopped)}
 			</h2>
 			<ul class="rows">
 				{#each results as r, i (`${i}:${r.label}`)}
 					<li class={r.status}>
 						<span class="name">
-							<span class="badge {r.status}">{STATUS_LABEL[r.status]}</span>
+							<span class="badge {r.status}">{t().importer.status[r.status]}</span>
 							{#if r.status === 'imported' && r.slug}<a href="/recipes/{r.slug}">{r.title}</a>{:else}{r.title ?? r.label}{/if}
 						</span>
 						<span class="meta">{r.label}</span>

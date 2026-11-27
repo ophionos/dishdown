@@ -1,0 +1,108 @@
+/**
+ * English UI text of one area, spread into `en.ts` (phase B of DESIGN.md §11
+ * step 7b). The rules are in the header of `en.ts`. Area: the recipe page, its
+ * cook history, "Add to list" and share links.
+ */
+import { plural } from '../plural.ts';
+import type { Language } from '../languages.ts';
+
+const area = {
+	recipe: {
+		allRecipes: 'All recipes',
+		tags: 'Tags',
+		favourite: 'Favourite',
+		favouriteHidden: '(favourite)',
+		prep: 'Prep',
+		cook: 'Cook',
+		total: 'Total',
+		serves: 'Serves',
+		rating: 'Rating',
+		cooked: 'Cooked',
+		lastMade: 'Last made',
+		diet: 'Diet',
+		allergens: 'Allergens',
+		nutrition: { calories: 'Calories', carbs: 'Carbs', fat: 'Fat', protein: 'Protein' },
+		source: 'Source',
+		opensInNewTab: ' (opens in a new tab)',
+		problemsLabel: 'Problems in this note',
+		problemsTitle: 'This note has problems:',
+		servings: 'Servings',
+		scale: 'Scale',
+		fewerServings: 'Fewer servings',
+		smaller: 'Smaller',
+		moreServings: 'More servings',
+		larger: 'Larger',
+		servingsUnit: ' servings',
+		scalePreset: 'Scale ',
+		cookMode: 'Cook mode',
+		wakeOn: 'The screen stays on.',
+		wakePending: 'Keeping the screen on…',
+		wakeUnsupported: 'This browser cannot keep the screen on here (it needs HTTPS).',
+		wakeFailed: 'The screen could not be kept on.',
+		sections: 'Recipe sections',
+		ingredients: 'Ingredients',
+		method: 'Method',
+		notes: 'Notes',
+		history: 'History',
+		uncheckAll: 'Uncheck all'
+	},
+	history: {
+		title: 'Cook history',
+		markCooked: 'Mark as cooked',
+		notCooked: 'Not cooked yet.',
+		date: 'Date',
+		photo: 'Photo',
+		replacePhoto: 'Replace photo',
+		note: 'Note',
+		notePlaceholder: 'How did it go?',
+		removePhoto: 'Remove the photo',
+		addToHistory: 'Add to history',
+		photoFrom: (date: string) => `Photo from ${date}`,
+		confirmDelete: 'Click again to delete',
+		unreadableImage: 'This file could not be read as an image.',
+		noConnectionPhoto: 'No connection to the server. Nothing was saved.',
+		photoRefused: (status: number) => `The server refused the photo (HTTP ${status}).`,
+		offlineSave: 'You are offline, or the server did not answer. The cook history needs a connection.',
+		offlinePhoto: 'You are offline. The cook history needs a connection.'
+	},
+	addToList: {
+		onList: 'On the list',
+		add: 'Add to list',
+		viewList: 'View list',
+		updateTitle: 'Update the shopping list',
+		addTitle: 'Add to the shopping list',
+		scaleNote: (listScale: string) => `It is on the list at ${listScale}. Saving uses the amounts shown here.`,
+		selectAll: 'Select all',
+		selectNone: 'Select none',
+		removeFromList: 'Remove from list',
+		addCount: (n: number) => `Add ${n}`
+	},
+	share: {
+		share: 'Share',
+		title: 'Share this recipe',
+		intro: 'Anyone with the link can read this recipe, without the cook history, until it expires or you revoke it.',
+		linkWorksFor: 'Link works for',
+		createLink: 'Create link',
+		close: 'Close',
+		revoke: 'Revoke',
+		copy: 'Copy',
+		copied: 'Copied',
+		copyHint: 'Press Ctrl+C to copy',
+		address: 'Share link address',
+		noLinksAll: 'No active share links.',
+		noLinksRecipe: 'No active links for this recipe.',
+		gone: '(no longer in the recipes folder)',
+		offline: 'You are offline. Share links need a connection.',
+		expiryChoices: { '1d': '1 day', '7d': '7 days', '30d': '30 days', never: 'Never' },
+		neverExpires: 'Never expires',
+		expiryUnknown: 'Expiry unknown',
+		expiresOn: (date: string) => `Expires ${date}`,
+		expired: 'Expired',
+		expiresSoon: 'Expires in less than an hour',
+		expiresInHours: (lang: Language, n: number) =>
+			`Expires in ${n} ${plural(lang, n, { one: 'hour', other: 'hours' })}`,
+		expiresInDays: (lang: Language, n: number) => `Expires in ${n} ${plural(lang, n, { one: 'day', other: 'days' })}`
+	}
+};
+
+export default area;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { isSharePath } from '#lib/share-types.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
 </script>
 
 <svelte:head>
@@ -10,10 +11,11 @@
 <div class="error">
 	<p class="status">{page.status}</p>
 	<!-- 503 is the service worker's answer for a page it has no copy of (the editor pages are never saved). -->
-	<h1>{page.status === 404 ? 'Not found' : page.status === 503 ? 'You are offline' : 'Something went wrong'}</h1>
-	<p>{page.error?.message ?? 'The page could not be loaded.'}</p>
+	<h1>{page.status === 404 ? t().error.notFound : page.status === 503 ? t().error.offline : t().error.failed}</h1>
+	<!-- The message is the server's text (English until phase C of the translations). -->
+	<p>{page.error?.message ?? t().error.notLoaded}</p>
 	<!-- The public page of a share link has no way into the app (DESIGN.md §11 step 6e). -->
-	{#if !isSharePath(page.url.pathname)}<a class="btn primary" href="/">Back to all recipes</a>{/if}
+	{#if !isSharePath(page.url.pathname)}<a class="btn primary" href="/">{t().error.back}</a>{/if}
 </div>
 
 <style>

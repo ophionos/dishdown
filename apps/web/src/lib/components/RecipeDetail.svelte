@@ -17,6 +17,7 @@
 		stepScale,
 		withScaleParam
 	} from '#lib/client/scale.ts';
+	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 	import AddToList from './AddToList.svelte';
 	import CookHistory from './CookHistory.svelte';
@@ -96,13 +97,13 @@
 		if (!cookMode) return '';
 		switch (wakeLock.state) {
 			case 'on':
-				return 'The screen stays on.';
+				return t().recipe.wakeOn;
 			case 'pending':
-				return 'Keeping the screen on…';
+				return t().recipe.wakePending;
 			case 'unsupported':
-				return 'This browser cannot keep the screen on here (it needs HTTPS).';
+				return t().recipe.wakeUnsupported;
 			case 'failed':
-				return 'The screen could not be kept on.';
+				return t().recipe.wakeFailed;
 			default:
 				return '';
 		}
@@ -142,9 +143,9 @@
 	const rating = $derived(readRating(recipe.frontmatter, 'rating'));
 	const times = $derived(
 		[
-			{ label: 'Prep', value: recipe.meta.times.prep },
-			{ label: 'Cook', value: recipe.meta.times.cook },
-			{ label: 'Total', value: recipe.meta.times.total }
+			{ label: t().recipe.prep, value: recipe.meta.times.prep },
+			{ label: t().recipe.cook, value: recipe.meta.times.cook },
+			{ label: t().recipe.total, value: recipe.meta.times.total }
 		].filter((t): t is { label: string; value: number } => typeof t.value === 'number' && t.value > 0)
 	);
 	const NUTRITION = ['calories', 'carbs', 'fat', 'protein'] as const;
@@ -168,7 +169,8 @@
 
 	const hasIngredients = $derived(recipe.ingredientGroups.some((g) => g.lines.length > 0));
 	const hasMethod = $derived(recipe.methodHtml.trim() !== '' || recipe.instructionGroups.some((g) => g.steps.length > 0));
-	const notesHeading = $derived(recipe.sections.find((s) => s.heading)?.heading ?? (recipe.sections.length > 0 ? 'Notes' : null));
+	const noteHeadingFromNote = $derived(recipe.sections.find((s) => s.heading)?.heading ?? null);
+	const notesHeading = $derived(noteHeadingFromNote ?? (recipe.sections.length > 0 ? t().recipe.notes : null));
 	const showJumpBar = $derived(hasIngredients && hasMethod);
 	const scalable = $derived(recipe.ingredientGroups.some((g) => g.lines.some((l) => l.parsed?.quantity != null)));
 
@@ -184,10 +186,10 @@
 <article class="recipe" class:cook-mode={cookMode} lang={recipe.locale} {@attach timerButtons}>
 	{#if !shared}
 		<div class="top-links">
-			<a class="back" href="/"><Icon name="back" /> All recipes</a>
+			<a class="back" href="/"><Icon name="back" /> {t().recipe.allRecipes}</a>
 			<div class="top-actions">
 				<ShareLinks slug={recipe.slug} links={shares} />
-				<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> Edit</a>
+				<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> {t().common.edit}</a>
 			</div>
 		</div>
 	{/if}
@@ -206,7 +208,7 @@
 		{/if}
 		<div class="hero-text">
 			{#if recipe.tags.length > 0}
-				<ul class="tags" aria-label="Tags" lang="en">
+				<ul class="tags" aria-label={t().recipe.tags} lang={currentLanguage()}>
 					{#each recipe.tags as tag (tag)}
 						<li>{#if shared}<span>{tag}</span>{:else}<a href="/?tag={encodeURIComponent(tag)}">{tag}</a>{/if}</li>
 					{/each}
@@ -215,50 +217,50 @@
 			<h1>
 				{recipe.title}
 				{#if recipe.meta.favorite}
-					<span class="fav" title="Favourite"><Icon name="heart" filled /><span class="visually-hidden">(favourite)</span></span>
+					<span class="fav" title={t().recipe.favourite}><Icon name="heart" filled /><span class="visually-hidden">{t().recipe.favouriteHidden}</span></span>
 				{/if}
 			</h1>
 			{#if recipe.introHtml}
 				<div class="prose intro">{@html recipe.introHtml}</div>
 			{/if}
 
-			<dl class="badges" lang="en">
+			<dl class="badges" lang={currentLanguage()}>
 				{#each times as t (t.label)}
 					<div class="badge"><dt><Icon name="clock" /> {t.label}</dt><dd>{formatMinutes(t.value)}</dd></div>
 				{/each}
 				{#if recipe.servings}
-					<div class="badge"><dt><Icon name="users" /> Serves</dt><dd>{formatNumber(servingsShown ?? recipe.servings, recipe.locale)}</dd></div>
+					<div class="badge"><dt><Icon name="users" /> {t().recipe.serves}</dt><dd>{formatNumber(servingsShown ?? recipe.servings, recipe.locale)}</dd></div>
 				{/if}
 				{#if rating > 0}
-					<div class="badge"><dt><Icon name="star" filled /> Rating</dt><dd>{rating}/5</dd></div>
+					<div class="badge"><dt><Icon name="star" filled /> {t().recipe.rating}</dt><dd>{rating}/5</dd></div>
 				{/if}
 				{#if recipe.meta.cookedCount > 0}
-					<div class="badge"><dt>Cooked</dt><dd>{recipe.meta.cookedCount}×</dd></div>
+					<div class="badge"><dt>{t().recipe.cooked}</dt><dd>{recipe.meta.cookedCount}×</dd></div>
 				{/if}
 				{#if recipe.meta.lastMade}
-					<div class="badge"><dt>Last made</dt><dd>{recipe.meta.lastMade}</dd></div>
+					<div class="badge"><dt>{t().recipe.lastMade}</dt><dd>{recipe.meta.lastMade}</dd></div>
 				{/if}
 				{#each recipe.meta.diet as diet (diet)}
-					<div class="badge herb"><dt class="visually-hidden">Diet</dt><dd>{diet}</dd></div>
+					<div class="badge herb"><dt class="visually-hidden">{t().recipe.diet}</dt><dd>{diet}</dd></div>
 				{/each}
 				{#if recipe.meta.allergens.length > 0}
-					<div class="badge warn"><dt>Allergens</dt><dd>{recipe.meta.allergens.join(', ')}</dd></div>
+					<div class="badge warn"><dt>{t().recipe.allergens}</dt><dd>{recipe.meta.allergens.join(', ')}</dd></div>
 				{/if}
 				{#each nutrition as n (n.key)}
-					<div class="badge"><dt>{n.key}</dt><dd>{n.value}</dd></div>
+					<div class="badge"><dt>{t().recipe.nutrition[n.key]}</dt><dd>{n.value}</dd></div>
 				{/each}
 			</dl>
 			{#if source}
-				<p class="source" lang="en">
-					<Icon name="link" /> Source: <a href={source.href} rel="noopener noreferrer external" target="_blank">{source.host}<span class="visually-hidden">{' (opens in a new tab)'}</span></a>
+				<p class="source" lang={currentLanguage()}>
+					<Icon name="link" /> {t().recipe.source}: <a href={source.href} rel="noopener noreferrer external" target="_blank">{source.host}<span class="visually-hidden">{t().recipe.opensInNewTab}</span></a>
 				</p>
 			{/if}
 		</div>
 	</header>
 
 	{#if recipe.warnings.length > 0}
-		<aside class="warnings" aria-label="Problems in this note" lang="en">
-			<strong>This note has problems:</strong>
+		<aside class="warnings" aria-label={t().recipe.problemsLabel} lang={currentLanguage()}>
+			<strong>{t().recipe.problemsTitle}</strong>
 			<ul>
 				{#each recipe.warnings as w, i (i)}<li>{w}</li>{/each}
 			</ul>
@@ -266,10 +268,10 @@
 	{/if}
 
 	{#if hasIngredients || hasMethod}
-		<div class="controls" lang="en">
+		<div class="controls" lang={currentLanguage()}>
 			{#if scalable}
 				<div class="scaler" role="group" aria-labelledby="scale-label">
-					<span id="scale-label" class="scaler-label">{recipe.servings ? 'Servings' : 'Scale'}</span>
+					<span id="scale-label" class="scaler-label">{recipe.servings ? t().recipe.servings : t().recipe.scale}</span>
 					<div class="stepper">
 						<button
 							type="button"
@@ -277,11 +279,11 @@
 							disabled={!canStep(scale, -1, recipe.servings, recipe.multiplier)}
 							onclick={() => setScale(stepScale(scale, -1, recipe.servings, recipe.multiplier))}
 						>
-							<Icon name="minus" /><span class="visually-hidden">{recipe.servings ? 'Fewer servings' : 'Smaller'}</span>
+							<Icon name="minus" /><span class="visually-hidden">{recipe.servings ? t().recipe.fewerServings : t().recipe.smaller}</span>
 						</button>
 						<output class="scale-value" aria-live="polite" aria-atomic="true">
 							{#if servingsShown !== null}
-								{formatNumber(servingsShown, recipe.locale)}<span class="visually-hidden">{' servings'}</span>
+								{formatNumber(servingsShown, recipe.locale)}<span class="visually-hidden">{t().recipe.servingsUnit}</span>
 							{:else}
 								{formatScaleLabel(scale, recipe.locale)}
 							{/if}
@@ -292,13 +294,13 @@
 							disabled={!canStep(scale, 1, recipe.servings, recipe.multiplier)}
 							onclick={() => setScale(stepScale(scale, 1, recipe.servings, recipe.multiplier))}
 						>
-							<Icon name="plus" /><span class="visually-hidden">{recipe.servings ? 'More servings' : 'Larger'}</span>
+							<Icon name="plus" /><span class="visually-hidden">{recipe.servings ? t().recipe.moreServings : t().recipe.larger}</span>
 						</button>
 					</div>
 					<div class="presets">
 						{#each SCALE_PRESETS as preset (preset)}
 							<button type="button" class="btn preset" aria-pressed={scale === preset} onclick={() => setScale(preset)}>
-								<span class="visually-hidden">Scale </span>{formatScaleLabel(preset, recipe.locale)}
+								<span class="visually-hidden">{t().recipe.scalePreset}</span>{formatScaleLabel(preset, recipe.locale)}
 							</button>
 						{/each}
 					</div>
@@ -306,7 +308,7 @@
 			{/if}
 			<div class="cook">
 				<button type="button" class="btn cook-btn" aria-pressed={cookMode} onclick={toggleCookMode}>
-					<Icon name="chef" /> Cook mode
+					<Icon name="chef" /> {t().recipe.cookMode}
 				</button>
 				<span class="wake-status" role="status">{wakeText}</span>
 			</div>
@@ -314,11 +316,11 @@
 	{/if}
 
 	{#if showJumpBar}
-		<nav class="jump" aria-label="Recipe sections" lang="en">
-			<a href="#ingredients">Ingredients</a>
-			<a href="#method">Method</a>
-			{#if notesHeading}<a href="#notes" lang={recipe.locale}>{notesHeading}</a>{/if}
-			{#if !shared}<a href="#history">History</a>{/if}
+		<nav class="jump" aria-label={t().recipe.sections} lang={currentLanguage()}>
+			<a href="#ingredients">{t().recipe.ingredients}</a>
+			<a href="#method">{t().recipe.method}</a>
+			{#if notesHeading}<a href="#notes" lang={noteHeadingFromNote ? recipe.locale : currentLanguage()}>{notesHeading}</a>{/if}
+			{#if !shared}<a href="#history">{t().recipe.history}</a>{/if}
 		</nav>
 	{/if}
 
@@ -326,13 +328,13 @@
 		{#if hasIngredients}
 			<section id="ingredients" class="ingredients" aria-labelledby="ingredients-title">
 				<div class="section-head">
-					<h2 id="ingredients-title" lang="en">Ingredients</h2>
+					<h2 id="ingredients-title" lang={currentLanguage()}>{t().recipe.ingredients}</h2>
 					{#if checkedCount > 0}
-						<button type="button" class="link-btn" lang="en" onclick={clearChecks}>Uncheck all</button>
+						<button type="button" class="link-btn" lang={currentLanguage()} onclick={clearChecks}>{t().recipe.uncheckAll}</button>
 					{/if}
 				</div>
 				{#if !shared}
-					<div class="list-action" lang="en">
+					<div class="list-action" lang={currentLanguage()}>
 						<AddToList {recipe} {scale} {onList} />
 					</div>
 				{/if}
@@ -370,7 +372,7 @@
 		<div class="main-col">
 			{#if hasMethod}
 				<section id="method" class="method" aria-labelledby="method-title">
-					<h2 id="method-title" lang="en">Method</h2>
+					<h2 id="method-title" lang={currentLanguage()}>{t().recipe.method}</h2>
 					{#if recipe.methodHtml}
 						<div class="prose method-prose">{@html methodHtml}</div>
 					{/if}
@@ -396,7 +398,7 @@
 				</section>
 			{/each}
 
-			{#if !shared}<CookHistory slug={recipe.slug} locale={recipe.locale} history={recipe.history} />{/if}
+			{#if !shared}<CookHistory slug={recipe.slug} history={recipe.history} />{/if}
 		</div>
 	</div>
 </article>

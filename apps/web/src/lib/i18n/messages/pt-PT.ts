@@ -1,0 +1,193 @@
+/**
+ * European Portuguese UI text (not Brazilian: "ecrã", "ficheiro", "guardar",
+ * "definições"). Neutral imperative forms, as in pt-PT interfaces: "Guardar",
+ * "Adicionar à lista", never "tu". Keys and shape come from `en.ts`.
+ */
+import { plural } from '../plural.ts';
+import type { Messages } from './en.ts';
+import editor from './pt-PT-editor.ts';
+import planner from './pt-PT-planner.ts';
+import recipe from './pt-PT-recipe.ts';
+
+const messages: Messages = {
+	...recipe,
+	...planner,
+	...editor,
+	nav: {
+		skip: 'Saltar para o conteúdo',
+		main: 'Principal',
+		recipes: 'Receitas',
+		plan: 'Plano',
+		list: 'Lista',
+		settings: 'Definições'
+	},
+	common: {
+		save: 'Guardar',
+		saving: 'A guardar…',
+		cancel: 'Cancelar',
+		edit: 'Editar',
+		delete: 'Eliminar',
+		reset: 'Repor',
+		remove: 'Remover',
+		moveUp: 'Mover para cima',
+		moveDown: 'Mover para baixo'
+	},
+	error: {
+		notFound: 'Página não encontrada',
+		offline: 'Sem ligação',
+		failed: 'Ocorreu um erro',
+		notLoaded: 'Não foi possível carregar a página.',
+		back: 'Voltar a todas as receitas'
+	},
+	recipes: {
+		title: 'Receitas',
+		description: 'Receitas no Dishdown: Redom Kitchen.',
+		count: (n: number) => `${n} ${plural('pt-PT', n, { one: 'receita', other: 'receitas' })}`,
+		showing: (shown: number, total: number) => `A mostrar ${shown} de ${total} ${plural('pt-PT', total, { one: 'receita', other: 'receitas' })}`,
+		newRecipe: 'Nova receita',
+		emptyTitle: 'Ainda não há receitas',
+		emptyIntroHtml:
+			'O Dishdown lê receitas de ficheiros Markdown. Os ficheiros <code>.md</code> ficam na pasta <code>recipes</code> dentro da pasta de dados:',
+		emptyHintHtml:
+			'A pasta de dados predefinida é <code>./data</code>, junto ao local onde o servidor arranca, por isso a pasta predefinida é <code>./data/recipes/</code>. Pode ter subpastas. As imagens ficam em <code>$DISHDOWN_DATA_DIR/images/</code> ou junto às notas. Depois de criar a pasta, é preciso reiniciar o servidor uma vez. A partir daí, os ficheiros novos e alterados aparecem ao recarregar a página.',
+		filter: 'Filtrar receitas',
+		search: 'Pesquisar receitas',
+		sort: 'Ordenar',
+		sorts: {
+			title: 'Título A–Z',
+			'title-desc': 'Título Z–A',
+			newest: 'Mais recentes primeiro',
+			oldest: 'Mais antigas primeiro',
+			modified: 'Alteradas recentemente',
+			rating: 'Melhor classificação'
+		},
+		folder: 'Pasta',
+		allFolders: 'Todas as pastas',
+		view: 'Vista',
+		grid: 'Grelha',
+		list: 'Lista',
+		byTag: 'Filtrar por etiqueta',
+		allTags: 'Todas',
+		totalTime: 'Tempo total',
+		lastMade: 'Última vez',
+		servings: 'Doses',
+		rating: 'Classificação',
+		favourite: 'Favorita',
+		tags: 'Etiquetas',
+		noMatch: 'Nenhuma receita corresponde',
+		noMatchHint: 'Sem resultados para esta pesquisa ou etiqueta.',
+		clearFilters: 'Limpar filtros'
+	},
+	timers: {
+		title: 'Temporizadores',
+		done: 'Concluído',
+		paused: 'Em pausa',
+		running: 'A decorrer',
+		clearFinished: 'Limpar concluídos',
+		show: 'Mostrar temporizadores',
+		hide: 'Ocultar temporizadores',
+		timeLeft: (time: string, status: string) => `Faltam ${time}, ${status}`,
+		progress: (label: string) => `Progresso de ${label}`,
+		pause: (label: string) => `Pausar ${label}`,
+		resume: (label: string) => `Retomar ${label}`,
+		addMinute: '+1 min',
+		addMinuteFor: (label: string) => ` para ${label}`,
+		reset: (label: string) => `Repor ${label}`,
+		dismiss: (label: string) => `Fechar ${label}`,
+		started: (label: string) => `Temporizador iniciado: ${label}`,
+		finished: (timers: readonly { recipeTitle: string; label: string }[]) =>
+			`Temporizador concluído: ${timers.map((t) => `${t.recipeTitle}, ${t.label}`).join('; ')}`
+	},
+	settings: {
+		title: 'Definições',
+		appearance: 'Aspeto',
+		theme: 'Tema',
+		themeIntro: 'Guardado neste dispositivo. "Sistema" segue a definição do dispositivo.',
+		themes: {
+			system: 'Sistema',
+			light: 'Claro',
+			dark: 'Escuro',
+			amoled: 'AMOLED',
+			eink: 'eInk'
+		},
+		amoledHint: 'preto puro',
+		einkHint: 'alto contraste, sem animações',
+		language: 'Idioma',
+		languageIntro:
+			'Guardado neste dispositivo. O texto das receitas e as categorias da lista de compras seguem o idioma do servidor, não esta definição.',
+		modes: 'Modos de sugestão',
+		modesIntro:
+			'"Sugerir", no plano de refeições, ordena as receitas com um modo. Os filtros restringem as receitas; as regras de pontuação ordenam as restantes, e a primeira regra é a mais importante. Os modos incorporados podem ser alterados e repostos, mas não eliminados.',
+		offline: 'Sem ligação. As definições precisam de ligação à rede.',
+		defaultMode: 'Predefinido',
+		builtIn: 'Incorporado',
+		moveModeUp: (name: string) => `Mover ${name} para cima`,
+		moveModeDown: (name: string) => `Mover ${name} para baixo`,
+		confirmReset: 'Clicar de novo para repor',
+		confirmDelete: 'Clicar de novo para eliminar',
+		noRules: 'Sem regras de pontuação',
+		filterCount: (n: number) => `${n} ${plural('pt-PT', n, { one: 'filtro', other: 'filtros' })}`,
+		newModeName: 'Nome do novo modo',
+		addMode: 'Adicionar modo',
+		shares: 'Ligações de partilha',
+		sharesIntro:
+			'Qualquer pessoa com uma ligação ativa pode ler essa receita, sem o histórico de confeção. As ligações criam-se na página da receita.'
+	},
+	modes: {
+		name: 'Nome',
+		useAsDefault: 'Usar como modo predefinido',
+		filters: 'Filtros',
+		filtersHint: 'Restringem as receitas antes da pontuação. Todos têm de corresponder.',
+		field: 'Campo',
+		chooseField: 'Escolher um campo',
+		properties: 'Propriedades',
+		tags: 'Etiquetas',
+		condition: 'Condição',
+		operators: {
+			number: { eq: 'igual a', gt: 'maior que', lt: 'menor que', between: 'entre' },
+			date: {
+				eq: 'é em',
+				before: 'antes de',
+				after: 'depois de',
+				'within-last': 'nos últimos N dias',
+				'not-within-last': 'não nos últimos N dias',
+				between: 'entre'
+			},
+			boolean: { 'is-true': 'é verdadeiro', 'is-false': 'é falso' },
+			string: { eq: 'igual a', contains: 'contém', 'one-of': 'é um de' },
+			tag: { has: 'tem a etiqueta', 'not-has': 'não tem a etiqueta' }
+		},
+		from: 'De',
+		to: 'Até',
+		and: 'e',
+		days: 'Dias',
+		daysUnit: 'dias',
+		date: 'Data',
+		number: 'Número',
+		value: 'Valor',
+		yes: 'verdadeiro',
+		no: 'falso',
+		values: 'Valores, separados por vírgulas',
+		text: 'Texto',
+		removeFilter: 'Remover este filtro',
+		addFilter: '+ Adicionar filtro',
+		rules: 'Regras de pontuação',
+		rulesHint: 'A primeira regra é a mais importante.',
+		property: 'Propriedade',
+		chooseProperty: 'Escolher uma propriedade',
+		prefer: 'Preferir',
+		removeRule: 'Remover esta regra',
+		addRule: '+ Adicionar regra',
+		// The check's detail is English server text (phase C): show a sentence of our own.
+		filterInvalid: (field: string) => `O filtro em "${field}" não tem um valor válido.`,
+		direction: (field, type, direction) => {
+			const label = field || 'campo';
+			if (direction === 'favor-none') return `Sem ${label}`;
+			if (type === 'boolean') return direction === 'favor-high' ? `Tem ${label}` : `Não tem ${label}`;
+			if (type === 'date') return direction === 'favor-high' ? `${label} mais recente` : `${label} menos recente`;
+			return direction === 'favor-high' ? `Mais ${label}` : `Menos ${label}`;
+		}
+	}
+};
+
+export default messages;

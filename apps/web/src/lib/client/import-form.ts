@@ -3,7 +3,8 @@
  * into them and from them into a CreateRequest (DESIGN.md §11 step 6d).
  */
 import { groupsToTextarea, textareaToGroups, type ExtractedRecipe } from '@dishdown/core';
-import { minutesFromText, TIME_ERRORS, type CreateRequest } from '#lib/recipe-edit-types.ts';
+import { messagesFor, type Messages } from '#lib/i18n/index.ts';
+import { minutesFromText, type CreateRequest } from '#lib/recipe-edit-types.ts';
 
 export interface NewRecipeForm {
 	title: string;
@@ -88,15 +89,15 @@ export function nutrientFromText(text: string): number | null | undefined {
 }
 
 /** The request for the form, or an error message for the first bad nutrition value. */
-export function createRequestFromForm(form: NewRecipeForm): CreateRequest | string {
+export function createRequestFromForm(form: NewRecipeForm, m: Messages['recipeForm'] = messagesFor('en').recipeForm): CreateRequest | string {
 	const nutrition: Record<(typeof NUTRIENTS)[number], number | null> = { calories: null, protein: null, fat: null, carbs: null };
 	for (const key of NUTRIENTS) {
 		const n = nutrientFromText(form[key]);
-		if (n === undefined) return `The ${key} value must be a number.`;
+		if (n === undefined) return m.nutritionNumber[key];
 		nutrition[key] = n;
 	}
 	for (const key of ['prepTime', 'cookTime', 'totalTime'] as const) {
-		if (minutesFromText(form[key]) === undefined) return TIME_ERRORS[key];
+		if (minutesFromText(form[key]) === undefined) return m.timeErrors[key];
 	}
 	return {
 		title: form.title,

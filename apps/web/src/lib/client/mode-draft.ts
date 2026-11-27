@@ -26,6 +26,7 @@ export function fieldType(field: string, fields: readonly ModeField[]): Filterab
 	return fields.find((f) => f.key === field)?.type ?? 'string';
 }
 
+/** The operator ids of a type, in core's order. The labels are UI text (`modes.operators`). */
 export function operatorsFor(type: FilterableType): readonly { id: string; label: string }[] {
 	return OPERATORS[type];
 }
@@ -100,18 +101,6 @@ export function toFilter(d: DraftFilter, fields: readonly ModeField[]): FieldFil
 
 export function toRule(d: DraftRule): ScoringRule {
 	return { field: d.field.trim(), direction: d.direction };
-}
-
-/**
- * The "Prefer" label of a rule direction, as the plugin's editor phrases it:
- * dates are "more/less recent", booleans "has/doesn't have".
- */
-export function directionPhrase(field: string, type: FilterableType | null, direction: ScoringDirection): string {
-	const label = field || 'field';
-	if (direction === 'favor-none') return `No ${label}`;
-	if (type === 'boolean') return direction === 'favor-high' ? `Has ${label}` : `Doesn't have ${label}`;
-	if (type === 'date') return direction === 'favor-high' ? `More recent ${label}` : `Less recent ${label}`;
-	return direction === 'favor-high' ? `More ${label}` : `Less ${label}`;
 }
 
 /** Moves item `i` one place up (-1) or down (1); the same list when it cannot move. */

@@ -5,6 +5,7 @@
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { postListOp } from '#lib/client/grocery-client.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let { recipe, scale, onList }: { recipe: RecipeView; scale: number; onList: ListRecipe | null } = $props();
@@ -56,10 +57,10 @@
 	<div class="add-to-list">
 		<button type="button" class="btn" class:on-list={onList !== null} onclick={open}>
 			<Icon name={onList ? 'check' : 'cart'} />
-			{onList ? 'On the list' : 'Add to list'}
+			{onList ? t().addToList.onList : t().addToList.add}
 		</button>
 		{#if onList}
-			<a class="view" href="/list">View list</a>
+			<a class="view" href="/list">{t().addToList.viewList}</a>
 		{/if}
 	</div>
 
@@ -72,21 +73,21 @@
 			}}
 		>
 			<header>
-				<h2 id="add-to-list-title">{onList ? 'Update the shopping list' : 'Add to the shopping list'}</h2>
+				<h2 id="add-to-list-title">{onList ? t().addToList.updateTitle : t().addToList.addTitle}</h2>
 				<p class="sub">
 					<span lang={recipe.locale}>{recipe.title}</span>
 					{#if scale !== 1}· {formatScaleLabel(scale, recipe.locale)}{/if}
 				</p>
 				{#if scaleChanged && onList}
 					<p class="note">
-						It is on the list at {formatScaleLabel(onList.scale, recipe.locale)}. Saving uses the amounts shown here.
+						{t().addToList.scaleNote(formatScaleLabel(onList.scale, recipe.locale))}
 					</p>
 				{/if}
 			</header>
 
 			<div class="controls">
-				<button type="button" class="link-btn" onclick={() => setAll(true)}>Select all</button>
-				<button type="button" class="link-btn" onclick={() => setAll(false)}>Select none</button>
+				<button type="button" class="link-btn" onclick={() => setAll(true)}>{t().addToList.selectAll}</button>
+				<button type="button" class="link-btn" onclick={() => setAll(false)}>{t().addToList.selectNone}</button>
 			</div>
 
 			<ul>
@@ -107,16 +108,16 @@
 			<footer>
 				{#if onList}
 					<button type="button" class="link-btn danger" disabled={saving} onclick={() => save([])}>
-						Remove from list
+						{t().addToList.removeFromList}
 					</button>
 				{/if}
 				<span class="spacer"></span>
-				<button type="button" class="btn" onclick={() => dialog?.close()}>Cancel</button>
+				<button type="button" class="btn" onclick={() => dialog?.close()}>{t().common.cancel}</button>
 				<button type="submit" class="btn primary" disabled={saving || (selectedCount === 0 && !onList)}>
 					{#if selectedCount === 0 && onList}
-						Remove from list
+						{t().addToList.removeFromList}
 					{:else}
-						{onList ? 'Save' : `Add ${selectedCount}`}
+						{onList ? t().common.save : t().addToList.addCount(selectedCount)}
 					{/if}
 				</button>
 			</footer>

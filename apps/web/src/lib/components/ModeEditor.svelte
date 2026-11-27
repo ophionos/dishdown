@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { SCORING_DIRECTIONS, type FieldFilter, type ScoringRule } from '@dishdown/core';
+	import { SCORING_DIRECTIONS, type FieldFilter, type FilterableType, type ScoringRule } from '@dishdown/core';
 	import { MAX_FILTERS, MAX_MODE_NAME, MAX_RULES, type ModeField, type ModeView } from '#lib/suggest-types.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
 	import {
-		directionPhrase,
 		fieldType,
 		fromFilter,
 		moveItem,
@@ -50,6 +50,12 @@
 		return fields.find((f) => f.key === field)?.values ?? [];
 	}
 
+	/** The UI text for an operator; core's English label for an id the text does not have. */
+	function operatorLabel(type: FilterableType, operator: { id: string; label: string }): string {
+		const labels: Partial<Record<string, string>> = t().modes.operators[type];
+		return labels[operator.id] ?? operator.label;
+	}
+
 	function setField(i: number, field: string): void {
 		filters[i] = withField(filters[i]!, field, fields);
 	}
@@ -74,7 +80,7 @@
 			if (d.field === '') continue; // an unfinished row is not a filter
 			const f = toFilter(d, fields);
 			if (typeof f === 'string') {
-				problem = f;
+				problem = t().modes.filterInvalid(d.field, f);
 				return;
 			}
 			out.push(f);
@@ -87,49 +93,49 @@
 <form class="editor" onsubmit={save}>
 	<div class="row">
 		<label class="name">
-			<span>Name</span>
+			<span>{t().modes.name}</span>
 			<input type="text" bind:value={name} required maxlength={MAX_MODE_NAME} />
 		</label>
-		<label class="check"><input type="checkbox" bind:checked={isDefault} /> Use as the default mode</label>
+		<label class="check"><input type="checkbox" bind:checked={isDefault} /> {t().modes.useAsDefault}</label>
 	</div>
 
 	<fieldset>
-		<legend>Filters <span class="hint">Narrow the recipes before scoring. All must match.</span></legend>
+		<legend>{t().modes.filters} <span class="hint">{t().modes.filtersHint}</span></legend>
 		{#each filters as f, i (i)}
 			{@const type = fieldType(f.field, fields)}
 			<div class="line">
-				<select aria-label="Field" value={f.field} onchange={(e) => setField(i, e.currentTarget.value)}>
-					<option value="" disabled>Choose a field</option>
-					<optgroup label="Properties">
+				<select aria-label={t().modes.field} value={f.field} onchange={(e) => setField(i, e.currentTarget.value)}>
+					<option value="" disabled>{t().modes.chooseField}</option>
+					<optgroup label={t().modes.properties}>
 						{#each propertyKeys as key (key)}<option value={key}>{key}</option>{/each}
 					</optgroup>
-					<optgroup label="Tags">
-						{#each tags as t (t)}<option value={`#${t}`}>#{t}</option>{/each}
+					<optgroup label={t().modes.tags}>
+						{#each tags as tag (tag)}<option value={`#${tag}`}>#{tag}</option>{/each}
 					</optgroup>
 				</select>
-				<select aria-label="Condition" value={f.operator} onchange={(e) => setOperator(i, e.currentTarget.value)}>
-					{#each operatorsFor(type) as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+				<select aria-label={t().modes.condition} value={f.operator} onchange={(e) => setOperator(i, e.currentTarget.value)}>
+					{#each operatorsFor(type) as o (o.id)}<option value={o.id}>{operatorLabel(type, o)}</option>{/each}
 				</select>
 				{#if needsValue(f.operator)}
 					{#if f.operator === 'between'}
-						<input aria-label="From" type={type === 'date' ? 'date' : 'number'} step="any" bind:value={filters[i]!.a} />
-						<span>and</span>
-						<input aria-label="To" type={type === 'date' ? 'date' : 'number'} step="any" bind:value={filters[i]!.b} />
+						<input aria-label={t().modes.from} type={type === 'date' ? 'date' : 'number'} step="any" bind:value={filters[i]!.a} />
+						<span>{t().modes.and}</span>
+						<input aria-label={t().modes.to} type={type === 'date' ? 'date' : 'number'} step="any" bind:value={filters[i]!.b} />
 					{:else if f.operator === 'within-last' || f.operator === 'not-within-last'}
-						<input aria-label="Days" type="number" min="0" step="1" bind:value={filters[i]!.a} />
-						<span>days</span>
+						<input aria-label={t().modes.days} type="number" min="0" step="1" bind:value={filters[i]!.a} />
+						<span>{t().modes.daysUnit}</span>
 					{:else if f.operator === 'before' || f.operator === 'after' || (f.operator === 'eq' && type === 'date')}
-						<input aria-label="Date" type="date" bind:value={filters[i]!.a} />
+						<input aria-label={t().modes.date} type="date" bind:value={filters[i]!.a} />
 					{:else if f.operator === 'gt' || f.operator === 'lt' || (f.operator === 'eq' && type === 'number')}
-						<input aria-label="Number" type="number" step="any" bind:value={filters[i]!.a} />
+						<input aria-label={t().modes.number} type="number" step="any" bind:value={filters[i]!.a} />
 					{:else if f.operator === 'eq' && type === 'boolean'}
-						<select aria-label="Value" bind:value={filters[i]!.a}>
-							<option value="true">true</option>
-							<option value="false">false</option>
+						<select aria-label={t().modes.value} bind:value={filters[i]!.a}>
+							<option value="true">{t().modes.yes}</option>
+							<option value="false">{t().modes.no}</option>
 						</select>
 					{:else}
 						<input
-							aria-label={f.operator === 'one-of' ? 'Values, separated by commas' : 'Text'}
+							aria-label={f.operator === 'one-of' ? t().modes.values : t().modes.text}
 							type="text"
 							maxlength="200"
 							list={`${uid}-values-${i}`}
@@ -141,60 +147,60 @@
 						</datalist>
 					{/if}
 				{/if}
-				<button type="button" class="icon-btn ghost small" aria-label="Remove this filter" title="Remove" onclick={() => filters.splice(i, 1)}>
+				<button type="button" class="icon-btn ghost small" aria-label={t().modes.removeFilter} title={t().common.remove} onclick={() => filters.splice(i, 1)}>
 					<Icon name="close" />
 				</button>
 			</div>
 		{/each}
 		{#if filters.length < MAX_FILTERS}
-			<button type="button" class="link-btn" onclick={addFilter}>+ Add a filter</button>
+			<button type="button" class="link-btn" onclick={addFilter}>{t().modes.addFilter}</button>
 		{/if}
 	</fieldset>
 
 	<fieldset>
-		<legend>Scoring rules <span class="hint">The top rule matters most.</span></legend>
+		<legend>{t().modes.rules} <span class="hint">{t().modes.rulesHint}</span></legend>
 		{#each rules as r, i (i)}
 			<div class="line">
 				<span class="rank">{i + 1}.</span>
-				<select aria-label="Property" value={r.field} onchange={(e) => (rules[i] = { ...r, field: e.currentTarget.value })}>
-					<option value="" disabled>Choose a property</option>
+				<select aria-label={t().modes.property} value={r.field} onchange={(e) => (rules[i] = { ...r, field: e.currentTarget.value })}>
+					<option value="" disabled>{t().modes.chooseProperty}</option>
 					{#each propertyKeys as key (key)}<option value={key}>{key}</option>{/each}
 				</select>
 				<label class="prefer">
-					<span>Prefer</span>
+					<span>{t().modes.prefer}</span>
 					<select bind:value={rules[i]!.direction}>
 						{#each SCORING_DIRECTIONS as d (d)}
-							<option value={d}>{directionPhrase(r.field, r.field ? fieldType(r.field, fields) : null, d)}</option>
+							<option value={d}>{t().modes.direction(r.field, r.field ? fieldType(r.field, fields) : null, d)}</option>
 						{/each}
 					</select>
 				</label>
-				<button type="button" class="icon-btn ghost small" aria-label="Move up" title="Move up" disabled={i === 0} onclick={() => (rules = moveItem(rules, i, -1))}>
+				<button type="button" class="icon-btn ghost small" aria-label={t().common.moveUp} title={t().common.moveUp} disabled={i === 0} onclick={() => (rules = moveItem(rules, i, -1))}>
 					<span class="arrow up"><Icon name="back" /></span>
 				</button>
 				<button
 					type="button"
 					class="icon-btn ghost small"
-					aria-label="Move down"
-					title="Move down"
+					aria-label={t().common.moveDown}
+					title={t().common.moveDown}
 					disabled={i === rules.length - 1}
 					onclick={() => (rules = moveItem(rules, i, 1))}
 				>
 					<span class="arrow down"><Icon name="back" /></span>
 				</button>
-				<button type="button" class="icon-btn ghost small" aria-label="Remove this rule" title="Remove" onclick={() => rules.splice(i, 1)}>
+				<button type="button" class="icon-btn ghost small" aria-label={t().modes.removeRule} title={t().common.remove} onclick={() => rules.splice(i, 1)}>
 					<Icon name="close" />
 				</button>
 			</div>
 		{/each}
 		{#if rules.length < MAX_RULES}
-			<button type="button" class="link-btn" onclick={addRule}>+ Add a rule</button>
+			<button type="button" class="link-btn" onclick={addRule}>{t().modes.addRule}</button>
 		{/if}
 	</fieldset>
 
 	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 	<div class="row">
-		<button type="submit" class="btn small primary" disabled={busy || name.trim() === ''}>{busy ? 'Saving…' : 'Save'}</button>
-		<button type="button" class="btn small" onclick={oncancel}>Cancel</button>
+		<button type="submit" class="btn small primary" disabled={busy || name.trim() === ''}>{busy ? t().common.saving : t().common.save}</button>
+		<button type="button" class="btn small" onclick={oncancel}>{t().common.cancel}</button>
 	</div>
 </form>
 

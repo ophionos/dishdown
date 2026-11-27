@@ -19,6 +19,7 @@
 		withGalleryQuery,
 		type GalleryQuery
 	} from '#lib/client/gallery-query.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -98,23 +99,23 @@
 </script>
 
 <svelte:head>
-	<title>Recipes · Dishdown: Redom Kitchen</title>
-	<meta name="description" content="Recipes in Dishdown: Redom Kitchen." />
+	<title>{t().recipes.title} · Dishdown: Redom Kitchen</title>
+	<meta name="description" content={t().recipes.description} />
 </svelte:head>
 
 <div class="page">
 	<div class="intro">
-		<h1>Recipes</h1>
+		<h1>{t().recipes.title}</h1>
 		{#if data.recipes.length > 0}
 			<p class="count" role="status" aria-live="polite">
 				{#if results.length === data.recipes.length}
-					{data.recipes.length} {data.recipes.length === 1 ? 'recipe' : 'recipes'}
+					{t().recipes.count(data.recipes.length)}
 				{:else}
-					Showing {results.length} of {data.recipes.length} recipes
+					{t().recipes.showing(results.length, data.recipes.length)}
 				{/if}
 			</p>
 		{/if}
-		<a class="btn new-link" href="/new"><Icon name="plus" /> New recipe</a>
+		<a class="btn new-link" href="/new"><Icon name="plus" /> {t().recipes.newRecipe}</a>
 	</div>
 
 	{#if data.recipes.length === 0}
@@ -122,28 +123,21 @@
 			<div class="empty-art" aria-hidden="true">
 				<Icon name="chef" />
 			</div>
-			<h2 id="empty-title">No recipes yet</h2>
-			<p>
-				Dishdown reads recipes from Markdown files. Put your <code>.md</code> files in the
-				<code>recipes</code> folder inside the data directory:
-			</p>
+			<h2 id="empty-title">{t().recipes.emptyTitle}</h2>
+			<!-- Fixed markup from the UI text (keys ending in Html), never user data. -->
+			<p>{@html t().recipes.emptyIntroHtml}</p>
 			<pre><code>$DISHDOWN_DATA_DIR/recipes/</code></pre>
-			<p class="hint">
-				The default data directory is <code>./data</code> next to where the server starts, so the
-				default folder is <code>./data/recipes/</code>. Subfolders are fine. Images go in
-				<code>$DISHDOWN_DATA_DIR/images/</code> or next to the notes. Restart the server once after
-				you create the folder. After that, new and changed files show up when you reload the page.
-			</p>
+			<p class="hint">{@html t().recipes.emptyHintHtml}</p>
 		</section>
 	{:else}
-		<div class="toolbar" role="search" aria-label="Filter recipes">
+		<div class="toolbar" role="search" aria-label={t().recipes.filter}>
 			<div class="field search-field">
-				<label for="recipe-search" class="visually-hidden">Search recipes</label>
+				<label for="recipe-search" class="visually-hidden">{t().recipes.search}</label>
 				<span class="search-icon" aria-hidden="true"><Icon name="search" /></span>
 				<input
 					id="recipe-search"
 					type="search"
-					placeholder="Search recipes"
+					placeholder={t().recipes.search}
 					autocomplete="off"
 					spellcheck="false"
 					bind:value={query.search}
@@ -152,38 +146,38 @@
 				/>
 			</div>
 			<div class="field sort-field">
-				<label for="recipe-sort">Sort</label>
+				<label for="recipe-sort">{t().recipes.sort}</label>
 				<select id="recipe-sort" bind:value={query.sort} onchange={() => syncUrl(0)}>
 					{#each sortOptions as option (option.id)}
-						<option value={option.id}>{option.label}</option>
+						<option value={option.id}>{t().recipes.sorts[option.id]}</option>
 					{/each}
 				</select>
 			</div>
 			{#if data.folders.length > 0}
 				<div class="field sort-field">
-					<label for="recipe-folder">Folder</label>
+					<label for="recipe-folder">{t().recipes.folder}</label>
 					<select id="recipe-folder" bind:value={query.folder} onchange={() => syncUrl(0)}>
-						<option value={null}>All folders</option>
+						<option value={null}>{t().recipes.allFolders}</option>
 						{#each data.folders as folder (folder)}
 							<option value={folder}>{folder}</option>
 						{/each}
 					</select>
 				</div>
 			{/if}
-			<div class="view-toggle" role="group" aria-label="View">
+			<div class="view-toggle" role="group" aria-label={t().recipes.view}>
 				<button type="button" aria-pressed={viewMode === 'grid'} onclick={() => setViewMode('grid')}>
-					<Icon name="grid" /> Grid
+					<Icon name="grid" /> {t().recipes.grid}
 				</button>
 				<button type="button" aria-pressed={viewMode === 'list'} onclick={() => setViewMode('list')}>
-					<Icon name="list" /> List
+					<Icon name="list" /> {t().recipes.list}
 				</button>
 			</div>
 		</div>
 
 		{#if data.tags.length > 0}
-			<div class="tag-filter" role="group" aria-label="Filter by tag">
+			<div class="tag-filter" role="group" aria-label={t().recipes.byTag}>
 				<button type="button" class="tag" aria-pressed={query.tag === null} onclick={() => setTag(null)}>
-					All
+					{t().recipes.allTags}
 				</button>
 				{#each data.tags as tag (tag)}
 					<button type="button" class="tag" aria-pressed={query.tag === tag} onclick={() => setTag(tag)}>
@@ -203,10 +197,10 @@
 								<!-- The cells are always there (empty when unknown), so the columns line up. -->
 								<span class="row-folder">{recipe.folder}</span>
 								<span class="row-time">
-									{#if recipe.totalTime}<Icon name="clock" /> <span class="visually-hidden">Total time</span>{formatMinutes(recipe.totalTime)}{/if}
+									{#if recipe.totalTime}<Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.totalTime}</span>{formatMinutes(recipe.totalTime)}{/if}
 								</span>
 								<span class="row-last">
-									{#if recipe.meta.lastMade}<span class="row-last-label">Last made</span> {recipe.meta.lastMade}{/if}
+									{#if recipe.meta.lastMade}<span class="row-last-label" lang={currentLanguage()}>{t().recipes.lastMade}</span> {recipe.meta.lastMade}{/if}
 								</span>
 							</a>
 						</li>
@@ -221,10 +215,10 @@
 			{/if}
 		{:else}
 			<section class="empty small" aria-labelledby="nomatch-title">
-				<h2 id="nomatch-title">No recipes match</h2>
-				<p>Try another search word or tag.</p>
+				<h2 id="nomatch-title">{t().recipes.noMatch}</h2>
+				<p>{t().recipes.noMatchHint}</p>
 				{#if isFiltered(query)}
-					<button type="button" class="btn" onclick={clearFilters}>Clear filters</button>
+					<button type="button" class="btn" onclick={clearFilters}>{t().recipes.clearFilters}</button>
 				{/if}
 			</section>
 		{/if}
@@ -509,7 +503,8 @@
 		overflow-x: auto;
 	}
 
-	code {
+	/* The <code> of the {@html} UI text has no scoped class. */
+	.empty :global(code) {
 		font-family: var(--font-mono);
 		font-size: 0.92em;
 	}

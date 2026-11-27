@@ -438,6 +438,23 @@ worker cache was not checked on the build. Translations (the rest of 7b) are nex
   a "current" or "selected" state needs another mark (see the nav in `+layout.svelte`).
   Do not add a `prefers-color-scheme` media query: it ignores a forced theme.
 
+UI translations, phases A and B, are done, 2026-11-27. Checked in Chrome against
+`npm run dev:pt` (pt-PT SSR on every page, the switch on `/settings`, no hydration
+warnings). Phase C (server error text, `grocery-client.ts`, `photo-resize.ts`, the
+worker's offline page) is next.
+
+- `lib/i18n/`: `languages.ts` (cookie `dishdown-language`), `messages/en.ts` (the
+  source of truth; its header has the rules), `pt-PT.ts`, and per-area files
+  `en-<area>.ts` / `pt-PT-<area>.ts` spread into them. `t()` and `currentLanguage()`
+  from `use.svelte.ts`.
+- On the server, `t()` reads only `page.data.language`: module state is shared by
+  every request. The browser override is set by `applyLanguage` after a choice, and
+  by `syncLanguageFromCookie` after mount (for pages from the worker cache).
+- `DISHDOWN_LANGUAGE` is the server default (unknown value: startup error). It is
+  separate from `DISHDOWN_LOCALE`: recipe text, tags, meal type names, grocery
+  categories and core's units stay in the note's or the locale's language.
+- Never cache `t()` at the top of a script. A loop variable named `t` shadows it.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

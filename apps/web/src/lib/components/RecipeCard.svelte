@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatMinutes } from '@dishdown/core';
 	import type { GalleryCard } from '#lib/recipe-types.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let { recipe, lang }: { recipe: GalleryCard; lang: string } = $props();
@@ -32,24 +33,25 @@
 			</div>
 		{/if}
 		{#if recipe.meta.favorite}
-			<span class="fav" title="Favourite"><Icon name="heart" filled /><span class="visually-hidden">Favourite</span></span>
+			<span class="fav" title={t().recipes.favourite} lang={currentLanguage()}><Icon name="heart" filled /><span class="visually-hidden">{t().recipes.favourite}</span></span>
 		{/if}
 	</div>
 	<div class="body">
 		<h2 class="title"><a href={recipe.href}>{recipe.title}</a></h2>
+		<!-- The card's `lang` is the recipe locale; the hidden labels are UI text. -->
 		<div class="meta">
 			{#if recipe.totalTime}
-				<span class="time"><Icon name="clock" /> <span class="visually-hidden">Total time</span>{formatMinutes(recipe.totalTime)}</span>
+				<span class="time"><Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.totalTime}</span>{formatMinutes(recipe.totalTime)}</span>
 			{/if}
 			{#if recipe.servings}
-				<span class="time"><Icon name="users" /> <span class="visually-hidden">Servings</span>{recipe.servings}</span>
+				<span class="time"><Icon name="users" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.servings}</span>{recipe.servings}</span>
 			{/if}
 			{#if recipe.rating > 0}
-				<span class="time"><Icon name="star" filled /> <span class="visually-hidden">Rating</span>{recipe.rating}/5</span>
+				<span class="time"><Icon name="star" filled /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.rating}</span>{recipe.rating}/5</span>
 			{/if}
 		</div>
 		{#if shownTags.length > 0}
-			<ul class="tags" aria-label="Tags">
+			<ul class="tags" aria-label={t().recipes.tags}>
 				{#each shownTags as tag (tag)}
 					<li>{tag}</li>
 				{/each}

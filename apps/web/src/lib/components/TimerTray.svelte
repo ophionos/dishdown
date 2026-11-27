@@ -2,6 +2,7 @@
 	import { formatTime } from '@dishdown/core';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { progress, remainingSeconds, type TimerRecord } from '#lib/client/timer-math.ts';
+	import { t as text } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	/** The tray's last state on this device, so it does not open again on every page. */
@@ -49,32 +50,32 @@
 	}
 
 	function statusText(t: TimerRecord): string {
-		if (t.status === 'done') return 'Done';
-		if (t.status === 'paused') return 'Paused';
-		return 'Running';
+		if (t.status === 'done') return text().timers.done;
+		if (t.status === 'paused') return text().timers.paused;
+		return text().timers.running;
 	}
 </script>
 
 <!-- Live regions exist before any timer, so screen readers announce changes. -->
-<div class="visually-hidden" role="status" aria-live="polite">{timerStore.announcement}</div>
-<div class="visually-hidden" aria-live="assertive">{timerStore.alert}</div>
+<div class="visually-hidden" role="status" aria-live="polite">{timerStore.lastStarted ? text().timers.started(timerStore.lastStarted.label) : ''}</div>
+<div class="visually-hidden" aria-live="assertive">{timerStore.lastFinished.length > 0 ? text().timers.finished(timerStore.lastFinished) : ''}</div>
 
 {#if timers.length > 0}
-	<section class="tray" class:collapsed aria-label="Timers" bind:offsetHeight={trayHeight}>
+	<section class="tray" class:collapsed aria-label={text().timers.title} bind:offsetHeight={trayHeight}>
 		<header class="tray-head">
 			<h2 class="tray-title">
 				<Icon name="timer" />
-				Timers <span class="count">{timers.length}</span>
+				{text().timers.title} <span class="count">{timers.length}</span>
 			</h2>
 			{#if collapsed && next}
 				<span class="summary" aria-hidden="true">{formatTime(seconds(next))}</span>
 			{:else if collapsed && doneCount > 0}
-				<span class="summary is-done" aria-hidden="true">Done</span>
+				<span class="summary is-done" aria-hidden="true">{text().timers.done}</span>
 			{/if}
 			<div class="tray-actions">
 				{#if doneCount > 0 && !collapsed}
 					<button type="button" class="link-btn" onclick={() => timerStore.clearFinished()}>
-						Clear finished
+						{text().timers.clearFinished}
 					</button>
 				{/if}
 				<button
@@ -84,7 +85,7 @@
 					aria-controls="timer-list"
 					onclick={toggle}
 				>
-					<span class="visually-hidden">{collapsed ? 'Show timers' : 'Hide timers'}</span>
+					<span class="visually-hidden">{collapsed ? text().timers.show : text().timers.hide}</span>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class="chevron" class:up={collapsed}>
 						<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 					</svg>
@@ -97,7 +98,7 @@
 				{@const secs = seconds(t)}
 				<li class="timer" class:is-done={t.status === 'done'} class:is-paused={t.status === 'paused'}>
 					<div class="timer-main">
-						<span class="time" role="timer" aria-label="{formatTime(secs)} left, {statusText(t)}">
+						<span class="time" role="timer" aria-label={text().timers.timeLeft(formatTime(secs), statusText(t))}>
 							{t.status === 'done' ? '00:00' : formatTime(secs)}
 						</span>
 						<div class="timer-text">
@@ -108,7 +109,7 @@
 					<div
 						class="bar"
 						role="progressbar"
-						aria-label="Progress of {t.label}"
+						aria-label={text().timers.progress(t.label)}
 						aria-valuemin={0}
 						aria-valuemax={100}
 						aria-valuenow={Math.round(progress(t, timerStore.now) * 100)}
@@ -118,23 +119,23 @@
 					<div class="controls">
 						{#if t.status === 'running'}
 							<button type="button" class="icon-btn small" onclick={() => timerStore.pause(t.id)}>
-								<Icon name="pause" /><span class="visually-hidden">Pause {t.label}</span>
+								<Icon name="pause" /><span class="visually-hidden">{text().timers.pause(t.label)}</span>
 							</button>
 						{:else if t.status === 'paused'}
 							<button type="button" class="icon-btn small primary" onclick={() => timerStore.resume(t.id)}>
-								<Icon name="play" /><span class="visually-hidden">Resume {t.label}</span>
+								<Icon name="play" /><span class="visually-hidden">{text().timers.resume(t.label)}</span>
 							</button>
 						{:else}
-							<span class="done-text">Done</span>
+							<span class="done-text">{text().timers.done}</span>
 						{/if}
 						<button type="button" class="chip-btn" onclick={() => timerStore.add(t.id, 60)}>
-							+1 min<span class="visually-hidden">{` for ${t.label}`}</span>
+							{text().timers.addMinute}<span class="visually-hidden">{text().timers.addMinuteFor(t.label)}</span>
 						</button>
 						<button type="button" class="icon-btn small" onclick={() => timerStore.reset(t.id)}>
-							<Icon name="reset" /><span class="visually-hidden">Reset {t.label}</span>
+							<Icon name="reset" /><span class="visually-hidden">{text().timers.reset(t.label)}</span>
 						</button>
 						<button type="button" class="icon-btn small" onclick={() => timerStore.dismiss(t.id)}>
-							<Icon name="close" /><span class="visually-hidden">Dismiss {t.label}</span>
+							<Icon name="close" /><span class="visually-hidden">{text().timers.dismiss(t.label)}</span>
 						</button>
 					</div>
 				</li>

@@ -26,4 +26,21 @@ describe('parseConfig', () => {
 		expect(() => parseConfig({ DISHDOWN_LOCALE: 'pt-BR' })).toThrow(ConfigError);
 		expect(() => parseConfig({ DISHDOWN_LOCALE: 'pt-BR' })).toThrow(/DISHDOWN_LOCALE="pt-BR".*en, pt-PT/);
 	});
+
+	it('defaults the UI language to English, separate from the locale', () => {
+		expect(parseConfig({}).language).toBe('en');
+		expect(parseConfig({ DISHDOWN_LOCALE: 'pt-PT' }).language).toBe('en');
+		expect(parseConfig({ DISHDOWN_LANGUAGE: ' ' }).language).toBe('en');
+	});
+
+	it('reads DISHDOWN_LANGUAGE without changing the locale', () => {
+		const config = parseConfig({ DISHDOWN_LANGUAGE: 'pt-PT' });
+		expect(config.language).toBe('pt-PT');
+		expect(config.locale).toBe('en');
+	});
+
+	it('fails fast on an unknown language with the known ids', () => {
+		expect(() => parseConfig({ DISHDOWN_LANGUAGE: 'pt-BR' })).toThrow(ConfigError);
+		expect(() => parseConfig({ DISHDOWN_LANGUAGE: 'pt' })).toThrow(/DISHDOWN_LANGUAGE="pt".*en, pt-PT/);
+	});
 });

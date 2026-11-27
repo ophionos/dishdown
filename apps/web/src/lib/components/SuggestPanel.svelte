@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { formatTimeWindow } from '@dishdown/core';
 	import { SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT, type SuggestData } from '#lib/suggest-types.ts';
+	import { t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let {
@@ -63,7 +64,7 @@
 			try {
 				res = await fetch(`/api/suggest?${params}`);
 			} catch {
-				if (mine === seq) errorMessage = 'You are offline. Suggestions need a connection.';
+				if (mine === seq) errorMessage = t().suggest.offline;
 				return;
 			}
 			if (res.status === 404 && modeId !== null) {
@@ -73,7 +74,7 @@
 			}
 			if (!res.ok) {
 				const body = (await res.json().catch(() => null)) as { message?: string } | null;
-				if (mine === seq) errorMessage = body?.message ?? `The server refused the request (HTTP ${res.status}).`;
+				if (mine === seq) errorMessage = body?.message ?? t().suggest.refused(res.status);
 				return;
 			}
 			const next = (await res.json()) as SuggestData;
@@ -104,22 +105,18 @@
 		return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 	}
 
-	function hiddenNote(count: number, window: string): string {
-		return `${count === 1 ? '1 recipe is' : `${count} recipes are`} hidden: longer than ${window}.`;
-	}
-
 	onMount(() => {
 		modeId = readMode();
 		void load();
 	});
 </script>
 
-<section class="suggest" aria-label="Suggestions" aria-busy={loading}>
+<section class="suggest" aria-label={t().suggest.title} aria-busy={loading}>
 	<div class="bar">
-		<h4>Suggestions</h4>
+		<h4>{t().suggest.title}</h4>
 		{#if data && data.modes.length > 0}
 			<label>
-				<span class="visually-hidden">Mode</span>
+				<span class="visually-hidden">{t().suggest.mode}</span>
 				<select value={modeId} onchange={(e) => changeMode(e.currentTarget.value)} disabled={loading}>
 					{#each data.modes as m (m.id)}
 						<option value={m.id}>{m.name}</option>
@@ -127,7 +124,7 @@
 				</select>
 			</label>
 		{/if}
-		<button type="button" class="icon-btn ghost small" aria-label="Close the suggestions" title="Close" onclick={onclose}>
+		<button type="button" class="icon-btn ghost small" aria-label={t().suggest.closeLabel} title={t().suggest.close} onclick={onclose}>
 			<Icon name="close" />
 		</button>
 	</div>
@@ -135,14 +132,14 @@
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
 	{:else if data === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{t().suggest.loading}</p>
 	{:else if data.window?.kind === 'away'}
-		<p class="muted">Not at home for this meal: there are no suggestions.</p>
+		<p class="muted">{t().suggest.away}</p>
 	{:else if data.modes.length === 0}
-		<p class="muted">There are no suggester modes.</p>
+		<p class="muted">{t().suggest.noModes}</p>
 	{:else}
 		{#if data.results.length === 0}
-			<p class="muted">No recipe matches this mode.</p>
+			<p class="muted">{t().suggest.noMatch}</p>
 		{:else}
 			<ol class="results">
 				{#each data.results as r (r.slug)}
@@ -154,16 +151,16 @@
 								{r.tokens.join(' · ')}
 							</span>
 						</div>
-						<button type="button" class="btn small" disabled={busy} onclick={() => onpick(r.slug)}>Add</button>
+						<button type="button" class="btn small" disabled={busy} onclick={() => onpick(r.slug)}>{t().suggest.add}</button>
 					</li>
 				{/each}
 			</ol>
 		{/if}
 		{#if data.hiddenByWindow > 0 && data.window}
-			<p class="muted hidden-note">{hiddenNote(data.hiddenByWindow, formatTimeWindow(data.window))}</p>
+			<p class="muted hidden-note">{t().suggest.hidden(data.hiddenByWindow, formatTimeWindow(data.window))}</p>
 		{/if}
 		{#if data.results.length === limit && limit < SUGGEST_MAX_LIMIT}
-			<button type="button" class="btn small" disabled={loading} onclick={more}>More</button>
+			<button type="button" class="btn small" disabled={loading} onclick={more}>{t().suggest.more}</button>
 		{/if}
 	{/if}
 </section>

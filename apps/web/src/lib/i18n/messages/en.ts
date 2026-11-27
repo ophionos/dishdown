@@ -1,0 +1,215 @@
+/**
+ * The English UI text: the source of truth for every language (DESIGN.md §11
+ * step 7b). How to add or convert text:
+ *
+ * - Add the English text here, in the group of its area (`nav`, `common`,
+ *   `recipes`, ...). Then add the same key to every other file in this folder:
+ *   `pt-PT.ts` is typed `Messages`, so a missing or extra key is a type error,
+ *   and `i18n.spec.ts` refuses an empty string.
+ * - In a component: `import { t } from '#lib/i18n/use.svelte.ts'` and write
+ *   `{t().recipes.title}`. Call `t()` in markup, `$derived` or a handler, never
+ *   once at the top of the script (the language can change while the page is open).
+ * - A value in the text is a function: `count: (n: number) => ...`. A plural
+ *   uses `plural(lang, n, { one, other })`. There is no `{x}` template syntax.
+ * - A key that ends in `Html` holds fixed markup (for example `<code>`) and is
+ *   rendered with `{@html}`. Never put a value from a user or a note in one.
+ * - Not UI text, never in here: recipe content, tag, folder and meal type
+ *   names, grocery categories (core, per locale), the product name
+ *   "Dishdown: Redom Kitchen", and the server's error text.
+ */
+import type { FilterableType, ScoringDirection } from '@dishdown/core';
+import { plural } from '../plural.ts';
+import editor from './en-editor.ts';
+import planner from './en-planner.ts';
+import recipe from './en-recipe.ts';
+
+const en = {
+	// Phase B areas, each in its own file (one agent per area).
+	...recipe,
+	...planner,
+	...editor,
+	nav: {
+		skip: 'Skip to content',
+		main: 'Main',
+		recipes: 'Recipes',
+		plan: 'Plan',
+		list: 'List',
+		settings: 'Settings'
+	},
+	common: {
+		save: 'Save',
+		saving: 'Saving…',
+		cancel: 'Cancel',
+		edit: 'Edit',
+		delete: 'Delete',
+		reset: 'Reset',
+		remove: 'Remove',
+		moveUp: 'Move up',
+		moveDown: 'Move down'
+	},
+	error: {
+		notFound: 'Not found',
+		offline: 'You are offline',
+		failed: 'Something went wrong',
+		notLoaded: 'The page could not be loaded.',
+		back: 'Back to all recipes'
+	},
+	recipes: {
+		title: 'Recipes',
+		description: 'Recipes in Dishdown: Redom Kitchen.',
+		count: (n: number) => `${n} ${plural('en', n, { one: 'recipe', other: 'recipes' })}`,
+		showing: (shown: number, total: number) => `Showing ${shown} of ${total} ${plural('en', total, { one: 'recipe', other: 'recipes' })}`,
+		newRecipe: 'New recipe',
+		emptyTitle: 'No recipes yet',
+		emptyIntroHtml:
+			'Dishdown reads recipes from Markdown files. Put your <code>.md</code> files in the <code>recipes</code> folder inside the data directory:',
+		emptyHintHtml:
+			'The default data directory is <code>./data</code> next to where the server starts, so the default folder is <code>./data/recipes/</code>. Subfolders are fine. Images go in <code>$DISHDOWN_DATA_DIR/images/</code> or next to the notes. Restart the server once after you create the folder. After that, new and changed files show up when you reload the page.',
+		filter: 'Filter recipes',
+		search: 'Search recipes',
+		sort: 'Sort',
+		sorts: {
+			title: 'Title A–Z',
+			'title-desc': 'Title Z–A',
+			newest: 'Newest first',
+			oldest: 'Oldest first',
+			modified: 'Recently changed',
+			rating: 'Highest rated'
+		},
+		folder: 'Folder',
+		allFolders: 'All folders',
+		view: 'View',
+		grid: 'Grid',
+		list: 'List',
+		byTag: 'Filter by tag',
+		allTags: 'All',
+		totalTime: 'Total time',
+		lastMade: 'Last made',
+		servings: 'Servings',
+		rating: 'Rating',
+		favourite: 'Favourite',
+		tags: 'Tags',
+		noMatch: 'No recipes match',
+		noMatchHint: 'Try another search word or tag.',
+		clearFilters: 'Clear filters'
+	},
+	timers: {
+		title: 'Timers',
+		done: 'Done',
+		paused: 'Paused',
+		running: 'Running',
+		clearFinished: 'Clear finished',
+		show: 'Show timers',
+		hide: 'Hide timers',
+		timeLeft: (time: string, status: string) => `${time} left, ${status}`,
+		progress: (label: string) => `Progress of ${label}`,
+		pause: (label: string) => `Pause ${label}`,
+		resume: (label: string) => `Resume ${label}`,
+		addMinute: '+1 min',
+		addMinuteFor: (label: string) => ` for ${label}`,
+		reset: (label: string) => `Reset ${label}`,
+		dismiss: (label: string) => `Dismiss ${label}`,
+		started: (label: string) => `Timer started: ${label}`,
+		finished: (timers: readonly { recipeTitle: string; label: string }[]) =>
+			`Timer done: ${timers.map((t) => `${t.recipeTitle}, ${t.label}`).join('; ')}`
+	},
+	settings: {
+		title: 'Settings',
+		appearance: 'Appearance',
+		theme: 'Theme',
+		themeIntro: 'Kept on this device. System follows the setting of your device.',
+		themes: {
+			system: 'System',
+			light: 'Light',
+			dark: 'Dark',
+			amoled: 'AMOLED',
+			eink: 'eInk'
+		},
+		amoledHint: 'pure black',
+		einkHint: 'high contrast, no motion',
+		language: 'Language',
+		languageIntro:
+			'Kept on this device. The recipe text and the shopping list categories follow the language of the server, not this setting.',
+		modes: 'Suggester modes',
+		modesIntro:
+			'"Suggest" on the meal plan ranks recipes with a mode. Filters narrow the recipes; scoring rules rank what is left, and the top rule matters most. Built-in modes can be changed and reset, but not deleted.',
+		offline: 'You are offline. Settings need a connection.',
+		defaultMode: 'Default',
+		builtIn: 'Built-in',
+		moveModeUp: (name: string) => `Move ${name} up`,
+		moveModeDown: (name: string) => `Move ${name} down`,
+		confirmReset: 'Click again to reset',
+		confirmDelete: 'Click again to delete',
+		noRules: 'No scoring rules',
+		filterCount: (n: number) => `${n} ${plural('en', n, { one: 'filter', other: 'filters' })}`,
+		newModeName: 'New mode name',
+		addMode: 'Add a mode',
+		shares: 'Share links',
+		sharesIntro:
+			'Anyone with an active link can read that recipe, without the cook history. Create a link on the recipe page.'
+	},
+	modes: {
+		name: 'Name',
+		useAsDefault: 'Use as the default mode',
+		filters: 'Filters',
+		filtersHint: 'Narrow the recipes before scoring. All must match.',
+		field: 'Field',
+		chooseField: 'Choose a field',
+		properties: 'Properties',
+		tags: 'Tags',
+		condition: 'Condition',
+		operators: {
+			number: { eq: 'equals', gt: 'greater than', lt: 'less than', between: 'between' },
+			date: {
+				eq: 'is on',
+				before: 'before',
+				after: 'after',
+				'within-last': 'within last N days',
+				'not-within-last': 'not within last N days',
+				between: 'between'
+			},
+			boolean: { 'is-true': 'is true', 'is-false': 'is false' },
+			string: { eq: 'equals', contains: 'contains', 'one-of': 'is one of' },
+			tag: { has: 'has tag', 'not-has': "doesn't have tag" }
+		},
+		from: 'From',
+		to: 'To',
+		and: 'and',
+		days: 'Days',
+		daysUnit: 'days',
+		date: 'Date',
+		number: 'Number',
+		value: 'Value',
+		yes: 'true',
+		no: 'false',
+		values: 'Values, separated by commas',
+		text: 'Text',
+		removeFilter: 'Remove this filter',
+		addFilter: '+ Add a filter',
+		rules: 'Scoring rules',
+		rulesHint: 'The top rule matters most.',
+		property: 'Property',
+		chooseProperty: 'Choose a property',
+		prefer: 'Prefer',
+		removeRule: 'Remove this rule',
+		addRule: '+ Add a rule',
+		/** `detail` is the check's own (English) message; a language can show it or its own text. */
+		filterInvalid: (_field: string, detail: string) => detail,
+		/** The "Prefer" label of a rule direction, as the plugin's editor phrases it. */
+		direction: (field: string, type: FilterableType | null, direction: ScoringDirection) => {
+			const label = field || 'field';
+			if (direction === 'favor-none') return `No ${label}`;
+			if (type === 'boolean') return direction === 'favor-high' ? `Has ${label}` : `Doesn't have ${label}`;
+			if (type === 'date') return direction === 'favor-high' ? `More recent ${label}` : `Less recent ${label}`;
+			return direction === 'favor-high' ? `More ${label}` : `Less ${label}`;
+		}
+	}
+};
+
+/**
+ * The shape every language fills. `en` is not `as const`, so its string leaves
+ * are already `string` and functions keep their signatures.
+ */
+export type Messages = typeof en;
+
+export default en;

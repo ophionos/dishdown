@@ -6,9 +6,10 @@
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { formatHistoryDate } from '#lib/client/history-date.ts';
 	import { resizePhoto } from '#lib/client/photo-resize.ts';
+	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
-	let { slug, locale, history: initial }: { slug: string; locale: string; history: CookHistoryView[] } = $props();
+	let { slug, history: initial }: { slug: string; history: CookHistoryView[] } = $props();
 
 	// Follows the page data, and takes the history each POST answers with.
 	let history = $derived(initial);
@@ -24,7 +25,7 @@
 	let confirmDelete = $state<string | null>(null);
 
 	const dateFormat = $derived(
-		new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
+		new Intl.DateTimeFormat(currentLanguage(), { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
 	);
 
 	function formatDate(value: string): string {
@@ -48,17 +49,17 @@
 		try {
 			blob = await resizePhoto(file);
 		} catch {
-			throw new Error('This file could not be read as an image.');
+			throw new Error(t().history.unreadableImage);
 		}
 		let res: Response;
 		try {
 			res = await fetch('/api/photos', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
 		} catch {
-			throw new ListRequestError('No connection to the server. Nothing was saved.', 0);
+			throw new ListRequestError(t().history.noConnectionPhoto, 0);
 		}
 		if (!res.ok) {
 			const body = (await res.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(body?.message ?? `The server refused the photo (HTTP ${res.status}).`);
+			throw new Error(body?.message ?? t().history.photoRefused(res.status));
 		}
 		return ((await res.json()) as { path: string }).path;
 	}
@@ -82,7 +83,7 @@
 			if (op.op === 'add' && !(e instanceof ListRequestError && e.status === 0)) addKey.settle();
 			errorMessage =
 				e instanceof ListRequestError && e.status === 0
-					? 'You are offline, or the server did not answer. The cook history needs a connection.'
+					? t().history.offlineSave
 					: e instanceof Error
 						? e.message
 						: String(e);
@@ -104,7 +105,7 @@
 			busy = false;
 			errorMessage =
 				e instanceof ListRequestError && e.status === 0
-					? 'You are offline. The cook history needs a connection.'
+					? t().history.offlinePhoto
 					: e instanceof Error
 						? e.message
 						: String(e);
@@ -140,11 +141,11 @@
 	<form class="entry-form" onsubmit={save}>
 		<div class="row">
 			<label>
-				<span lang="en">Date</span>
+				<span lang={currentLanguage()}>{t().history.date}</span>
 				<input type="date" bind:value={date} required />
 			</label>
 			<label class="photo">
-				<span lang="en">{entry?.photo ? 'Replace photo' : 'Photo'}</span>
+				<span lang={currentLanguage()}>{entry?.photo ? t().history.replacePhoto : t().history.photo}</span>
 				<input
 					type="file"
 					accept="image/*"
@@ -153,33 +154,33 @@
 			</label>
 		</div>
 		<label class="note">
-			<span lang="en">Note</span>
-			<textarea rows="2" maxlength="2000" bind:value={note} placeholder="How did it go?"></textarea>
+			<span lang={currentLanguage()}>{t().history.note}</span>
+			<textarea rows="2" maxlength="2000" bind:value={note} placeholder={t().history.notePlaceholder}></textarea>
 		</label>
 		{#if entry?.photo && !photoFile}
-			<label class="check" lang="en"><input type="checkbox" bind:checked={removePhoto} /> Remove the photo</label>
+			<label class="check" lang={currentLanguage()}><input type="checkbox" bind:checked={removePhoto} /> {t().history.removePhoto}</label>
 		{/if}
-		<div class="row actions" lang="en">
+		<div class="row actions" lang={currentLanguage()}>
 			<button type="submit" class="btn primary" disabled={busy || date === ''}>
-				{busy ? 'Saving…' : entry ? 'Save' : 'Add to history'}
+				{busy ? t().common.saving : entry ? t().common.save : t().history.addToHistory}
 			</button>
-			<button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button>
+			<button type="button" class="btn" onclick={() => (editing = null)}>{t().common.cancel}</button>
 		</div>
 	</form>
 {/snippet}
 
 <section id="history" class="history" aria-labelledby="history-title">
 	<div class="head">
-		<h2 id="history-title" lang="en">Cook history</h2>
+		<h2 id="history-title" lang={currentLanguage()}>{t().history.title}</h2>
 		{#if editing !== 'new'}
-			<button type="button" class="btn" lang="en" onclick={() => open(null)}>
-				<Icon name="chef" /> Mark as cooked
+			<button type="button" class="btn" lang={currentLanguage()} onclick={() => open(null)}>
+				<Icon name="chef" /> {t().history.markCooked}
 			</button>
 		{/if}
 	</div>
 
 	{#if errorMessage}
-		<p class="error" role="alert" lang="en">{errorMessage}</p>
+		<p class="error" role="alert" lang={currentLanguage()}>{errorMessage}</p>
 	{/if}
 
 	{#if editing === 'new'}
@@ -187,7 +188,7 @@
 	{/if}
 
 	{#if history.length === 0}
-		{#if editing !== 'new'}<p class="muted" lang="en">Not cooked yet.</p>{/if}
+		{#if editing !== 'new'}<p class="muted" lang={currentLanguage()}>{t().history.notCooked}</p>{/if}
 	{:else}
 		<ol class="entries">
 			{#each history as entry (entry.id)}
@@ -198,15 +199,15 @@
 						<div class="entry">
 							{#if entry.photoUrl}
 								<a class="thumb" href={entry.photoUrl} target="_blank" rel="noopener">
-									<img src={entry.photoUrl} alt={`Photo from ${formatDate(entry.date)}`} loading="lazy" />
+									<img src={entry.photoUrl} alt={t().history.photoFrom(formatDate(entry.date))} loading="lazy" />
 								</a>
 							{/if}
 							<div class="text">
 								<time datetime={entry.date}>{formatDate(entry.date)}</time>
 								{#if entry.note}<p class="note-text">{entry.note}</p>{/if}
 							</div>
-							<div class="entry-actions" lang="en">
-								<button type="button" class="link-btn" disabled={busy} onclick={() => open(entry)}>Edit</button>
+							<div class="entry-actions" lang={currentLanguage()}>
+								<button type="button" class="link-btn" disabled={busy} onclick={() => open(entry)}>{t().common.edit}</button>
 								<button
 									type="button"
 									class="link-btn danger"
@@ -214,7 +215,7 @@
 									onclick={() => remove(entry.id)}
 									onblur={() => (confirmDelete = null)}
 								>
-									{confirmDelete === entry.id ? 'Click again to delete' : 'Delete'}
+									{confirmDelete === entry.id ? t().history.confirmDelete : t().common.delete}
 								</button>
 							</div>
 						</div>

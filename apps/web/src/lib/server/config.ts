@@ -8,9 +8,13 @@
  * - DISHDOWN_LOCALE: the recipe locale for ingredient parsing (default "en";
  *   "pt-PT" for Portuguese). An unknown id is a startup error, never a silent
  *   fallback to English (CLAUDE.md trap "Silent English").
+ * - DISHDOWN_LANGUAGE: the default UI language (default "en"; "pt-PT"). Separate
+ *   from the locale (DESIGN.md §11 step 7b): a device can pick another on
+ *   /settings. An unknown id is a startup error too.
  */
 import { resolve } from 'node:path';
 import { BASE_LOCALE_ID, localeOptions } from '@dishdown/core';
+import { DEFAULT_LANGUAGE, LANGUAGES, parseLanguage, type Language } from '#lib/i18n/languages.ts';
 
 export interface DishdownConfig {
 	/** Absolute path of the data folder. */
@@ -23,6 +27,8 @@ export interface DishdownConfig {
 	dbPath: string;
 	/** A locale id that core knows, for example "en" or "pt-PT". */
 	locale: string;
+	/** The default UI language, for a device without a language cookie. */
+	language: Language;
 }
 
 export class ConfigError extends Error {
@@ -45,11 +51,20 @@ export function parseConfig(
 		);
 	}
 
+	const languageId = env.DISHDOWN_LANGUAGE?.trim() || DEFAULT_LANGUAGE;
+	const language = parseLanguage(languageId);
+	if (!language) {
+		throw new ConfigError(
+			`DISHDOWN_LANGUAGE="${languageId}" is not a known UI language. Use one of: ${LANGUAGES.join(', ')}.`
+		);
+	}
+
 	return {
 		dataDir,
 		recipesDir: resolve(dataDir, 'recipes'),
 		imagesDir: resolve(dataDir, 'images'),
 		dbPath: resolve(dataDir, 'dishdown.db'),
-		locale
+		locale,
+		language
 	};
 }
