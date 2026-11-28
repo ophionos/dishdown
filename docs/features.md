@@ -45,7 +45,9 @@ The README has the short list. This page describes each part as it works today.
   recipe exports (`.json`, or a `.zip` with its image) in the browser. It shows how many
   recipes it found, then creates them one by one in a folder you choose. A taken name is
   skipped, or kept with a number ("Name (2)"). One recipe can open in the New recipe form
-  to check first. A Mealie full backup is refused.
+  to check first. A Mealie full backup is refused. Its image is uploaded into
+  `images/imported/` when the form opens. If the form is left without saving, the server
+  deletes that image after a day, unless a note (also one in the trash) names it.
 
 ## Meal plan
 

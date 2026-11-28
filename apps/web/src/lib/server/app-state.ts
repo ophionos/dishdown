@@ -32,6 +32,9 @@ import { RecipeRelinker } from './recipe-relink.ts';
 import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
 import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
+import { deleteUnusedUploads } from './imported-images.ts';
+
+const UPLOAD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 export interface AppState {
 	config: DishdownConfig;
@@ -112,6 +115,26 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	});
 	relinker.run();
 	const stopRelink = index.onSynced((result) => relinker.run(result));
+
+	// "Review in the form" uploads that were never saved (#8): at start, then every 6 h.
+	const cleanUploads = async (): Promise<void> => {
+		try {
+			const deleted = await deleteUnusedUploads({
+				dataDir: config.dataDir,
+				recipesDir: config.recipesDir,
+				trashDir: recipeStore.trashRoot,
+				now: Date.now()
+			});
+			if (deleted.length === 0) return;
+			log.info(`Deleted ${deleted.length} unused imported image(s): ${deleted.join(', ')}.`);
+			await index.sync(); // the attachment scan forgets the files
+		} catch (e) {
+			log.error('Could not clean up unused imported images.', e);
+		}
+	};
+	await cleanUploads();
+	const uploadTimer = setInterval(() => void cleanUploads(), UPLOAD_CLEANUP_INTERVAL_MS);
+	uploadTimer.unref();
 	return {
 		config,
 		settings,
@@ -130,6 +153,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		},
 		close() {
 			watcher?.close();
+			clearInterval(uploadTimer);
 			stopRelink();
 			db.close();
 		}

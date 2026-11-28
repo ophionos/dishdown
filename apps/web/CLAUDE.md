@@ -82,6 +82,9 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   sniffed by its first bytes. adapter-node's `BODY_SIZE_LIMIT` is 512K by default, so the
   page resizes images (`lib/client/photo-resize.ts`). The dev server has no body limit:
   test large uploads on the build.
+- **Unused imported images** (`imported-images.ts`): at start and every 6 h, a file in
+  `images/imported/` with a server-made name, older than a day, that no note in
+  `recipes/` or `trash/` names (by path or by name, any case) is deleted.
 - **Errors**: the server never translates. A user-visible error has a `code` and `params`
   next to its English `message` (`lib/error-codes.ts`). A new code needs a text in every
   `messages/*-errors.ts`. Only the code `conflict` means "reload"; a taken name is
