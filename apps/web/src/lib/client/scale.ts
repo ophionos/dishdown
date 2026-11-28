@@ -11,6 +11,7 @@ import {
 	formatScaledIngredient,
 	localiseDecimals,
 	scaledAmountText,
+	scaleNameAmounts,
 	type ParsedIngredient
 } from '@dishdown/core';
 import { MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
@@ -127,11 +128,17 @@ export function scaledLineParts(
 	joiner: string,
 	locale: string
 ): ScaledLineParts | null {
-	if (!parsed || parsed.quantity == null || effective === 1 || !(effective > 0)) return null;
+	if (!parsed || effective === 1 || !(effective > 0)) return null;
 	const rangeSeparator = '–';
-	const full = formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale });
-	const prefix = scaledAmountText(parsed, effective, { rangeSeparator, locale });
 	const sep = decimalSeparatorFor(locale);
+	if (parsed.quantity == null) {
+		// Only a second amount can change ("sal e 2 folhas de louro", #1).
+		const name = scaleNameAmounts(parsed.name, effective, { locale, rangeSeparator, decimalSeparator: sep });
+		if (name === parsed.name) return null;
+		return { amount: '', rest: formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale, decimalSeparator: sep }) };
+	}
+	const full = formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale, decimalSeparator: sep });
+	const prefix = scaledAmountText(parsed, effective, { rangeSeparator, locale });
 	if (prefix && full.startsWith(prefix)) {
 		return {
 			amount: localiseDecimals(prefix, sep),

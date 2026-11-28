@@ -70,6 +70,7 @@ export * from './parser/glycemic-match.ts';
 
 // Line rescaling (from the plugin's src/recipe-export).
 export * from './recipe-export/rescale-ingredient-line.ts';
+export * from './recipe-export/scale-name-amounts.ts';
 
 // Ratings, the generic frontmatter filter engine and wikilink stripping.
 export * from './parser/rating-read.ts';

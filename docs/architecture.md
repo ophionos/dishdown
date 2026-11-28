@@ -152,6 +152,10 @@ Each rule was found through a wrong-amount bug. Each has tests; keep them.
   on the list twice.
 - **A multiplier noun is a unit, never a numeral** (`dúzia`). A plural unit form never
   multiplies the amount (`2 dúzias` is a quantity of two).
+- **A line with two amounts stays one ingredient** (`6 ovos + 2 gemas`, issue #1): one
+  grocery key, with the second amount in the name. Scaling changes every amount after
+  `+`, or after the locale's `e` / `and` when a digit follows, so `sal e pimenta` is not
+  touched (`recipe-export/scale-name-amounts.ts`). The parse does not change.
 - **Grocery categories match whole words** on folded text (no accents, no hyphens), with
   plurals. Never substrings: `alecrim` once matched "ale" and went to Alcohol.
 - **CRLF.** 26 of the 71 corpus notes are CRLF. Every parser and writer fixture set has a

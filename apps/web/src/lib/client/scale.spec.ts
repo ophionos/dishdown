@@ -92,6 +92,16 @@ describe('scaled ingredient lines', () => {
 		expect(scaledLineParts(null, 2, '', 'pt-PT')).toBeNull();
 	});
 
+	it('scales a second amount in the line (#1)', () => {
+		expect(parts('- 6 ovos + 2 gemas', 2, PT)).toEqual({ amount: '12', rest: 'ovos + 4 gemas' });
+		expect(parts('- 6 ovos e 2 gemas', 2, PT)).toEqual({ amount: '12', rest: 'ovos e 4 gemas' });
+		expect(parts('- 2 eggs and 1 yolk', 3, EN)).toEqual({ amount: '6', rest: 'eggs and 3 yolk' });
+		expect(parts('- batatas + 1 kg cenouras', 0.75, PT)?.rest).toBe('batatas + 0,75 kg cenouras');
+		// No first amount: only the second one changes.
+		expect(parts('- sal e 2 folhas de louro', 2, PT)).toEqual({ amount: '', rest: 'sal e 4 folhas de louro' });
+		expect(parts('- sal e pimenta', 2, PT)).toBeNull();
+	});
+
 	it('splits the scaled amount from the rest, with the pt-PT joiner', () => {
 		expect(parts('- *200 g* de farinha', 1.5, PT)).toEqual({ amount: '300 g', rest: 'de farinha' });
 		expect(parts('- 2 dentes de alho (picados)', 2, PT)).toEqual({ amount: '4 dentes', rest: 'de alho (picados)' });
