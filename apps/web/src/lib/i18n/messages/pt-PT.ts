@@ -82,6 +82,8 @@ const messages: Messages = {
 		byTag: 'Filtrar por etiqueta',
 		allTags: 'Todas',
 		totalTime: 'Tempo total',
+		prepTime: 'Tempo de preparação',
+		cookTime: 'Tempo de cozedura',
 		lastMade: 'Última vez',
 		servings: 'Doses',
 		rating: 'Classificação',

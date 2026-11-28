@@ -101,6 +101,8 @@ const en = {
 		byTag: 'Filter by tag',
 		allTags: 'All',
 		totalTime: 'Total time',
+		prepTime: 'Prep time',
+		cookTime: 'Cook time',
 		lastMade: 'Last made',
 		servings: 'Servings',
 		rating: 'Rating',
