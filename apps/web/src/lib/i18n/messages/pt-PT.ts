@@ -47,6 +47,11 @@ const messages: Messages = {
 		notLoaded: 'Não foi possível carregar a página.',
 		back: 'Voltar a todas as receitas'
 	},
+	auth: {
+		signIn: 'Inicie sessão para usar o Dishdown.',
+		notThroughProxy: 'Abra o Dishdown através do respetivo proxy.',
+		noUser: 'O proxy não enviou um utilizador.'
+	},
 	recipes: {
 		title: 'Receitas',
 		description: 'Receitas no Dishdown: Redom Kitchen.',

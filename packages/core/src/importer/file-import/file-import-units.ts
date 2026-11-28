@@ -74,7 +74,7 @@ export function groupIntoUnits(entries: FileEntry[]): GroupResult {
 		try {
 			parsed = JSON.parse(new TextDecoder().decode(entry.bytes));
 		} catch {
-			problems.push({ label: entry.path, reason: "Not valid JSON." });
+			problems.push({ label: entry.path, reason: "Not valid JSON.", code: "notJson" });
 			continue;
 		}
 

@@ -140,7 +140,7 @@ export class RecipeIndex {
 			try {
 				const text = await this.store.read(file.path);
 				const parsed = parseRecipeText(file.path, text, this.settings, file.mtimeMs);
-				for (const warning of parsed.warnings) this.log.warn(`${file.path}: ${warning}`);
+				for (const warning of parsed.warnings) this.log.warn(`${file.path}: ${warning.message}`);
 				const hash = createHash('sha256').update(text, 'utf8').digest('hex');
 				this.byPath.set(file.path, { ...parsed, slug: known?.slug ?? '', mtimeMs: file.mtimeMs, size: file.size, hash });
 				this.failedStamp.delete(file.path);

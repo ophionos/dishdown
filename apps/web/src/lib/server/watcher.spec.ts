@@ -81,7 +81,7 @@ describe('sync (deterministic, no fs.watch)', () => {
 		await writeFile(join(recipes, 'YAML partido.md'), '---\ntags: [Food\n---\n# Y\n');
 		const { index } = await start(false);
 		expect(index.size).toBe(2);
-		expect(index.bySlug('yaml-partido')!.warnings[0]).toMatch(/not valid YAML/);
+		expect(index.bySlug('yaml-partido')!.warnings[0]).toMatchObject({ code: 'frontmatterUnreadable', message: expect.stringMatching(/not valid YAML/) });
 		expect(log.messages.some((m) => m.startsWith('warn: YAML partido.md'))).toBe(true);
 	});
 

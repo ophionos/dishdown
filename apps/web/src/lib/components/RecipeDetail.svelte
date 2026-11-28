@@ -18,6 +18,7 @@
 		withScaleParam
 	} from '#lib/client/scale.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
+	import { errorText } from '#lib/client/error-text.ts';
 	import Icon from './Icon.svelte';
 	import AddToList from './AddToList.svelte';
 	import CookHistory from './CookHistory.svelte';
@@ -262,7 +263,7 @@
 		<aside class="warnings" aria-label={t().recipe.problemsLabel} lang={currentLanguage()}>
 			<strong>{t().recipe.problemsTitle}</strong>
 			<ul>
-				{#each recipe.warnings as w, i (i)}<li>{w}</li>{/each}
+				{#each recipe.warnings as w, i (i)}<li>{errorText(currentLanguage(), w)}</li>{/each}
 			</ul>
 		</aside>
 	{/if}

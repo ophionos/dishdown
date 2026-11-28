@@ -43,6 +43,11 @@ export interface ReadResult {
 type ImporterMessages = Messages['importer'];
 const EN = (): ImporterMessages => messagesFor('en').importer;
 
+/** A problem from core, with its reason in the page's language. A problem without a code already has one. */
+function translateProblem(problem: ImportProblem, m: ImporterMessages): ImportProblem {
+	return problem.code ? { ...problem, reason: m[problem.code] } : problem;
+}
+
 export async function readPickedFiles(files: readonly File[], m: ImporterMessages = EN()): Promise<ReadResult> {
 	const result: ReadResult = { entries: [], problems: [], warnings: [] };
 	for (const file of files) {
@@ -60,8 +65,8 @@ export async function readPickedFiles(files: readonly File[], m: ImporterMessage
 					result.problems.push({ label: file.name, reason: m.zipUnreadable });
 					continue;
 				}
-				const { entries, problem } = expandZip(file.name, unzipped);
-				if (problem) result.problems.push({ label: file.name, reason: problem });
+				const { entries, problem, problemCode } = expandZip(file.name, unzipped);
+				if (problem) result.problems.push(translateProblem({ label: file.name, reason: problem, ...(problemCode ? { code: problemCode } : {}) }, m));
 				result.entries.push(...entries);
 			} else if (lower.endsWith('.json')) {
 				result.entries.push({ path: file.name, bytes: new Uint8Array(await file.arrayBuffer()), fromZip: false });
@@ -98,7 +103,7 @@ const oneLine = (text: string, max: number): string => text.replace(/\s+/g, ' ')
 export function prepareImport(read: ReadResult, m: ImporterMessages = EN()): PreparedImport {
 	const { units, problems } = groupIntoUnits(read.entries);
 	const recipes: PreparedRecipe[] = [];
-	const out: ImportProblem[] = [...read.problems, ...problems];
+	const out: ImportProblem[] = [...read.problems, ...problems.map((p) => translateProblem(p, m))];
 	for (const unit of units) {
 		const recipe = convertUnit(unit);
 		if (!recipe) {

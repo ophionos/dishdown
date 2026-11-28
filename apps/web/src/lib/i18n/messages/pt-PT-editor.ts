@@ -150,6 +150,8 @@ const area: typeof en = {
 		zipLarge: (name: string) => `${name} é grande (mais de 100 MB). A leitura pode ser lenta, sobretudo num telemóvel.`,
 		zipUnreadable: 'Não foi possível ler este ficheiro zip.',
 		wrongType: 'Só são suportados ficheiros .json e .zip.',
+		notJson: 'JSON inválido.',
+		fullBackup: 'Isto parece uma cópia de segurança completa do Mealie, que não pode ser importada. Exporte antes receitas individuais, ou use Gestão de dados > Exportar.',
 		fileUnreadable: 'Não foi possível ler este ficheiro.',
 		notARecipe: 'Não é uma receita: era esperada uma Recipe de schema.org ou uma exportação de receita do Mealie com nome.',
 		noConnection: 'Sem ligação ao servidor. A imagem não foi guardada.',

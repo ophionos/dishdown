@@ -67,6 +67,7 @@ describe("groupIntoUnits", () => {
 		const { units, problems } = groupIntoUnits([bad, json("ok.json", { a: 1 })]);
 		expect(units).toHaveLength(1);
 		expect(problems[0]!.label).toBe("bad.json");
+		expect(problems[0]!.code).toBe("notJson");
 	});
 	it("reads a CRLF JSON file", () => {
 		const entry: FileEntry = { path: "c.json", bytes: bytes('{\r\n  "a": 1\r\n}\r\n'), fromZip: false };
@@ -90,5 +91,9 @@ describe("expandZip", () => {
 		const { entries, problem } = expandZip("b.zip", { "database.json": bytes("{}") });
 		expect(entries).toHaveLength(0);
 		expect(problem).toContain("full backup");
+		expect(expandZip("b.zip", { "x/database.json": bytes("{}") }).problemCode).toBe("fullBackup");
+	});
+	it("gives a good zip no problem code", () => {
+		expect(expandZip("a.zip", { "r.json": bytes("{}") }).problemCode).toBeNull();
 	});
 });

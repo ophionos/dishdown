@@ -102,6 +102,8 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   runs once per value. `npm run hash-password` makes the same format without app imports.
   curl on Windows does not send `-u` as UTF-8: test non-ASCII passwords with a header built
   in Node.
+- The 401 and 403 answers are plain text from `auth-answer.ts`, in the language of the
+  pages (cookie, else `DISHDOWN_LANGUAGE`). A refusal carries a `reason`, not a text.
 - Public paths: `isPublicPath` (`/s/...`, `/health`). Build assets and `static/` are
   served before `handle`, and in vite dev they never reach the hook.
 - A change of the signed-in user clears the `dishdown-pages-*` caches and the check-off

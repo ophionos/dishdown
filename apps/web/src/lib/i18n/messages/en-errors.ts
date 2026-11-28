@@ -4,7 +4,9 @@
  * The server sends a code and its params; `lib/client/error-text.ts` picks the
  * text here. A code without params is a string; a code with params is a
  * function of one object, named as the server names them. `detail` is English
- * text from a parser (YAML, the network) and is shown as it is.
+ * text from a parser (YAML, the network). It is never translated: the sentence
+ * around it is translated, and the detail follows as it is (a plain string, last
+ * in the text, after a colon or in parentheses).
  */
 import type { ErrorCode } from '../../error-codes.ts';
 import { plural } from '../plural.ts';
@@ -25,6 +27,7 @@ const area = {
 		frontmatterFields: 'The frontmatter is not valid YAML, so the fields cannot be changed. Use "Edit as Markdown".',
 		frontmatterInvalid: (p: { detail: string }) => `The frontmatter is not valid YAML, so the note was not changed: ${p.detail}`,
 		noteNotChanged: (p: { detail: string }) => `The note was not changed: ${p.detail}`,
+		frontmatterUnreadable: (p: { detail: string }) => `The frontmatter is not valid YAML, so its fields are not used: ${p.detail}`,
 		uploadEmpty: (p: What) => `The ${what(p)} is empty.`,
 		uploadTooLarge: (p: What & { kb: number }) => `The ${what(p)} is larger than ${p.kb} KB.`,
 		uploadType: (p: What) => `The ${what(p)} must be a JPEG, WebP or PNG image.`,

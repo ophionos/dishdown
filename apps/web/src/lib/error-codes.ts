@@ -22,6 +22,8 @@ export const ERROR_CODES = [
 	'frontmatterFields',
 	'frontmatterInvalid',
 	'noteNotChanged',
+	// A warning of a note that was read, not changed (`recipe.warnings`).
+	'frontmatterUnreadable',
 	// Photo and image uploads (`what`: 'photo' or 'image').
 	'uploadEmpty',
 	'uploadTooLarge',
@@ -80,6 +82,13 @@ export type ErrorParams = Record<string, string | number>;
 export interface ErrorBody {
 	message: string;
 	code?: ErrorCode;
+	params?: ErrorParams;
+}
+
+/** A text with a code: the English `message` is for logs, the page shows the text of `code`. */
+export interface CodedMessage {
+	message: string;
+	code: ErrorCode;
 	params?: ErrorParams;
 }
 
