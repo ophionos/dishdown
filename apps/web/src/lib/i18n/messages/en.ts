@@ -65,6 +65,12 @@ const en = {
 		notLoaded: 'The page could not be loaded.',
 		back: 'Back to all recipes'
 	},
+	// The plain-text 401 and 403 answers (`lib/server/auth-answer.ts`).
+	auth: {
+		signIn: 'Sign in to use Dishdown.',
+		notThroughProxy: 'Open Dishdown through its proxy.',
+		noUser: 'The proxy did not send a user.'
+	},
 	recipes: {
 		title: 'Recipes',
 		description: 'Recipes in Dishdown: Redom Kitchen.',

@@ -27,10 +27,18 @@ export interface ImportUnit {
 	format: ImportFormat | null;
 }
 
-/** Something that could not become an ImportUnit, reported with its reason. */
+/** Why core refused a file. The app picks the text for its language from the code. */
+export type ImportProblemCode = "notJson" | "fullBackup";
+
+/**
+ * Something that could not become an ImportUnit, reported with its reason.
+ * `reason` is English, for logs and tests. `code` is set by core; a problem made by
+ * the app (with a reason already in the page's language) has none.
+ */
 export interface ImportProblem {
 	label: string;
 	reason: string;
+	code?: ImportProblemCode;
 }
 
 export type ConflictPolicy = "skip" | "keep-both";

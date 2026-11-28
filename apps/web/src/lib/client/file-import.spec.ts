@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
+import { messagesFor } from '#lib/i18n/index.ts';
 import { createRequestFromForm, emptyNewRecipeForm } from './import-form.ts';
 import { prepareImport, readPickedFiles, runImport, type ImportOptions, type PreparedRecipe } from './file-import.ts';
 
@@ -41,6 +42,31 @@ describe('readPickedFiles', () => {
 		expect(read.problems.map((p) => p.label)).toEqual(['notes.txt', 'bad.zip', 'backup.zip']);
 		expect(read.problems[0]!.reason).toContain('.json and .zip');
 		expect(read.problems[2]!.reason).toContain('full backup');
+	});
+});
+
+describe('the reasons of core in the page language', () => {
+	const pt = messagesFor('pt-PT').importer;
+
+	it('shows a Mealie full backup in pt-PT, and keeps the code', async () => {
+		const read = await readPickedFiles([zipFile('backup.zip', { 'database.json': strToU8('{}') })], pt);
+		expect(read.problems).toEqual([{ label: 'backup.zip', reason: pt.fullBackup, code: 'fullBackup' }]);
+		expect(pt.fullBackup).not.toContain('full backup');
+	});
+
+	it('shows invalid JSON in pt-PT, also in a CRLF file', async () => {
+		const read = await readPickedFiles([new File(['{nope\r\n'], 'bad.json'), new File(['{\r\n nope\r\n}\r\n'], 'crlf.json')], pt);
+		const prepared = prepareImport(read, pt);
+		expect(prepared.problems.map((p) => [p.label, p.reason])).toEqual([
+			['bad.json', pt.notJson],
+			['crlf.json', pt.notJson]
+		]);
+		expect(pt.notJson).toBe('JSON inválido.');
+	});
+
+	it('shows English by default', async () => {
+		const prepared = prepareImport(await readPickedFiles([new File(['{nope'], 'bad.json')]));
+		expect(prepared.problems[0]!.reason).toBe('Not valid JSON.');
 	});
 });
 

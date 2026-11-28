@@ -155,6 +155,9 @@ const area = {
 		zipLarge: (name: string) => `${name} is large (over 100 MB). Reading it may be slow, especially on a phone.`,
 		zipUnreadable: 'Could not read this zip file.',
 		wrongType: 'Only .json and .zip files are supported.',
+		// The reasons core gives a file, by its `ImportProblemCode`.
+		notJson: 'Not valid JSON.',
+		fullBackup: "This looks like a Mealie full backup, which can't be imported. Export individual recipes, or use Data Management > Export, instead.",
 		fileUnreadable: 'Could not read this file.',
 		notARecipe: 'Not a recipe: expected a schema.org Recipe or a Mealie recipe export with a name.',
 		noConnection: 'No connection to the server. The image was not saved.',

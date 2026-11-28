@@ -8,6 +8,7 @@
  * external `http(s)://` URL from the note.
  */
 import type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
+import type { CodedMessage } from './error-codes.ts';
 import type { ListRecipe } from './grocery-types.ts';
 import type { CookHistoryView } from './history-types.ts';
 import type { ShareLinkView } from './share-types.ts';
@@ -110,7 +111,7 @@ export interface RecipeView {
 	instructionGroups: InstructionGroupView[];
 	sections: RecipeSectionView[];
 	/** Problems found while parsing, for example invalid frontmatter YAML. */
-	warnings: string[];
+	warnings: CodedMessage[];
 	/** Cook history from the frontmatter, newest first. */
 	history: CookHistoryView[];
 	/** File modification time, epoch ms. */

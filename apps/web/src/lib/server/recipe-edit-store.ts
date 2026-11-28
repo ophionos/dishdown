@@ -322,7 +322,7 @@ export class RecipeEditStore {
 		try {
 			return setFrontmatterKeys(result.content, changes);
 		} catch (e) {
-			if (e instanceof FrontmatterWriteError) throw new EditError('noteNotChanged', `The fields could not be written: ${e.message}`, 400, { detail: e.message });
+			if (e instanceof FrontmatterWriteError) throw new EditError('noteNotChanged', `The note was not changed: ${e.message}`, 400, { detail: e.message });
 			throw e;
 		}
 	}

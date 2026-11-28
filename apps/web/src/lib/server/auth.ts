@@ -47,8 +47,8 @@ export type AuthResult =
 	| { kind: 'user'; userId: string | null }
 	/** 401 with a Basic challenge. */
 	| { kind: 'challenge' }
-	/** 403: this request may not use the app at all. */
-	| { kind: 'forbidden'; message: string };
+	/** 403: this request may not use the app at all. The text is in `messages.auth[reason]`. */
+	| { kind: 'forbidden'; reason: 'notThroughProxy' | 'noUser' };
 
 // ── Password hashes ───────────────────────────────────────────────────────────
 
@@ -260,9 +260,9 @@ export class Authenticator {
 	}
 
 	private checkHeader(headers: Headers, peer: string | undefined, header: string, trusted: TrustedProxies): AuthResult {
-		if (!trusted(peer)) return { kind: 'forbidden', message: 'Open Dishdown through its proxy.' };
+		if (!trusted(peer)) return { kind: 'forbidden', reason: 'notThroughProxy' };
 		const user = headers.get(header)?.trim() ?? '';
-		if (user === '' || user.length > MAX_USER_ID) return { kind: 'forbidden', message: 'The proxy did not send a user.' };
+		if (user === '' || user.length > MAX_USER_ID) return { kind: 'forbidden', reason: 'noUser' };
 		return { kind: 'user', userId: user };
 	}
 }

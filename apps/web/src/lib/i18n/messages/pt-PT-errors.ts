@@ -1,7 +1,8 @@
 /**
  * European Portuguese text for the error codes (see `en-errors.ts`). Typed by
  * the English area, so a missing or extra key is a type error. `detail` is
- * English text from a parser and is shown as it is.
+ * English text from a parser. It is never translated: the sentence around it
+ * is translated, and the detail follows as it is.
  */
 import type en from './en-errors.ts';
 import { plural } from '../plural.ts';
@@ -23,6 +24,7 @@ const area: typeof en = {
 		frontmatterFields: 'O frontmatter não é YAML válido, por isso os campos não podem ser alterados. Use "Editar em Markdown".',
 		frontmatterInvalid: (p: { detail: string }) => `O frontmatter não é YAML válido, por isso a nota não foi alterada: ${p.detail}`,
 		noteNotChanged: (p: { detail: string }) => `A nota não foi alterada: ${p.detail}`,
+		frontmatterUnreadable: (p: { detail: string }) => `O frontmatter não é YAML válido, por isso os seus campos não são usados: ${p.detail}`,
 		uploadEmpty: (p: What) => `A ${what(p)} está vazia.`,
 		uploadTooLarge: (p: What & { kb: number }) => `A ${what(p)} tem mais de ${p.kb} KB.`,
 		uploadType: (p: What) => `A ${what(p)} tem de ser uma imagem JPEG, WebP ou PNG.`,

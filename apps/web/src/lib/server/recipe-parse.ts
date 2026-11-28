@@ -31,6 +31,7 @@ import {
 	type RecipeBoxSettings,
 	type RecipeMeta
 } from '@dishdown/core';
+import type { CodedMessage } from '../error-codes.ts';
 
 /**
  * A setting core does not carry yet. The plugin's default: the note body is
@@ -69,7 +70,7 @@ export interface ParsedRecipe {
 	instructionGroups: InstructionGroup[];
 	/** Everything after the method (## Notas, ## Notes, ...). */
 	trailingMd: string;
-	warnings: string[];
+	warnings: CodedMessage[];
 	gallery: GalleryItem;
 }
 
@@ -97,10 +98,16 @@ export function parseRecipeText(
 ): ParsedRecipe {
 	const text = toLf(rawText);
 	const title = titleFromPath(path);
-	const warnings: string[] = [];
+	const warnings: CodedMessage[] = [];
 
 	const fm = parseFrontmatter(text);
-	if (fm.error) warnings.push(`Frontmatter is not valid YAML: ${fm.error}`);
+	if (fm.error) {
+		warnings.push({
+			message: `The frontmatter is not valid YAML, so its fields are not used: ${fm.error}`,
+			code: 'frontmatterUnreadable',
+			params: { detail: fm.error }
+		});
+	}
 	const frontmatter = fm.data;
 	const tags = frontmatterTags(frontmatter);
 
