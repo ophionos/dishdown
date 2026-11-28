@@ -5,7 +5,7 @@ import { parseRecipeFile } from '../src/parser/recipe-ingredients.ts';
 import { readRecipeMultiplier } from '../src/parser/recipe-multiplier.ts';
 import { DEFAULT_SETTINGS } from '../src/settings/settings-defaults.ts';
 
-// The corpus note shape (DESIGN.md §6).
+// The corpus note shape.
 const NOTE_LF = [
 	'---',
 	'tags:',

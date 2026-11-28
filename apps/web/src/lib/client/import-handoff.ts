@@ -1,6 +1,6 @@
 /**
  * "Review in the form": the /import page hands one recipe to /new through
- * sessionStorage (DESIGN.md §11 step 6, file import). /new reads and removes it
+ * sessionStorage. /new reads and removes it
  * after mount. Every access is wrapped: storage can be blocked.
  */
 import type { ExtractedRecipe } from '@dishdown/core';

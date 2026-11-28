@@ -1,5 +1,5 @@
 /**
- * The meal plan's data and operations (DESIGN.md §11 step 5), shared by the
+ * The meal plan's data and operations, shared by the
  * server and the client. Types and one pure validator; safe to import from
  * client code.
  */
@@ -112,7 +112,7 @@ export type PlanAnswer = PlanData & { skipped?: PlanSkippedMeal[] };
 
 /**
  * The Monday of the week to show: from `?week=` (any day of that week), else
- * this week. "Today" is the server's time zone (set TZ in Docker, §11 step 8).
+ * this week. "Today" is the server's time zone (set TZ in Docker).
  */
 export function weekParam(value: string | null, today: string = todayPlanDate()): string {
 	if (value !== null && isPlanDate(value)) {

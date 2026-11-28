@@ -5,7 +5,7 @@
  * Dishdown changes against the plugin:
  * - Fence-aware (CLAUDE.md: in-place rewrites must be). A heading or a
  *   thematic break inside a code block is never a section boundary.
- * - RecipeMD notes have sections too (DESIGN.md §11 step 6, Decided): the
+ * - RecipeMD notes have sections too: the
  *   ingredient block between the first two breaks, and the method from the
  *   closing break to the next heading of level 2 or above.
  * - The reader (the recipe page) is fence-blind in places. When the editor

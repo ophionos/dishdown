@@ -1,10 +1,9 @@
 // Adapted from obsidian-recipebox (AdamArcane/obsidian-recipebox), GPL-3.0-or-later. Modified for Dishdown.
 /**
- * A recipe's cook history, stored in its frontmatter (DESIGN.md §6, §11 step
- * 6a). Ported from the plugin's src/recipe-history/cook-history.ts, with two
+ * A recipe's cook history, stored in its frontmatter. Ported from the plugin's src/recipe-history/cook-history.ts, with two
  * changes the user decided: a photo is a field of its entry (not an embed in
  * a generated body section), and an entry keeps the id of the user who
- * added it (§7), when there is one.
+ * added it, when there is one.
  *
  * The `cookHistory` array is the source of truth. `lastMade` and the cooked
  * count are derived from it on every write, so they never go stale. The

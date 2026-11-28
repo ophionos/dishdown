@@ -1,5 +1,5 @@
 /**
- * The UI text of every language (DESIGN.md §11 step 7b). See `messages/en.ts`
+ * The UI text of every language. See `messages/en.ts`
  * for how to add text, and `use.svelte.ts` for how a component reads it.
  */
 import en, { type Messages } from './messages/en.ts';

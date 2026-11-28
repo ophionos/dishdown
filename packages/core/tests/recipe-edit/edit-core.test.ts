@@ -70,7 +70,7 @@ describe("eligibility", () => {
 	it("ends at a same-level heading", () => {
 		expect(load(`## ${s.ingredientsHeading}\n- a\n## Other\nprose here\n`)).toBe("eligible");
 	});
-	// Dishdown: RecipeMD sections are editable (DESIGN.md §11 step 6, Decided).
+	// Dishdown: RecipeMD sections are editable.
 	it("treats RecipeMD as eligible", () => {
 		const r = loadRecipeForEdit("# T\n\n---\n\n- a\n- b\n\n---\n\n1. Do\n", {}, s);
 		expect(r.format).toBe("recipemd");

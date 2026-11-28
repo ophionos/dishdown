@@ -6,7 +6,7 @@
  * Deliberately absent: "chopped" ("chopped tomatoes" is a canned product, not
  * fresh tomatoes), "fresh", "dried", "ground" and every variety word (red, baby,
  * brown), which change what you buy. Ask of each new word "does this change what
- * goes in the basket?" (DESIGN.md, the qualifier rules).
+ * goes in the basket?"
  */
 export const EN_QUALIFIERS: readonly string[] = [
 	// to taste and serving

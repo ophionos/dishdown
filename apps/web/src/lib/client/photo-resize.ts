@@ -1,5 +1,5 @@
 /**
- * Shrinks a cook photo in the browser before upload (DESIGN.md §9: resize on
+ * Shrinks a cook photo in the browser before upload (resize on
  * the client, no `sharp`). The result is a JPEG under the server's limit
  * (`MAX_PHOTO_BYTES`, which matches adapter-node's default BODY_SIZE_LIMIT).
  */

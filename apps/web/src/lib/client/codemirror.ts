@@ -1,5 +1,5 @@
 /**
- * The "Edit as Markdown" editor (DESIGN.md §11 step 6c: CodeMirror 6, loaded
+ * The "Edit as Markdown" editor (CodeMirror 6, loaded
  * only on the edit page). Import this module dynamically, so it stays out of
  * every other page's bundle.
  */

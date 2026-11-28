@@ -1,5 +1,5 @@
 /**
- * The time window of a meal on one day (DESIGN.md §2 requirement 2, §11 step 5).
+ * The time window of a meal on one day.
  *
  * A window is a start and an end in minutes after midnight, or "away" (the
  * meal does not happen at home that day). It is written the household's way:

@@ -1,6 +1,6 @@
 /**
  * English text for the error codes (`lib/error-codes.ts`), spread into `en.ts`
- * (phase C of DESIGN.md §11 step 7b). The rules are in the header of `en.ts`.
+ *. The rules are in the header of `en.ts`.
  * The server sends a code and its params; `lib/client/error-text.ts` picks the
  * text here. A code without params is a string; a code with params is a
  * function of one object, named as the server names them. `detail` is English

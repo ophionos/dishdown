@@ -1,4 +1,4 @@
-# Dishdown with Docker Compose (DESIGN.md §10).
+# Dishdown with Docker Compose.
 #
 # The app listens on 127.0.0.1:3000 of the host only. Publish it to your Tailscale
 # network with HTTPS (the service worker and cook mode need HTTPS):

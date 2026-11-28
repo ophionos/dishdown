@@ -1,0 +1,263 @@
+# Dishdown architecture
+
+This page holds the rules that the code must keep, and the reasons for them. It is for
+contributors. [`features.md`](features.md) describes what the app does for a user. Work
+that is not done yet is tracked in GitHub issues.
+
+A change that breaks a rule on this page needs an issue with the `needs-decision` label
+first. When the decision is made, change this page in the same pull request as the code.
+
+## Purpose
+
+Dishdown is a self-hosted web app for recipes, dated meal plans and shopping lists. The
+recipes are plain Markdown files on disk. It started as a standalone port of a personal
+fork of the Obsidian plugin Recipe Box, without Obsidian.
+
+Two requirements drive it:
+
+1. **A condensed shopping list in European Portuguese.** A rule-based parser with a pt-PT
+   vocabulary does this. Mealie's parser is an English-only CRF model, and Tandoor needs
+   every food and unit alias entered by hand.
+2. **Meal plans that adapt to a per-day schedule.** Each meal on each day can have a time
+   window (`13h30~15h`) or "not at home". The window decides whether the meal happens at
+   home and how much cooking fits. The plugin could not model this, because its plan was
+   by weekday and not by date.
+
+Requirement 1 was a prerequisite. Requirement 2 is the goal. Do not let parser polishing
+replace work on the planner.
+
+Names: use `dishdown` for everything functional (repository, package, image, container,
+URL, PWA label). Use "Dishdown: Redom Kitchen" only for display. "Redom" is *(Re)stos de
+(On)tem*, "yesterday's leftovers", and it is also the name of the leftovers feature.
+
+## Constraints
+
+- Self-hosted on a Raspberry Pi, in Docker, reached over a Tailscale network.
+- A public open-source project: defaults and docs must work for strangers, not only for
+  one household.
+- Light on server resources, with a modern UI. The target is under 100 MiB resident at
+  idle. Measure the container's memory before adding a dependency of real size.
+- No synchronization with an Obsidian vault. Obsidian can edit the same files, and
+  Dishdown follows those changes (see "Writes to notes").
+
+## Stack
+
+- **SvelteKit (latest major) with Svelte 5 and `adapter-node`.** One Node process serves
+  the UI and the API. htmx was rejected: the domain code is TypeScript and must be reused,
+  and the UI has much client state (scaling, timers, an offline shopping list).
+- **npm workspaces:** `packages/core` (pure TypeScript, no framework, no DOM) and
+  `apps/web` (SvelteKit). npm ships with Node, `actions/setup-node` and the Node image, so
+  CI and the Dockerfile need no second tool.
+- **Node 26**, pinned in `.nvmrc`, `package.json` `engines`, the Dockerfile and
+  `engine-strict=true` in `.npmrc`. Bun as the runtime is ruled out: storage needs
+  `node:sqlite`.
+- **SQLite through the built-in `node:sqlite`.** No native modules at all: they are the
+  most common cause of failed arm64 builds. Do not use `sharp` or `better-sqlite3`.
+- **`apps/web` has no runtime `dependencies`.** `adapter-node` bundles everything else into
+  `build/`, so the build runs alone with plain Node and the image has no `node_modules`.
+- **Strict compiler flags in `packages/core`** (`noUncheckedIndexedAccess`,
+  `verbatimModuleSyntax`). Ported plugin code is fixed with the smallest change that keeps
+  its behaviour, confirmed by the ported tests and the corpus baselines.
+
+## Data
+
+```
+/data
+  recipes/**/*.md   the source of truth, one recipe per file
+  images/           recipe images, cook photos (cooked/), imported images (imported/)
+  trash/            deleted notes, as trash/<time>/<path>
+  dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares
+```
+
+One volume (`/data`) is the full backup.
+
+- **Recipes are Markdown files.** Dishdown reads RecipeMD (`---` dividers) and
+  heading-based notes (`## Ingredients` / `## Instructions`). New notes are RecipeMD by
+  default.
+- **Cook history is in the recipe's frontmatter**, as a structured array. It belongs to
+  the recipe and stays portable.
+- **Plan, list, settings and shares are in SQLite.** One check-off is one small write, so
+  two phones can check off items at the same time. Migrations are append-only: add a new
+  one, never edit a shipped one.
+- **The meal plan is dated.** Per-day attributes, such as a meal's time window, are plain
+  columns.
+- **The shopping list is never stored.** The database holds one row per contribution (a
+  recipe line, a planned meal's line, or a manual item), and core derives the list on
+  every read. The plugin stored quantities and subtracted them on removal, and that
+  deleted `sal q.b.` when one of two recipes went.
+- **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the
+  safety net.
+
+### Recipe note shape
+
+The household's notes have this shape. New notes and imports produce it:
+
+```
+---
+tags:
+  - Food
+  - Meat          # exactly one of Meat / Fish / Vegan / Pasta / Sides / Dessert
+source: <url>
+image: <url>
+servings: "4"     # quoted string, bare integer
+created: 2026-08-09 23:30
+carbs: / fat: / protein: / calories:   # in this order, omitted when unknown
+---
+# Title
+
+optional description
+
+---
+
+- *200 g* fiambre     # RecipeMD amount emphasis
+- Sal q.b.            # no amount, no emphasis
+
+---
+
+1. Step
+
+## Notas
+```
+
+- `*amount*` emphasis is part of RecipeMD. A writer splits the leading amount span and
+  keeps both halves byte-identical. It never rebuilds the line from the parser output,
+  because the parser canonicalises units.
+- Sub-group headings inside a RecipeMD body are `###`. A level-2 heading ends the method.
+  This differs from the RecipeMD spec, which has no notes section and treats everything
+  after the second divider as instructions.
+
+## Parser rules
+
+Each rule was found through a wrong-amount bug. Each has tests; keep them.
+
+- **The locale is a required argument** on every parse entry point. In the plugin the
+  options defaulted to `{}`, so a call site that forgot them parsed English with no type
+  error.
+- **Vocabulary layers, highest precedence first:** user aliases, then the selected locale,
+  then the built-in English table. A locale can suppress a base form: pt-PT suppresses
+  `c`, because a lone `c.` is a *colher*, not a cup.
+- **Size and preparation words are droppable qualifiers** (`média`, `grande`, `picada`,
+  `em cubos`). They move into the note, so `cebola (picada)` and `cebola` merge on the
+  list.
+- **Variety words are identity and never merge** (`roxa`, `preta`, `branco`, `integral`,
+  `doce`). The qualifier list is explicit, never derived from morphology.
+- **Ambiguous words stay out:** `molho` (a bunch or a sauce), `grosso`/`fino` (`sal
+  grosso` and `sal fino` are two products).
+- **English qualifiers apply to the English locale only:** `to taste`, `to serve`, `for
+  serving`, `as needed`, `small`, `medium`, `large`, `minced`, `grated`, `sliced`,
+  `diced`, `finely`. `chopped` stays out: "chopped tomatoes" is a canned product.
+- **Plain water is not shopping.** `water` and `água` go to the "other" category. Bottled
+  water keeps its phrase (`sparkling water`, `água com gás`) in drinks.
+- **Units, qualifiers and numerals are disjoint sets.** `q.b.` in two sets once put salt
+  on the list twice.
+- **A multiplier noun is a unit, never a numeral** (`dúzia`). A plural unit form never
+  multiplies the amount (`2 dúzias` is a quantity of two).
+- **Grocery categories match whole words** on folded text (no accents, no hyphens), with
+  plurals. Never substrings: `alecrim` once matched "ale" and went to Alcohol.
+- **CRLF.** 26 of the 71 corpus notes are CRLF. Every parser and writer fixture set has a
+  CRLF case.
+- **`\b` after an accented character fails** under the `u` flag. Use a lookahead.
+
+## Writes to notes
+
+Obsidian or a sync tool can change a note at any time. Every write assumes that.
+
+- **Change only what changed.** Frontmatter keys are replaced line by line, and new keys
+  go at the end of the block. Do not re-serialise the whole block: the `yaml` package
+  changes 2 of the 71 corpus blocks. A section edit rewrites only its section.
+- **Check before writing.** A section edit is compared with the snapshot the page loaded
+  and answers "conflict" when it differs. A whole-file save and a delete check the
+  SHA-256 of the file the page loaded.
+- **In-place rewrites are fence-aware.** A heading inside a code block once made the
+  plugin rewrite the wrong line. Reads may stay fence-blind.
+- **Atomic, and one at a time per note.** A write goes to a temp file whose name starts
+  with "." and is then renamed. Every write to a note (editor, cook history, rename,
+  delete) runs in one per-note queue.
+- **Nothing is erased.** A delete moves the note to `trash/`. A create never overwrites a
+  note.
+- **References follow renames.** A rename in Dishdown rewrites `recipe_path` in every table
+  that holds one. A note renamed outside Dishdown is followed when exactly one
+  unreferenced note has the missing note's SHA-256. Nothing is matched by title.
+
+## Authentication
+
+One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
+`handle` in `hooks.server.ts`, so a new mode is one branch.
+
+| Mode | Behaviour |
+| --- | --- |
+| `none` (default) | No login. For use behind Tailscale. |
+| `basic` | One shared scrypt-hashed password, any user name, no user id. Needs HTTPS. |
+| `header` | Trusts a user header (default `Tailscale-User-Login`) from a trusted proxy. |
+
+- **`header` mode never trusts a header from any client.** The request must come from an
+  address in `DISHDOWN_TRUSTED_PROXIES`, checked on the socket address. Never use
+  `X-Forwarded-For`, `getClientAddress()` or adapter-node's `ADDRESS_HEADER`: a client
+  can send those.
+- **No lockout in `basic` mode.** Behind a proxy every client has the proxy's address, so
+  a lockout would lock out the household. A wrong password answers after 1 s.
+- **Share links and `/health` need no login.** A share link exposes one recipe and only
+  the images it refers to. It leaves out the cook history, ratings and the note's path.
+- **Check-offs and cook history keep a user id** when the mode has one.
+- **One household.** Multiple households and `oidc` are not built.
+
+## Efficiency and offline
+
+- **Parse once.** At startup every recipe is parsed into an in-memory index. A file
+  watcher reparses only the changed file.
+- **Render on the server.** Only the interactive parts run on the client.
+- **Images are resized in the browser** before upload. The server does not resize.
+- **A service worker** caches the app, the recipes, the list and the plan. Offline
+  check-offs are queued and sent later. Only check-offs are queued, because they set a
+  state and are idempotent. The editor pages are never cached.
+- **Live updates use Server-Sent Events**, not WebSockets.
+
+## Deployment
+
+- The image is built in GitHub Actions for `linux/amd64` and `linux/arm64` and pushed to
+  `ghcr.io/ophionos/dishdown`. The Pi only pulls.
+- The base is `node:<version>-slim` (Debian, glibc), not Alpine.
+- `compose.yaml`: one service, one `/data` volume, `mem_limit: 256m`,
+  `--max-old-space-size=160`, and the image's `HEALTHCHECK` on `/health`.
+- Bind to localhost or a private Docker network, and publish with `tailscale serve`.
+  That is also what makes `header` mode safe.
+- No workflow publishes on a tag. A versioned image comes from a manual run of
+  `image.yml`.
+
+## Decisions that differ from the plugin
+
+- **Dates in suggester rules score as day numbers**, so a later date is a higher value.
+  The plugin scored "days since today", which reversed every date rule.
+- **The structured editor edits RecipeMD notes.** The plugin refused their ingredients and
+  steps, and 69 of the 71 corpus notes are RecipeMD.
+- **Import uses Dishdown's own schema.org reader** (JSON-LD, then microdata), plus per-site
+  rules for Portuguese sites, then a plain-text fallback. `recipe-scrapers` resolved 1 of
+  6 Portuguese domains in the corpus.
+- **The import fetch is guarded:** `http` and `https` only, no loopback, private or
+  link-local address (also after a redirect), 15 s and 5 MB.
+- **Dishdown does not write the plugin's `## Cook History` body section.** When a note
+  has frontmatter history, the page hides that section. The file keeps it.
+
+## Test data
+
+The real corpus is 71 pt-PT recipe notes (70 of them have ingredient lines, 677 lines in
+all). A copy goes in `fixtures/corpus/` (gitignored). Never point Dishdown at a live
+Obsidian vault without a backup: a bad write cannot be undone.
+
+`npm run baselines` checks the parser over the corpus. The plugin's numbers, which the
+port must keep: 510 quantities parsed, 376 units recognised, 0 lines resolving to `cup`,
+0 lines resolving to `q.b.` as a unit, 364 distinct grocery keys. A lower key count is
+better (more spellings merged). Do not chase 100% on quantities or units: `q.b.` lines
+have no amount by design, and `1 cebola` correctly has no unit. The same run checks that
+an unchanged save of every note gives the same bytes.
+
+Saved pages of recipe sites go in `fixtures/pages/` (gitignored: they are other people's
+content). Each per-site import rule also has a small hand-made page in
+`apps/web/src/lib/server/import/fixtures/`, so the rule is tested in every run. Tests
+that need a gitignored folder skip with a warning when it is missing.
+
+## Licence
+
+Dishdown is AGPL-3.0-only. The plugin's code is GPL-3.0-or-later; GPL v3 §13 allows the
+combination. The upstream notice is kept in `THIRD_PARTY_NOTICES` and in the headers of
+the copied files.

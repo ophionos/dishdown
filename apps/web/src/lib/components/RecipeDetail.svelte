@@ -27,7 +27,7 @@
 
 	/** Keyed by slug in the route, so every recipe gets fresh scale, checks and cook mode. */
 	/**
-	 * `shared`: the public page of a share link (DESIGN.md §11 step 6e). It has
+	 * `shared`: the public page of a share link. It has
 	 * no links into the app, no list action and no cook history. The server
 	 * already left the private data out of `recipe`.
 	 */

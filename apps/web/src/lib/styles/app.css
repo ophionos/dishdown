@@ -2,7 +2,7 @@
  * Global tokens and base styles. Components use scoped styles and these
  * custom properties.
  *
- * Themes (DESIGN.md §11 step 7b): `<html data-theme>` is system (the default),
+ * Themes: `<html data-theme>` is system (the default),
  * light, dark, amoled or eink. Each colour token that differs between light and
  * dark is one `light-dark(light, dark)`, so there is one list of tokens. The
  * `color-scheme` of the theme picks the side: `light dark` (system) follows the

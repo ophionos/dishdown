@@ -1,5 +1,5 @@
 // Dishdown tests for the locale tables, whole-word matching and the pt-PT
-// grocery categories. The names come from the real pt-PT corpus (DESIGN.md §12).
+// grocery categories. The names come from the real pt-PT corpus.
 import { describe, it, expect } from "vitest";
 import { categorize, categoryTable, dictionaryCategory, foldForCategory } from "../../src/grocery/category-match";
 

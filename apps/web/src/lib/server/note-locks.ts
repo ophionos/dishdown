@@ -1,7 +1,7 @@
 /**
  * One write per note at a time, shared by every writer of recipe files: the
- * cook history, the structured editor, the Markdown editor, create and rename
- * (DESIGN.md §11 step 6). Each task reads the file again inside its turn, so
+ * cook history, the structured editor, the Markdown editor, create and rename.
+ * Each task reads the file again inside its turn, so
  * a check against what the page loaded runs against the current text.
  */
 export class NoteLocks {

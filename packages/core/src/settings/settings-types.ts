@@ -7,7 +7,7 @@
 export interface RecipeBoxSettings {
 	// Recipe location & structure
 	ingredientsHeading: string;
-	// Dishdown: these came over with the structured editor (§11 step 6c).
+	// Dishdown: these came over with the structured editor.
 	instructionsHeading: string;
 	notesHeading: string;
 	// New notes get `<recipeTypePropertyName>: <recipeType>` (the note template).

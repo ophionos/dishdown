@@ -78,7 +78,7 @@ describe("scaleNumbers", () => {
 // Dishdown: CRLF case (CLAUDE.md trap). This documents the plugin's behaviour
 // as it is, not a chosen contract. A rebuilt line (multiplier != 1) loses the
 // trailing "\r", while multiplier 1 returns the input unchanged with its "\r".
-// The line ending is inconsistent: the writer port (DESIGN.md §6) must pass
+// The line ending is inconsistent: the writer port must pass
 // lines without their ending, or fix this, and then update this test.
 describe("rescaleIngredientLine on a line from a CRLF note (known inconsistency)", () => {
 	it("drops the trailing CR when it rebuilds the line, and keeps it at multiplier 1", () => {

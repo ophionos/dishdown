@@ -3,8 +3,8 @@
  * client. Types and one pure validator; safe to import from client code.
  *
  * Every operation is idempotent where it can be: `check` sets a state, it
- * never toggles, so a repeated request (a retry, or the offline queue of
- * §11 step 4b) does no harm. `add` is the exception: each call adds a row.
+ * never toggles, so a repeated request (a retry, or the offline queue)
+ * does no harm. `add` is the exception: each call adds a row.
  */
 import type { GroceryItem } from '@dishdown/core';
 import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';

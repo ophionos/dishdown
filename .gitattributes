@@ -2,7 +2,7 @@
 * text=auto eol=lf
 
 # Test fixtures keep their exact bytes. 26 of the 67 corpus recipes are CRLF, and
-# every parser and writer fixture set needs a CRLF case (DESIGN.md §5). Without
+# every parser and writer fixture set needs a CRLF case. Without
 # these rules git would normalise the CRLF fixtures to LF and the CRLF tests would
 # test nothing. These lines come after the default so they override it.
 packages/*/tests/fixtures/** -text

@@ -1,7 +1,7 @@
 # Deploy to the Raspberry Pi (handoff)
 
 This is the handoff for the session that deploys Dishdown to the household's Raspberry Pi.
-`DESIGN.md` §10 and §11 step 8 hold the decisions; the README section "Docker" holds the
+`docs/architecture.md` "Deployment" holds the rules; the README section "Docker" holds the
 general instructions. This file holds only what the Pi deploy needs.
 
 ## Decided
@@ -46,7 +46,7 @@ general instructions. This file holds only what the Pi deploy needs.
 | --- | --- | --- |
 | Health | `curl -s 127.0.0.1:3000/health`, `docker ps` | `"status":"ok"`, the right recipe count, container `healthy` |
 | SQLite on arm64 | `docker compose logs` | no `ExperimentalWarning` (CI checks this too) |
-| Memory at idle | `docker stats --no-stream dishdown`, 1 min after start | target under 100 MiB (`DESIGN.md` §9) |
+| Memory at idle | `docker stats --no-stream dishdown`, 1 min after start | target under 100 MiB (`docs/architecture.md` "Constraints") |
 | Memory after the offline pass | open the app on a phone over HTTPS, wait 1 min, `docker stats` | record the value |
 | Memory after an import | import one recipe from a URL, then `docker stats` | record the value; under 256 MiB |
 | File watcher | on the Pi, change a note in `data/recipes/` | the change shows after a page reload |
@@ -55,7 +55,9 @@ general instructions. This file holds only what the Pi deploy needs.
 | Images | a recipe with an image | the image shows |
 | Restart | `docker compose restart` | exits in seconds (not 10 s), data intact |
 
-Record the memory numbers in `DESIGN.md` §11 step 8 and the state in `CLAUDE.md`.
+Record the memory numbers as a comment on issue #5. Before the image, on Windows
+x64 with the 71 corpus recipes, the server used 81 MiB after startup and 118 MiB (peak
+132 MiB) after 740 page requests.
 
 ## Known limits
 

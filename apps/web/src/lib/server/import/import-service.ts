@@ -1,6 +1,5 @@
 /**
- * Recipe import into the New recipe form (DESIGN.md §11 step 6d, **Decided**:
- * from a URL and from pasted text). Import never writes a note: it answers an
+ * Recipe import into the New recipe form (from a URL and from pasted text). Import never writes a note: it answers an
  * ExtractedRecipe that the page puts into the form. The note is written by
  * the normal create, which also downloads the image (`saveImportedImage`).
  *
@@ -134,7 +133,7 @@ export async function importFromUrl(raw: string, locale: string, fetcher: Fetche
 		return { recipe, warning };
 	}
 
-	// A per-site rule (DESIGN.md §11 step 6, **Decided**) for the address given
+	// A per-site rule for the address given
 	// or the final one. Each rule says whether it runs before the schema.org
 	// reader (site-rules.ts); all run before the text fallback.
 	const site = siteRuleFor(url, page.url);

@@ -1,7 +1,7 @@
 import { themeCookie, type Theme } from '#lib/theme.ts';
 
 /**
- * The theme chosen on this device since the page loaded (DESIGN.md §11 step 7b).
+ * The theme chosen on this device since the page loaded.
  * Null until `/settings` changes it: the layout then uses the server's value.
  * The layout data is not reloaded after a change (and a saved copy of it is old),
  * so the chosen value lives here.

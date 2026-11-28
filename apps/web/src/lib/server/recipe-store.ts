@@ -1,5 +1,5 @@
 /**
- * Where recipe files live. Replaces Obsidian's App/TFile/TFolder (DESIGN.md §5).
+ * Where recipe files live. Replaces Obsidian's App/TFile/TFolder.
  * Paths are relative to the recipes folder, "/" separated, with the ".md".
  */
 import { randomBytes } from 'node:crypto';
@@ -31,7 +31,7 @@ export interface RecipeStore {
 	rename(from: string, to: string): Promise<void>;
 	/**
 	 * Moves a note out of the recipes folder into `trash/<stamp>/<path>`, next to
-	 * `recipes/` in the data folder (DESIGN.md §11 step 7c). Answers that path,
+	 * `recipes/` in the data folder. Answers that path,
 	 * relative to the data folder. Rejects when the note is gone.
 	 */
 	trash(path: string, stamp: string): Promise<string>;

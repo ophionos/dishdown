@@ -1,5 +1,5 @@
 /**
- * Server-Sent Events for live list updates (DESIGN.md §9: SSE, not
+ * Server-Sent Events for live list updates (SSE, not
  * WebSockets). The stream sends `event: change` with the new revision after
  * every write, and a comment line every KEEPALIVE_MS, because a proxy
  * (`tailscale serve`, nginx) drops a connection that stays silent too long.

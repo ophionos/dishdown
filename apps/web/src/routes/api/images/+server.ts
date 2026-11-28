@@ -7,7 +7,7 @@ import { MAX_TITLE } from '#lib/recipe-edit-types.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * Saves an image for file import (DESIGN.md §11 step 6, file import). The body
+ * Saves an image for file import. The body
  * is the image itself (image/jpeg, image/webp or image/png), not a form; the
  * page resizes it first. `?title=` only shapes the server-made file name.
  * Answers `{ path }` for the `image` of a create.

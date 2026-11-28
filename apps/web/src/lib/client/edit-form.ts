@@ -1,5 +1,5 @@
 /**
- * The edit form's logic (DESIGN.md §11 step 6c), kept apart from the page so it
+ * The edit form's logic, kept apart from the page so it
  * can be tested. A section is edited as one textarea: one item per line, and
  * "## Name" lines for groups. The save sends only the sections and fields that
  * changed, so an untouched section keeps its bytes on disk.

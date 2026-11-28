@@ -1,5 +1,5 @@
 /**
- * The import API (DESIGN.md §11 step 6d): `POST /api/import` reads a recipe
+ * The import API: `POST /api/import` reads a recipe
  * from a web address or from pasted text and answers it for the New recipe
  * form. Nothing is written until the form is saved.
  */

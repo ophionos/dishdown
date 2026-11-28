@@ -1,6 +1,5 @@
 /**
- * The English UI text: the source of truth for every language (DESIGN.md §11
- * step 7b). How to add or convert text:
+ * The English UI text: the source of truth for every language. How to add or convert text:
  *
  * - Add the English text here, in the group of its area (`nav`, `common`,
  *   `recipes`, ...). Then add the same key to every other file in this folder:

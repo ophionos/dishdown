@@ -1,5 +1,5 @@
 /**
- * The editor's Dishdown changes against the plugin (DESIGN.md §11 step 6c):
+ * The editor's Dishdown changes against the plugin:
  * RecipeMD sections, per-line endings, fence awareness, and frontmatter
  * written through setFrontmatterKeys.
  */

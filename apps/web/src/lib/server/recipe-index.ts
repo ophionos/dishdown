@@ -1,5 +1,5 @@
 /**
- * The in-memory recipe index (DESIGN.md §9: parse once). `sync()` lists the
+ * The in-memory recipe index (parse once). `sync()` lists the
  * recipes folder, compares each file's mtime and size with what the index
  * holds, and reparses only the files that are new or changed. The watcher
  * calls it after a debounce; tests call it directly.

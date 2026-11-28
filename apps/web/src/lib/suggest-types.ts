@@ -1,5 +1,5 @@
 /**
- * The meal suggester's answer and query (DESIGN.md §11 step 6b), shared by the
+ * The meal suggester's answer and query, shared by the
  * server and the client. Types and one pure validator; safe to import from
  * client code.
  */

@@ -52,11 +52,11 @@ export interface CategoryOverride {
 	category: string;
 }
 
-// Grocery list (DESIGN.md §11 step 4). Dishdown shapes: the plugin kept the
+// Grocery list. Dishdown shapes: the plugin kept the
 // quantities in a Markdown note; Dishdown stores one row per contribution and
 // derives the list from them (grocery/grocery-list.ts).
 
-/** Where a contribution came from. Step 5 adds meal-plan entries. */
+/** Where a contribution came from. Meal-plan entries are another kind. */
 export type GroceryContributionSource =
 	| { kind: "recipe"; path: string; title: string }
 	| { kind: "manual" };
@@ -81,6 +81,6 @@ export interface GroceryItem {
 	category: string;
 	sources: GroceryItemSource[];
 	checked: boolean;
-	/** User id of the last check-off (DESIGN.md §7), null when unknown or unchecked. */
+	/** User id of the last check-off, null when unknown or unchecked. */
 	checkedBy: string | null;
 }

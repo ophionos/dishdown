@@ -1,7 +1,7 @@
 /**
  * Reads a note's YAML frontmatter from its text. This replaces Obsidian's
  * metadata cache (`CachedMetadata.frontmatter`, `getAllTags`) for the code
- * ported from obsidian-recipebox (DESIGN.md §5).
+ * ported from obsidian-recipebox.
  *
  * The block boundary comes from `splitFrontmatter`, the same function the
  * parser uses to strip it, so the two can never disagree about where the body

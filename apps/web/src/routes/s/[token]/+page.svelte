@@ -12,7 +12,7 @@
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
 
-<!-- The public page of a share link (DESIGN.md §11 step 6e): the recipe, with scaling and timers, and nothing else. -->
+<!-- The public page of a share link: the recipe, with scaling and timers, and nothing else. -->
 {#key recipe.slug}
 	<RecipeDetail {recipe} onList={null} shared />
 {/key}

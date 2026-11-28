@@ -1,7 +1,7 @@
 name: Image
 
 # Builds the Docker image for linux/amd64 and linux/arm64, smoke-tests each platform,
-# then pushes to ghcr.io/ophionos/dishdown (DESIGN.md §10, §11 step 8).
+# then pushes to ghcr.io/ophionos/dishdown.
 #
 # - After CI passes on main: pushes :main and :sha-<short>.
 # - Run by hand ("Run workflow", from main) with a version: also pushes :<version>

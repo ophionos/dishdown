@@ -1,6 +1,5 @@
 /**
- * English UI text of one area, spread into `en.ts` (phase B of DESIGN.md §11
- * step 7b). The rules are in the header of `en.ts`. Put each group of this
+ * English UI text of one area, spread into `en.ts`. The rules are in the header of `en.ts`. Put each group of this
  * area here as a top-level key; `pt-PT-editor.ts` must have the same shape.
  *
  * Groups: `recipeForm` (fields shared by the edit page and New recipe),
@@ -43,7 +42,7 @@ const area = {
 	editor: {
 		pageTitle: (title: string) => `Edit ${title} · Dishdown: Redom Kitchen`,
 		heading: 'Edit recipe',
-		/** Delete (DESIGN.md §11 step 7c): the note moves to trash/ in the data folder. */
+		/** Delete: the note moves to trash/ in the data folder. */
 		deleteHeading: 'Delete this recipe',
 		deleteHint: 'The note moves to the trash folder. It is not erased.',
 		deleteButton: 'Delete recipe',

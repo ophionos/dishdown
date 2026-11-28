@@ -21,7 +21,7 @@ export const init: ServerInit = async () => {
 const NO_STORE_TEXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
 
 /**
- * All auth is here, in one handler (DESIGN.md §7): `Authenticator` in
+ * All auth is here, in one handler: `Authenticator` in
  * `lib/server/auth.ts` decides, so a new mode is one branch there. Build
  * assets and `static/` files are served by adapter-node before this hook.
  */
@@ -37,7 +37,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (result.kind === 'forbidden') return new Response(result.message, { status: 403, headers: NO_STORE_TEXT });
 	event.locals.userId = result.userId;
 	// The only call of `resolve`: it renders the device's theme and UI language into the
-	// page (§11 step 7b). `transformPageChunk` runs on HTML pages only, so other
+	// page. `transformPageChunk` runs on HTML pages only, so other
 	// responses are untouched. The language is the layout load's: cookie, else config.
 	const theme = parseTheme(event.cookies.get(THEME_COOKIE));
 	const language = parseLanguage(event.cookies.get(LANGUAGE_COOKIE)) ?? (await getApp()).config.language;

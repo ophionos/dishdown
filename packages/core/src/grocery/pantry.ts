@@ -1,7 +1,6 @@
 /**
  * Pantry staples: ingredient lines that most kitchens already have, so the
- * "Add to list" dialog starts with them not selected (DESIGN.md §11 step 7c,
- * Decided 2026-11-28). The reader can still select them.
+ * "Add to list" dialog starts with them not selected. The reader can still select them.
  *
  * A line is a staple when its name is one of the locale's staples (salt,
  * pepper, water), or when its note holds the locale's "to taste" qualifier

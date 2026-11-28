@@ -1,5 +1,5 @@
 /**
- * Markdown to HTML for recipe bodies, on the server (DESIGN.md §9).
+ * Markdown to HTML for recipe bodies, on the server.
  *
  * - `html: false`: raw HTML in a recipe is escaped, never passed through.
  * - Obsidian syntax: `[[Recipe]]`, `[[Recipe|label]]`, `[[Recipe#Heading]]`

@@ -1,5 +1,5 @@
 /**
- * Corpus check of the note writer (DESIGN.md §11 step 6a), over the local copy
+ * Corpus check of the note writer, over the local copy
  * of the real corpus (gitignored; skipped with a warning when absent).
  *
  * Through the shipped functions, for every file:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test of one platform of the Dishdown image (DESIGN.md §11 step 8).
+# Smoke test of one platform of the Dishdown image.
 # Usage: smoke-image.sh <image> <platform>, for example dishdown:smoke linux/arm64.
 #
 # Checks: the server starts as uid 1000 and answers /health; the log has no

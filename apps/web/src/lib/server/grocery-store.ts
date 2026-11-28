@@ -1,5 +1,5 @@
 /**
- * The shopping list in SQLite (DESIGN.md §6, §11 step 4a).
+ * The shopping list in SQLite.
  *
  * Rows are contributions: what one recipe or one manual entry adds. The list
  * itself is never stored; `list()` derives it with core's consolidateGrocery.

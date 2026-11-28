@@ -5,7 +5,7 @@
  */
 
 // Dishdown: takes a plain path string and a plain frontmatter object instead
-// of Obsidian's TFile and CachedMetadata (DESIGN.md §5).
+// of Obsidian's TFile and CachedMetadata.
 
 export function fileInRecipeFolders(path: string, folders: string[]): boolean {
 	if (folders.length === 0) return true;

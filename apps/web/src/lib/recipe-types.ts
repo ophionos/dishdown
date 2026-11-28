@@ -122,6 +122,6 @@ export interface RecipePageData {
 	recipe: RecipeView;
 	/** This recipe's entry on the shopping list, or null when it has no rows there. */
 	onList: ListRecipe | null;
-	/** The active share links of this recipe, newest first (§11 step 6e). */
+	/** The active share links of this recipe, newest first. */
 	shares: ShareLinkView[];
 }

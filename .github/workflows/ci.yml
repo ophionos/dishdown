@@ -2,7 +2,7 @@ name: CI
 
 # Checks only. This workflow never publishes anything: no tag trigger, no
 # registry login, no release. The image is built and pushed by image.yml after this
-# workflow passes on main (DESIGN.md §11 step 8).
+# workflow passes on main.
 on:
   push:
     branches: [main]

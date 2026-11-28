@@ -1,6 +1,6 @@
 /**
- * Cook history writes (DESIGN.md §11 step 6a). The history lives in the
- * recipe's frontmatter (§6); core's `writeCookHistory` changes only the
+ * Cook history writes. The history lives in the
+ * recipe's frontmatter; core's `writeCookHistory` changes only the
  * frontmatter block and checks what it wrote.
  *
  * Each write reads the file as it is now, changes it and writes it back in
@@ -10,7 +10,7 @@
  * cache lagged behind the write).
  *
  * A photo file that an edit or a delete leaves without an entry is deleted
- * after the note is written (DESIGN.md §11 step 6, Decided), unless another
+ * after the note is written, unless another
  * note still refers to it. Only server-made names under `images/cooked/` are
  * ever deleted.
  */

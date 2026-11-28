@@ -1,7 +1,6 @@
 /**
  * Follows a note that was renamed or moved outside Dishdown (in Obsidian, or
- * by a sync tool), so its plan entries and list items keep their recipe
- * (DESIGN.md §11 step 6, **Decided** after the bug bash).
+ * by a sync tool), so its plan entries and list items keep their recipe.
  *
  * After each index sync: every note that the plan or the list refers to and
  * that is in the index has its content hash saved in `recipe_ref`. A referred

@@ -20,7 +20,7 @@
 	// the effective factor (the note's multiplier times the reader's scale).
 	const parsed = $derived(recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)));
 	const lines = $derived(recipeContributionLines(parsed, recipe.multiplier * scale));
-	// Salt, pepper, water and "q.b." lines start not selected (DESIGN.md §11 step 7c).
+	// Salt, pepper, water and "q.b." lines start not selected.
 	const pantry = $derived(pantryKeys(parsed, recipe.locale));
 	const selectedCount = $derived(lines.filter((l) => selected[l.key]).length);
 	const scaleChanged = $derived(onList !== null && onList.scale !== scale);

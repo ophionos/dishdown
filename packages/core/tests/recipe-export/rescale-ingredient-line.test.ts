@@ -64,7 +64,7 @@ describe("rescaleIngredientLine", () => {
 
 // Dishdown: CRLF case (CLAUDE.md trap). A CRLF note split on "\n" hands each
 // line over with a trailing "\r". This records what the ported function does
-// with it today; the writer (DESIGN.md §11 step 6) must keep the line ending.
+// with it today; the writer must keep the line ending.
 describe("rescaleIngredientLine on a CRLF line", () => {
 	it("scales the same as the LF line", () => {
 		expect(rescaleIngredientLine("- 2 dentes de alho\r", 2, PT).replace(/\r$/, "")).toBe("- 4 dentes de alho");

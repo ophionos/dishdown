@@ -1,7 +1,7 @@
 /**
  * @dishdown/core: the domain logic shared by every Dishdown app.
  *
- * The parser is ported from obsidian-recipebox (DESIGN.md §11 step 2). Every
+ * The parser is ported from obsidian-recipebox. Every
  * ingredient parse entry point takes the locale as a required argument.
  */
 
@@ -103,7 +103,7 @@ export * from './grocery/export-render.ts';
 export * from './plan/plan-dates.ts';
 export * from './plan/time-window.ts';
 
-// Note writes (§11 step 6a): frontmatter keys in place, and the cook history.
+// Note writes: frontmatter keys in place, and the cook history.
 export * from './note-write/frontmatter-write.ts';
 export * from './cook-history/cook-history.ts';
 
@@ -114,14 +114,14 @@ export * from './suggester/score-recipes.ts';
 export * from './suggester/suggest-recipes.ts';
 export * from './suggester/result-info-line.ts';
 
-// The note template and its inputs (from the plugin's src/importer; 6c's "New
-// recipe" form, and 6d import).
+// The note template and its inputs (from the plugin's src/importer; the "New
+// recipe" form, and import).
 export * from './importer/recipe-extract-types.ts';
 export * from './importer/note-filename.ts';
 export * from './importer/recipe-group-textarea.ts';
 export * from './importer/note-template-tokens.ts';
 export * from './importer/note-template-render.ts';
-// 6d import: pasted text, social captions and schema.org Recipe data.
+// Import: pasted text, social captions and schema.org Recipe data.
 export * from './importer/import-labels.ts';
 export * from './importer/text-recipe-parse.ts';
 export * from './importer/social-meta-extract.ts';
@@ -141,7 +141,7 @@ export * from './importer/file-import/image-filename.ts';
 export * from './importer/file-import/adapters/mealie-to-extracted.ts';
 export * from './importer/file-import/adapters/schema-org-to-extracted.ts';
 
-// The structured recipe editor (§11 step 6c).
+// The structured recipe editor.
 export * from './recipe-edit/section-locate.ts';
 export * from './recipe-edit/section-eligibility.ts';
 export * from './recipe-edit/section-render.ts';
