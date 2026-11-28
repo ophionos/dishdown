@@ -8,7 +8,8 @@ The README has the short list. This page describes each part as it works today.
   compact list.
 - A recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
   ingredient checkboxes. The scaler changes every amount in a line ("6 ovos + 2 gemas"
-  becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item.
+  becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item,
+  and its name shows the second amount scaled and added up.
 - Timers started from duration phrases in the steps ("cozer 10 minutos", "bake for
   25-30 minutes"). Several can run at once. They survive navigation and a reload.
 - Cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or

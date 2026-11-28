@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scaleNameAmounts } from "../../src/recipe-export/scale-name-amounts";
+import { scaleNameAmounts, sumNameAmounts } from "../../src/recipe-export/scale-name-amounts";
 import { formatScaledIngredient, rescaleIngredientLine } from "../../src/recipe-export/rescale-ingredient-line";
 import { parseIngredientLine, ingredientParserOptions } from "../../src/parser/ingredient-parse";
 import { DEFAULT_SETTINGS } from "../../src/settings/settings-defaults";
@@ -43,6 +43,22 @@ describe("scaleNameAmounts", () => {
 
 	it("changes nothing at multiplier 1", () => {
 		expect(scaleNameAmounts("ovos + 1,5 gemas", 1, { locale: "pt-PT" })).toBe("ovos + 1,5 gemas");
+	});
+});
+
+describe("sumNameAmounts", () => {
+	const pt = { locale: "pt-PT", decimalSeparator: "," };
+	it.each([
+		["ovos + 4 gemas", "ovos + 2 gemas", "ovos + 6 gemas"],
+		["Ovos + 4 gemas", "ovos + 2 gemas", "Ovos + 6 gemas"],
+		["ovos + 2-3 gemas", "ovos + 2 gemas", "ovos + 4-5 gemas"],
+		["batatas + 0,5 kg cenouras", "batatas + 0,25 kg cenouras", "batatas + 0,75 kg cenouras"],
+		["ovos + 4 gemas", "ovos + 2 claras", "ovos + 4 gemas"],
+		["ovos + 4 gemas", "ovos + gemas", "ovos + 4 gemas"],
+		["ovos + 4 gemas + 1 clara", "ovos + 2 gemas", "ovos + 4 gemas + 1 clara"],
+		["sal e pimenta", "sal e pimenta", "sal e pimenta"],
+	])("%j and %j → %j", (a, b, expected) => {
+		expect(sumNameAmounts(a, b, pt)).toBe(expected);
 	});
 });
 

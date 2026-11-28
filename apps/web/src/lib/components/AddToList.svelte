@@ -19,7 +19,7 @@
 	// The same lines the server will store: core's recipeContributionLines at
 	// the effective factor (the note's multiplier times the reader's scale).
 	const parsed = $derived(recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)));
-	const lines = $derived(recipeContributionLines(parsed, recipe.multiplier * scale));
+	const lines = $derived(recipeContributionLines(parsed, recipe.multiplier * scale, { locale: recipe.locale }));
 	// Salt, pepper, water and "q.b." lines start not selected.
 	const pantry = $derived(pantryKeys(parsed, recipe.locale));
 	const selectedCount = $derived(lines.filter((l) => selected[l.key]).length);
