@@ -6,9 +6,11 @@
  * - Any meal type can carry a time window per day (`plan_window`).
  * - An entry is a recipe or a custom label on a date and meal type, or in the
  *   queue (no date).
- * - Redom: an entry with extra portions gets a leftovers entry on the next day
- *   in the leftovers meal type, or in the queue when that slot is "not at
- *   home". Moving the meal moves its leftovers; removing it removes them.
+ * - Redom: an entry with extra portions gets a leftovers entry in the first
+ *   free slot after it, up to the end of the next day, in a meal type that
+ *   takes leftovers; else in the queue. A free slot has no entry and is not
+ *   "not at home". Moving the meal places its leftovers again; so does a
+ *   "not at home" on their slot. Removing the meal removes them.
  * - "Add days to list" writes each planned recipe meal's rows on the shopping
  *   list through the GroceryStore helpers, in this store's transaction. A
  *   meal that is on the list keeps its rows in step: a new scale, Redom or
@@ -65,9 +67,8 @@ const DEFAULT_MEAL_TYPES: Record<string, string[]> = {
 	'pt-PT': ['Almoço', 'Jantar'],
 	en: ['Lunch', 'Dinner']
 };
-const LUNCH_NAMES = /^(lunch|almo[cç]o)$/i;
 const SETTING_SEEDED = 'plan.mealTypesSeeded';
-const SETTING_LEFTOVERS = 'plan.leftoversMealType';
+const QUEUE_SLOT = { date: null, mealTypeId: null } as const;
 
 export type PlanListener = (revision: number) => void;
 
@@ -134,15 +135,12 @@ export class PlanStore {
 	}
 
 	mealTypes(): PlanMealType[] {
-		return this.db.prepare('SELECT id, name FROM meal_type ORDER BY position, id').all() as unknown as PlanMealType[];
-	}
-
-	/** The setting if it names a type that exists, else a type named Lunch/Almoço, else the first type. */
-	leftoversMealTypeId(): number | null {
-		const types = this.mealTypes();
-		const set = Number(this.getSetting(SETTING_LEFTOVERS));
-		if (types.some((t) => t.id === set)) return set;
-		return (types.find((t) => LUNCH_NAMES.test(t.name)) ?? types[0])?.id ?? null;
+		const rows = this.db.prepare('SELECT id, name, takes_leftovers FROM meal_type ORDER BY position, id').all() as unknown as {
+			id: number;
+			name: string;
+			takes_leftovers: number;
+		}[];
+		return rows.map((r) => ({ id: r.id, name: r.name, takesLeftovers: r.takes_leftovers === 1 }));
 	}
 
 	/** Recipes for the "Add a meal" picker, sorted by title. */
@@ -172,7 +170,6 @@ export class PlanStore {
 			from,
 			to,
 			mealTypes: this.mealTypes(),
-			leftoversMealTypeId: this.leftoversMealTypeId(),
 			days,
 			queue: views.filter((v) => v.date === null),
 			revision: this.revision
@@ -207,7 +204,8 @@ export class PlanStore {
 								title: recipe?.title ?? r.recipe_title ?? r.recipe_path,
 								slug: recipe?.slug ?? null,
 								totalTime: recipe?.meta.times.total ?? null,
-								servings: recipe?.servings ?? null
+								servings: recipe?.servings ?? null,
+								multiplier: recipe && recipe.multiplier > 0 ? recipe.multiplier : 1
 							},
 				label: r.label,
 				scale: r.scale,
@@ -254,12 +252,40 @@ export class PlanStore {
 		return (row.p ?? -1) + 1;
 	}
 
-	/** Where a Redom meal's leftovers go: the next day in the leftovers type, or the queue. */
-	private leftoversSlot(meal: EntryRow): { date: string | null; mealTypeId: number | null } {
-		const type = this.leftoversMealTypeId();
-		if (meal.date === null || type === null) return { date: null, mealTypeId: type };
+	/**
+	 * Where a Redom meal's leftovers go: the first free slot after the meal (the
+	 * later meal types of its day, then every type of the next day) in a type that
+	 * takes leftovers, else the queue. A free slot has no entry other than
+	 * `leftoversId` and is not "not at home". A meal without a type ("Other")
+	 * looks only at the next day.
+	 */
+	private leftoversSlot(meal: EntryRow, leftoversId: number | null): { date: string | null; mealTypeId: number | null } {
+		if (meal.date === null) return QUEUE_SLOT;
+		const types = this.mealTypes();
+		const own = meal.meal_type_id === null ? -1 : types.findIndex((t) => t.id === meal.meal_type_id);
 		const next = addDays(meal.date, 1);
-		return this.window(next, type)?.kind === 'away' ? { date: null, mealTypeId: type } : { date: next, mealTypeId: type };
+		const candidates = [
+			...(own < 0 ? [] : types.slice(own + 1)).map((t) => ({ date: meal.date!, type: t })),
+			...types.map((t) => ({ date: next, type: t }))
+		];
+		const taken = this.db.prepare('SELECT 1 FROM plan_entry WHERE date = ? AND meal_type_id = ? AND id IS NOT ? LIMIT 1');
+		for (const { date, type } of candidates) {
+			if (!type.takesLeftovers) continue;
+			if (this.window(date, type.id)?.kind === 'away') continue;
+			if (taken.get(date, type.id, leftoversId)) continue;
+			return { date, mealTypeId: type.id };
+		}
+		return QUEUE_SLOT;
+	}
+
+	/** Places a meal's leftovers entry again with `leftoversSlot`. */
+	private placeLeftovers(mealId: number): void {
+		const leftovers = this.db.prepare('SELECT id FROM plan_entry WHERE leftovers_of = ?').get(mealId) as { id: number } | undefined;
+		if (!leftovers) return;
+		const slot = this.leftoversSlot(this.entry(mealId), leftovers.id);
+		this.db
+			.prepare('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
+			.run(slot.date, slot.mealTypeId, this.nextPosition(slot.date, slot.mealTypeId), leftovers.id);
 	}
 
 	/** The factor of a meal's rows: the note's multiplier, the reader's scale and the Redom factor. */
@@ -319,10 +345,7 @@ export class PlanStore {
 						.prepare('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
 						.run(op.date, op.mealTypeId, this.nextPosition(op.date, op.mealTypeId), op.id);
 					// A Redom meal takes its leftovers along.
-					if (row.redom_portions !== null) {
-						const slot = this.leftoversSlot(this.entry(op.id));
-						this.db.prepare('UPDATE plan_entry SET date = ?, meal_type_id = ? WHERE leftovers_of = ?').run(slot.date, slot.mealTypeId, op.id);
-					}
+					if (row.redom_portions !== null) this.placeLeftovers(op.id);
 					break;
 				}
 				case 'setScale': {
@@ -351,7 +374,7 @@ export class PlanStore {
 					if (op.portions === null) {
 						this.db.prepare('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
 					} else if (!this.db.prepare('SELECT 1 FROM plan_entry WHERE leftovers_of = ?').get(op.id)) {
-						const slot = this.leftoversSlot(row);
+						const slot = this.leftoversSlot(row, null);
 						this.db
 							.prepare(
 								`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, leftovers_of, position, created_at, created_by)
@@ -375,11 +398,12 @@ export class PlanStore {
 								 end_min = excluded.end_min, updated_at = excluded.updated_at`
 							)
 							.run(op.date, op.mealTypeId, w.kind === 'away' ? 1 : 0, w.kind === 'home' ? w.start : null, w.kind === 'home' ? w.end : null, now);
-						// Leftovers in a slot that is now "not at home" go to the queue.
+						// Leftovers in a slot that is now "not at home" are placed again.
 						if (w.kind === 'away') {
-							this.db
-								.prepare('UPDATE plan_entry SET date = NULL WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
-								.run(op.date, op.mealTypeId);
+							const meals = this.db
+								.prepare('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
+								.all(op.date, op.mealTypeId) as unknown as { id: number }[];
+							for (const m of meals) this.placeLeftovers(m.id);
 						}
 					}
 					break;
@@ -434,13 +458,14 @@ export class PlanStore {
 						);
 					}
 					this.db.prepare('DELETE FROM meal_type WHERE id = ?').run(op.id);
-					if (Number(this.getSetting(SETTING_LEFTOVERS)) === op.id) this.setSetting(SETTING_LEFTOVERS, null);
 					break;
 				}
-				case 'setLeftoversMealType':
-					this.requireMealType(op.id);
-					this.setSetting(SETTING_LEFTOVERS, String(op.id));
+				case 'setTakesLeftovers': {
+					// Applies to leftovers placed from now on; planned ones stay.
+					const r = this.db.prepare('UPDATE meal_type SET takes_leftovers = ? WHERE id = ?').run(op.takesLeftovers ? 1 : 0, op.id);
+					if (Number(r.changes) === 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					break;
+				}
 			}
 			if (listChanged) this.grocery.pruneChecks();
 		});

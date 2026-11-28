@@ -151,6 +151,13 @@ const MIGRATIONS: readonly string[] = [
 		at TEXT NOT NULL
 	);
 	CREATE INDEX op_request_at ON op_request (at);
+	`,
+	// 7: Redom leftovers go to the first free slot of a meal type that takes
+	// leftovers (#31). Every type takes them by default; the old setting that
+	// named one leftovers type is dropped.
+	`
+	ALTER TABLE meal_type ADD COLUMN takes_leftovers INTEGER NOT NULL DEFAULT 1;
+	DELETE FROM app_setting WHERE key = 'plan.leftoversMealType';
 	`
 ];
 

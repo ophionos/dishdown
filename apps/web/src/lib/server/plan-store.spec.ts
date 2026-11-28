@@ -69,7 +69,6 @@ describe('PlanStore: meal types', () => {
 			app.close();
 			app = await start(join(dir, 'p.db'));
 			expect(app.plan.mealTypes()).toEqual([]);
-			expect(app.plan.leftoversMealTypeId()).toBeNull();
 		} finally {
 			app.close();
 			await rm(dir, { recursive: true, force: true });
@@ -77,9 +76,9 @@ describe('PlanStore: meal types', () => {
 		}
 	});
 
-	it('adds, renames and reorders types, and picks the leftovers type', () => {
+	it('adds, renames and reorders types, and marks which take leftovers', () => {
 		const { almoco, jantar } = types();
-		expect(app.plan.leftoversMealTypeId()).toBe(almoco); // named "Almoço"
+		expect(app.plan.mealTypes().map((t) => t.takesLeftovers)).toEqual([true, true]);
 		apply({ op: 'addMealType', name: 'Lanche' });
 		const lanche = app.plan.mealTypes()[2]!.id;
 		apply({ op: 'moveMealType', id: lanche, offset: -1 });
@@ -87,10 +86,12 @@ describe('PlanStore: meal types', () => {
 		expect(app.plan.mealTypes().map((t) => t.name)).toEqual(['Almoço', 'Lanche', 'Ceia']);
 		apply({ op: 'moveMealType', id: almoco, offset: -1 }); // already first: no change
 		expect(app.plan.mealTypes()[0]!.id).toBe(almoco);
-		apply({ op: 'setLeftoversMealType', id: lanche });
-		expect(app.plan.leftoversMealTypeId()).toBe(lanche);
+		apply({ op: 'setTakesLeftovers', id: lanche, takesLeftovers: false });
+		expect(app.plan.mealTypes().map((t) => t.takesLeftovers)).toEqual([true, false, true]);
+		apply({ op: 'setTakesLeftovers', id: lanche, takesLeftovers: true });
+		expect(app.plan.mealTypes()[1]!.takesLeftovers).toBe(true);
 		apply({ op: 'removeMealType', id: lanche });
-		expect(app.plan.leftoversMealTypeId()).toBe(almoco);
+		expect(() => app.plan.apply({ op: 'setTakesLeftovers', id: lanche, takesLeftovers: false }, null)).toThrow(/Unknown meal type/);
 	});
 
 	it('refuses to remove a type that meals use', () => {
@@ -153,20 +154,44 @@ describe('PlanStore: Redom', () => {
 		expect(entries(week)).toEqual([]);
 	});
 
-	it('puts the leftovers in the queue when the next lunch is not at home', () => {
-		const { almoco } = types();
+	it('puts the leftovers of a lunch in the same day dinner', () => {
+		const { almoco, jantar } = types();
+		const week0 = apply({ op: 'addEntry', date: MON, mealTypeId: almoco, slug: SOPA, label: null, scale: 1 });
+		const lunch = entries(week0)[0]!.id;
+		const week = apply({ op: 'setRedom', id: lunch, portions: 2 });
+		expect(week.days[0]!.entries.find((e) => e.leftoversOf)).toMatchObject({ mealTypeId: jantar, leftoversOf: { id: lunch } });
+	});
+
+	it('skips slots that have a meal, are not at home, or do not take leftovers', () => {
+		const { almoco, jantar } = types();
+		const week0 = apply({ op: 'addEntry', date: MON, mealTypeId: almoco, slug: SOPA, label: null, scale: 1 });
+		const lunch = entries(week0)[0]!.id;
+		addDinner(MON, ARROZ); // Monday dinner has a meal
 		apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: { kind: 'away' } });
+		let week = apply({ op: 'setRedom', id: lunch, portions: 2 });
+		expect(week.days[1]!.entries.map((e) => [e.mealTypeId, e.leftoversOf?.id])).toEqual([[jantar, lunch]]);
+
+		// Nothing free by the end of the next day: the queue.
+		apply({ op: 'setRedom', id: lunch, portions: null });
+		apply({ op: 'setTakesLeftovers', id: jantar, takesLeftovers: false });
+		week = apply({ op: 'setRedom', id: lunch, portions: 2 });
+		expect(week.queue.map((e) => [e.mealTypeId, e.leftoversOf?.id])).toEqual([[null, lunch]]);
+	});
+
+	it('places the leftovers again when their slot becomes not at home', () => {
+		const { almoco, jantar } = types();
 		const dinner = addDinner(MON);
 		let week = apply({ op: 'setRedom', id: dinner, portions: 2 });
+		expect(week.days[1]!.entries.map((e) => e.mealTypeId)).toEqual([almoco]);
+		week = apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: { kind: 'away' } });
+		expect(week.days[1]!.entries.map((e) => [e.mealTypeId, e.leftoversOf?.id])).toEqual([[jantar, dinner]]);
+		week = apply({ op: 'setWindow', date: TUE, mealTypeId: jantar, window: { kind: 'away' } });
+		expect(week.days[1]!.entries).toEqual([]);
 		expect(week.queue.map((e) => e.leftoversOf?.id)).toEqual([dinner]);
 
-		// A slot that becomes "not at home" sends its leftovers to the queue too.
-		const other = addDinner(WED, ARROZ);
-		week = apply({ op: 'setRedom', id: other, portions: 2 });
-		expect(week.days[3]!.entries).toHaveLength(1);
-		week = apply({ op: 'setWindow', date: THU, mealTypeId: almoco, window: { kind: 'away' } });
-		expect(week.days[3]!.entries).toHaveLength(0);
-		expect(week.queue).toHaveLength(2);
+		// A meal in the queue keeps its leftovers in the queue.
+		week = apply({ op: 'moveEntry', id: dinner, date: null, mealTypeId: null });
+		expect(week.queue.map((e) => e.leftoversOf?.id ?? e.id)).toEqual([dinner, dinner]);
 	});
 
 	it('ends a Redom, and refuses one on leftovers or on a custom meal', () => {
@@ -337,6 +362,25 @@ describe('database upgrade', () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+
+	it('marks every meal type as taking leftovers and drops the old leftovers setting (7)', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dishdown-mig-'));
+		try {
+			const db = new DatabaseSync(join(dir, 'v6.db'));
+			migrate(db, 6);
+			db.prepare("INSERT INTO meal_type (name, position, created_at) VALUES ('Almoço', 0, 'x'), ('Jantar', 1, 'x')").run();
+			db.prepare("INSERT INTO app_setting (key, value) VALUES ('plan.leftoversMealType', '2'), ('plan.mealTypesSeeded', '1')").run();
+			migrate(db);
+			expect(db.prepare('SELECT name, takes_leftovers FROM meal_type ORDER BY id').all()).toEqual([
+				{ name: 'Almoço', takes_leftovers: 1 },
+				{ name: 'Jantar', takes_leftovers: 1 }
+			]);
+			expect(db.prepare('SELECT key FROM app_setting').all()).toEqual([{ key: 'plan.mealTypesSeeded' }]);
+			db.close();
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe('parsePlanOp', () => {
@@ -352,6 +396,12 @@ describe('parsePlanOp', () => {
 		expect(parsePlanOp({ op: 'addEntry', label: '  Pizza  ' })).toMatchObject({ date: null, label: 'Pizza' });
 		expect(parsePlanOp({ op: 'setWindow', date: MON, mealTypeId: 1, window: { kind: 'away' } })).toMatchObject({ window: { kind: 'away' } });
 		expect(parsePlanOp({ op: 'setRedom', id: 3, portions: null })).toEqual({ op: 'setRedom', id: 3, portions: null });
+		expect(parsePlanOp({ op: 'setTakesLeftovers', id: 2, takesLeftovers: false })).toEqual({
+			op: 'setTakesLeftovers',
+			id: 2,
+			takesLeftovers: false
+		});
+		expect(parsePlanOp({ op: 'setTakesLeftovers', id: 2 })).toMatch(/takesLeftovers/);
 	});
 
 	it('refuses bad input with a message', () => {

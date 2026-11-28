@@ -47,12 +47,18 @@ const area: typeof en = {
 		onList: 'Na lista',
 		change: 'Alterar',
 		changeEntry: (title: string) => `Alterar ${title}`,
+		closeEditor: (title: string) => `Fechar as alterações de ${title}`,
+		closeEditorShort: 'Fechar',
+		serves: (n: string) => `A receita serve ${n}.`,
+		servesScaled: (n: string, scaled: string) => `A receita serve ${n}. Nesta escala: ${scaled}.`,
 		tooLong: (recipe: string, window: string) => `Esta receita demora ${recipe}. A janela é de ${window}.`,
 		nobodyHome: 'Ninguém está em casa nesta refeição.',
 		scale: 'Escala',
 		setScale: 'Definir escala',
 		scaleRange: (min: number, max: number) => `A escala tem de estar entre ${min} e ${max}.`,
 		redomCheck: 'Redom: fazer a mais para sobras',
+		redomHelp:
+			'As sobras vão para a próxima refeição livre, até ao fim do dia seguinte, num tipo de refeição que aceita sobras. Se nenhuma refeição estiver livre, vão para a fila.',
 		extraPortions: 'Doses extra',
 		extraPortionsRange: 'As doses extra têm de ser superiores a 0 e no máximo 100.',
 		save: 'Guardar',
@@ -62,9 +68,11 @@ const area: typeof en = {
 		toQueue: 'Para a fila',
 		chooseDate: 'Escolha uma data, ou mova a refeição para a fila.',
 		removeFromPlan: 'Remover do plano',
+		removeEntry: (title: string) => `Remover ${title} do plano`,
+		removeEntryAndLeftovers: (title: string) => `Remover ${title} e as suas sobras do plano`,
 		andLeftovers: '(e das suas sobras)',
 		queue: 'Fila',
-		queueHelp: 'Refeições sem data. As sobras vêm para aqui quando ninguém está em casa na sua refeição.',
+		queueHelp: 'Refeições sem data. As sobras vêm para aqui quando nenhuma refeição está livre para elas.',
 		toListTitle: 'Adicionar dias à lista de compras',
 		toListHelp:
 			'Põe na lista os ingredientes de todas as receitas planeadas nestes dias, incluindo as doses Redom. As sobras não acrescentam nada. As refeições que já estão na lista são atualizadas, não duplicadas.',
@@ -79,7 +87,9 @@ const area: typeof en = {
 		moveTypeUp: (name: string) => `Mover ${name} para cima`,
 		moveTypeDown: (name: string) => `Mover ${name} para baixo`,
 		removeType: (name: string) => `Remover ${name}`,
-		leftoversTypeHelp: 'As sobras Redom vão para o dia seguinte, no tipo de refeição marcado como “Sobras”.',
+		takesLeftovers: 'Aceita sobras',
+		leftoversTypeHelp:
+			'As sobras Redom vão para a próxima refeição livre depois da refeição Redom, até ao fim do dia seguinte, e só para os tipos de refeição marcados com “Aceita sobras”. Uma refeição livre não tem nada planeado e não está marcada como “Fora de casa”.',
 		newMealType: 'Novo tipo de refeição'
 	},
 	list: {

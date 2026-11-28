@@ -12,6 +12,8 @@ export type { TimeWindow };
 export interface PlanMealType {
 	id: number;
 	name: string;
+	/** True when Redom leftovers may be placed in this meal type. */
+	takesLeftovers: boolean;
 }
 
 export interface PlanRecipeRef {
@@ -23,6 +25,8 @@ export interface PlanRecipeRef {
 	/** Total time in minutes, or null when the note has none. */
 	totalTime: number | null;
 	servings: number | null;
+	/** The note's multiplier (1 when it has none): the note makes `servings × multiplier`. */
+	multiplier: number;
 }
 
 export interface PlanEntryView {
@@ -60,8 +64,6 @@ export interface PlanData {
 	from: string;
 	to: string;
 	mealTypes: PlanMealType[];
-	/** The meal type that receives Redom leftovers, or null when there are no types. */
-	leftoversMealTypeId: number | null;
 	days: PlanDay[];
 	queue: PlanEntryView[];
 	revision: number;
@@ -99,7 +101,7 @@ export type PlanOp =
 	| { op: 'renameMealType'; id: number; name: string }
 	| { op: 'moveMealType'; id: number; offset: -1 | 1 }
 	| { op: 'removeMealType'; id: number }
-	| { op: 'setLeftoversMealType'; id: number };
+	| { op: 'setTakesLeftovers'; id: number; takesLeftovers: boolean };
 
 /** A planned meal that "Add to list" left out, because its recipe note is missing. */
 export interface PlanSkippedMeal {
@@ -241,9 +243,10 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 		case 'removeMealType':
 			if (!isId(o.id)) return '"id" must be an id.';
 			return { op: 'removeMealType', id: o.id };
-		case 'setLeftoversMealType':
+		case 'setTakesLeftovers':
 			if (!isId(o.id)) return '"id" must be an id.';
-			return { op: 'setLeftoversMealType', id: o.id };
+			if (typeof o.takesLeftovers !== 'boolean') return '"takesLeftovers" must be true or false.';
+			return { op: 'setTakesLeftovers', id: o.id, takesLeftovers: o.takesLeftovers };
 		default:
 			return `Unknown "op": ${JSON.stringify(o.op)}.`;
 	}
