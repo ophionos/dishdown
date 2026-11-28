@@ -56,9 +56,15 @@ export type ListOp =
 	| { op: 'setRecipe'; slug: string; scale: number; keys: string[] }
 	| { op: 'removeRecipe'; path: string }
 	/** Removes the rows of every planned meal. The plan itself stays. */
-	| { op: 'removePlan' };
+	| { op: 'removePlan' }
+	/** Puts back what a removal deleted. The id is from that removal's answer; the rows come from the server's own copy. */
+	| { op: 'undo'; id: string };
+
+/** The answer of `POST /api/list`: the list, plus `undo` when a removal deleted something. */
+export type ListAnswer = GroceryListData & { undo?: string };
 
 const MAX_TEXT = 500;
+const UNDO_ID = /^[A-Za-z0-9_-]{8,32}$/;
 const MAX_KEYS = 500;
 
 function isString(v: unknown, max = MAX_TEXT): v is string {
@@ -93,6 +99,9 @@ export function parseListOp(input: unknown): ListOp | string {
 			return { op: 'clear' };
 		case 'removePlan':
 			return { op: 'removePlan' };
+		case 'undo':
+			if (typeof o.id !== 'string' || !UNDO_ID.test(o.id)) return '"id" must be an undo id from a removal.';
+			return { op: 'undo', id: o.id };
 		case 'setRecipe': {
 			if (!isString(o.slug)) return '"slug" must be a non-empty string.';
 			if (!isScaleInRange(o.scale)) return SCALE_RANGE_MESSAGE;

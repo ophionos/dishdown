@@ -3,7 +3,7 @@
  * list page and the recipe page's "Add to list" dialog.
  */
 import { parseErrorBody, type ErrorCode, type ErrorParams } from '#lib/error-codes.ts';
-import type { GroceryItem, GroceryListData, ListOp } from '#lib/grocery-types.ts';
+import type { GroceryItem, GroceryListData, ListAnswer, ListOp } from '#lib/grocery-types.ts';
 
 /**
  * A request that failed. `message` is English; `code` and `params` (from the
@@ -27,9 +27,9 @@ const NO_ANSWER = 'No answer from the server. The change may not be saved.';
 /** A request that takes longer counts as no connection (weak signal often stalls). */
 export const LIST_REQUEST_TIMEOUT_MS = 10_000;
 
-/** Sends one operation and returns the list after it. */
-export async function postListOp(op: ListOp, fetcher: typeof fetch = fetch): Promise<GroceryListData> {
-	return postOp<GroceryListData>('/api/list', op, fetcher);
+/** Sends one operation and returns the list after it, with `undo` after a removal. */
+export async function postListOp(op: ListOp, fetcher: typeof fetch = fetch): Promise<ListAnswer> {
+	return postOp<ListAnswer>('/api/list', op, fetcher);
 }
 
 /**

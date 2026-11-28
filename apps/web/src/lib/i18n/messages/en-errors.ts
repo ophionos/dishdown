@@ -40,6 +40,7 @@ const area = {
 		planRecipeMissing:
 			'The recipe file of this meal is missing (deleted or renamed outside Dishdown). Nothing was changed: its shopping list items cannot be computed again.',
 		itemNameMissing: 'Write an item name, for example "2 kg batatas".',
+		undoExpired: 'It is too late to undo this.',
 		modeUnknown: 'Unknown suggester mode.',
 		builtInModeDelete: 'A built-in mode cannot be deleted. Reset it instead.',
 		notBuiltInMode: 'Only a built-in mode can be reset.',

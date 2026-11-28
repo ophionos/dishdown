@@ -59,6 +59,11 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   so a replay is harmless. `setRecipe` recomputes amounts from the index; never trust
   amounts from the client. Plan rows have `source_kind 'plan'`; recipe-page ops filter on
   `source_kind = 'recipe'`. A leftovers entry adds no rows.
+  A removal (`remove`, `removeChecked`, `clear`, `removePlan`, `removeRecipe`) keeps the
+  deleted rows and their checks in memory and `apply` returns an undo id (`POST /api/list`
+  answers it as `undo`). The `undo` op takes the entry out of the map, so a second undo
+  throws `undoExpired` (410). Entries last 30 s, at most 50, and are lost on a restart.
+  Plan rows whose entry is gone are not restored.
 - **Plan** (`plan-store.ts`): applies a `PlanOp` in one transaction, then calls
   `grocery.notifyChanged()`. Meal types are seeded once (`plan.mealTypesSeeded`). Plan
   changes need a connection; nothing is queued offline.

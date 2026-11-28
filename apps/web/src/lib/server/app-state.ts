@@ -68,7 +68,7 @@ export interface StartOptions {
 	database?: string;
 	/** Replaces the public-host fetch for import; specs serve pages from loopback with it. */
 	fetcher?: Fetcher;
-	/** The clock of the share links; specs move it to pass an expiry. */
+	/** The clock of the share links and of the list's undo; specs move it to pass an expiry. */
 	now?: () => Date;
 }
 
@@ -98,7 +98,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const watchDirs = [config.recipesDir, config.imagesDir].filter((dir) => existsSync(dir));
 	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
 	const db = openDatabase(options.database ?? config.dbPath);
-	const grocery = new GroceryStore(db, settings, index);
+	const grocery = new GroceryStore(db, settings, index, options.now);
 	const plan = new PlanStore(db, settings, index, grocery);
 	const locks = new NoteLocks();
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);

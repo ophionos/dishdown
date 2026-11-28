@@ -121,7 +121,13 @@ const area: typeof en = {
 		recipesOnList: 'Receitas nesta lista',
 		missingNote: '(já não está na pasta das receitas)',
 		items: (n: number) => `${n} ${plural('pt-PT', n, { one: 'artigo', other: 'artigos' })}`,
-		removeRecipe: (title: string) => `Remover ${title} da lista`
+		removeRecipe: (title: string) => `Remover ${title} da lista`,
+		undo: 'Anular',
+		// "Removeu …": the item's gender and number are unknown, so the verb carries no agreement.
+		removedItem: (name: string) => `Removeu «${name}».`,
+		removedItems: (n: number) => `Removeu ${n} ${plural('pt-PT', n, { one: 'artigo', other: 'artigos' })}.`,
+		removedRecipe: (title: string) => `Removeu a receita «${title}».`,
+		removedPlan: (n: number) => `Removeu ${n} ${plural('pt-PT', n, { one: 'refeição planeada', other: 'refeições planeadas' })}.`
 	},
 	suggest: {
 		title: 'Sugestões',

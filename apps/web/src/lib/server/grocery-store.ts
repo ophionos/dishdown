@@ -15,6 +15,7 @@
  * recipe), 'manual' (typed) and 'plan' (a planned meal's rows, one set per
  * plan entry, written by the PlanStore through the helpers at the end).
  */
+import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
 	consolidateGrocery,
@@ -44,6 +45,8 @@ interface ContributionRow {
 	quantity: number | null;
 	scale: number;
 	category_override: string | null;
+	created_at: string;
+	created_by: string | null;
 }
 
 interface CheckRow {
@@ -51,13 +54,29 @@ interface CheckRow {
 	checked_by: string | null;
 }
 
+/** A check row with its time, as kept for an undo. */
+interface UndoCheck extends CheckRow {
+	checked_at: string;
+}
+
+/** What a removal deleted, kept in memory for the undo. The row ids are kept, so a restored row keeps its place. */
+interface UndoEntry {
+	rows: ContributionRow[];
+	checks: UndoCheck[];
+	expiresAt: number;
+}
+
+/** How long the server keeps an undo. The page shows its button for 10 s; this allows a slow answer. */
+export const UNDO_TTL_MS = 30_000;
+const UNDO_MAX_ENTRIES = 50;
+
 /** A request the store refuses, with a message for the client (HTTP 400 or 404). */
 export class ListOpError extends Error {
 	override name = 'ListOpError';
 	constructor(
 		readonly code: ErrorCode,
 		message: string,
-		readonly status: 400 | 404 = 400,
+		readonly status: 400 | 404 | 410 = 400,
 		readonly params?: ErrorParams
 	) {
 		super(message);
@@ -68,6 +87,8 @@ export type ListListener = (revision: number) => void;
 
 export class GroceryStore {
 	private listeners = new Set<ListListener>();
+	/** Removals that can still be undone, by id. Lost on a restart. */
+	private undos = new Map<string, UndoEntry>();
 	/**
 	 * Starts at the clock, not 0: a client that kept revision N across a server
 	 * restart must not mistake a new N for "nothing changed".
@@ -77,7 +98,9 @@ export class GroceryStore {
 	constructor(
 		private readonly db: DatabaseSync,
 		private readonly settings: RecipeBoxSettings,
-		private readonly index: RecipeIndex
+		private readonly index: RecipeIndex,
+		/** The clock of the undo expiry; specs move it. */
+		private readonly clock: () => Date = () => new Date()
 	) {}
 
 	private get locale(): string {
@@ -168,10 +191,16 @@ export class GroceryStore {
 		return { meals: row.meals, from: row.first, to: row.last };
 	}
 
-	/** Applies one operation. Throws ListOpError for a request it refuses. */
-	apply(op: ListOp, userId: string | null): void {
+	/**
+	 * Applies one operation. Throws ListOpError for a request it refuses.
+	 * Returns the id of an undo when a removal deleted rows, else null.
+	 */
+	apply(op: ListOp, userId: string | null): string | null {
 		const now = new Date().toISOString();
 		let changed = false;
+		let snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } | null = null;
+		let undoId: string | null = null;
+		this.pruneUndos();
 		transaction(this.db, () => {
 			switch (op.op) {
 				case 'check': {
@@ -215,33 +244,44 @@ export class GroceryStore {
 					return;
 				}
 				case 'remove': {
-					const r = this.db.prepare('DELETE FROM grocery_contribution WHERE key = ?').run(op.key);
-					changed = Number(r.changes) > 0;
+					const r = this.removeRows('key = ?', [op.key]);
+					snapshot = r.snapshot;
+					changed = r.changed;
 					break;
 				}
 				case 'removeChecked': {
-					const r = this.db
-						.prepare('DELETE FROM grocery_contribution WHERE key IN (SELECT key FROM grocery_check)')
-						.run();
-					changed = Number(r.changes) > 0;
+					const r = this.removeRows('key IN (SELECT key FROM grocery_check)', []);
+					snapshot = r.snapshot;
+					changed = r.changed;
 					break;
 				}
 				case 'clear': {
-					const r = this.db.prepare('DELETE FROM grocery_contribution').run();
-					changed = Number(r.changes) > 0;
+					const r = this.removeRows('1 = 1', []);
+					snapshot = r.snapshot;
+					changed = r.changed;
 					break;
 				}
 				case 'removePlan': {
-					const r = this.db.prepare("DELETE FROM grocery_contribution WHERE source_kind = 'plan'").run();
-					changed = Number(r.changes) > 0;
+					const r = this.removeRows("source_kind = 'plan'", []);
+					snapshot = r.snapshot;
+					changed = r.changed;
 					break;
 				}
 				case 'removeRecipe': {
-					const r = this.db
-						.prepare("DELETE FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
-						.run(op.path);
-					changed = Number(r.changes) > 0;
+					const r = this.removeRows("recipe_path = ? AND source_kind = 'recipe'", [op.path]);
+					snapshot = r.snapshot;
+					changed = r.changed;
 					break;
+				}
+				case 'undo': {
+					// Taken out first: a second undo with the same id is refused.
+					const entry = this.undos.get(op.id);
+					this.undos.delete(op.id);
+					if (!entry || entry.expiresAt <= this.clock().getTime()) {
+						throw new ListOpError('undoExpired', 'It is too late to undo this.', 410);
+					}
+					changed = this.restore(entry);
+					return;
 				}
 				case 'setRecipe': {
 					const recipe = this.index.bySlug(op.slug);
@@ -277,8 +317,90 @@ export class GroceryStore {
 				}
 			}
 			this.pruneChecks();
+			if (snapshot && snapshot.rows.length > 0) {
+				// Only the checks that the prune just dropped: a key that other rows
+				// keep on the list keeps its check.
+				const left = new Set(
+					(this.db.prepare('SELECT key FROM grocery_check').all() as unknown as { key: string }[]).map((c) => c.key)
+				);
+				undoId = this.keepUndo({ rows: snapshot.rows, checks: snapshot.checks.filter((c) => !left.has(c.key)) });
+			}
 		});
 		if (changed) this.notifyChanged();
+		return undoId;
+	}
+
+	/**
+	 * Deletes the rows that match `where` and reads them first, with the check
+	 * rows of their keys, for the undo. Runs inside the caller's transaction.
+	 */
+	private removeRows(
+		where: string,
+		params: string[]
+	): { changed: boolean; snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } } {
+		const rows = this.db
+			.prepare(`SELECT * FROM grocery_contribution WHERE ${where} ORDER BY id`)
+			.all(...params) as unknown as ContributionRow[];
+		const checks = this.db
+			.prepare(
+				`SELECT key, checked_by, checked_at FROM grocery_check
+				 WHERE key IN (SELECT key FROM grocery_contribution WHERE ${where})`
+			)
+			.all(...params) as unknown as UndoCheck[];
+		const r = this.db.prepare(`DELETE FROM grocery_contribution WHERE ${where}`).run(...params);
+		return { changed: Number(r.changes) > 0, snapshot: { rows, checks } };
+	}
+
+	private keepUndo(entry: Omit<UndoEntry, 'expiresAt'>): string {
+		const id = randomBytes(9).toString('base64url');
+		this.undos.set(id, { ...entry, expiresAt: this.clock().getTime() + UNDO_TTL_MS });
+		// The oldest go first (a Map keeps insertion order).
+		while (this.undos.size > UNDO_MAX_ENTRIES) this.undos.delete(this.undos.keys().next().value as string);
+		return id;
+	}
+
+	private pruneUndos(): void {
+		const t = this.clock().getTime();
+		for (const [id, e] of this.undos) if (e.expiresAt <= t) this.undos.delete(id);
+	}
+
+	/** Puts a removal's rows back as they were. A plan row whose entry is gone stays out. */
+	private restore(entry: UndoEntry): boolean {
+		const insert = this.db.prepare(
+			`INSERT INTO grocery_contribution
+			 (id, source_kind, recipe_path, plan_entry_id, recipe_title, key, name, unit, quantity, scale, category_override, created_at, created_by)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		);
+		const idTaken = this.db.prepare('SELECT 1 FROM grocery_contribution WHERE id = ?');
+		const entryExists = this.db.prepare('SELECT 1 FROM plan_entry WHERE id = ?');
+		let restored = 0;
+		for (const r of entry.rows) {
+			if (r.source_kind === 'plan' && (r.plan_entry_id === null || entryExists.get(r.plan_entry_id) === undefined)) continue;
+			// The old id keeps the order of the rows; a new row that took it meanwhile
+			// sends this one to the end (null: SQLite picks the id).
+			insert.run(
+				idTaken.get(r.id) === undefined ? r.id : null,
+				r.source_kind,
+				r.recipe_path,
+				r.plan_entry_id,
+				r.recipe_title,
+				r.key,
+				r.name,
+				r.unit,
+				r.quantity,
+				r.scale,
+				r.category_override,
+				r.created_at,
+				r.created_by
+			);
+			restored++;
+		}
+		// A check comes back only for a key that is on the list again.
+		const putCheck = this.db.prepare(
+			'INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM grocery_contribution WHERE key = ?)'
+		);
+		for (const c of entry.checks) putCheck.run(c.key, c.checked_by, c.checked_at, c.key);
+		return restored > 0;
 	}
 
 	// Helpers for the PlanStore. They run inside the caller's transaction (they
