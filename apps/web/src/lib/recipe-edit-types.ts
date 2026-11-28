@@ -3,7 +3,7 @@
  * page data, the operations the API takes, and their validation. Shared by
  * the server and the client.
  */
-import { parseDurationInput, type EditableRecipe, type FieldEdits, type ImportedGroup, type SectionEdit, type SectionStyle } from '@dishdown/core';
+import { minutesFromText, type EditableRecipe, type FieldEdits, type ImportedGroup, type SectionEdit, type SectionStyle } from '@dishdown/core';
 
 /** The "New recipe" time fields and the message for text that is not a duration. */
 export const TIME_ERRORS = {
@@ -12,27 +12,11 @@ export const TIME_ERRORS = {
 	totalTime: 'The total time must be a duration such as "45", "45 min" or "1h30".'
 } as const;
 
-/** "1h", "1h30", "1 h 30", "1h30m": core's duration pattern needs a unit word after each number, so it misses these. */
-const COMPACT_HOURS = /^(\d+)\s*h(?:\s*(\d{1,2})\s*(?:m|min)?)?$/i;
-
 /**
- * A time field as whole minutes. Empty text, and a zero such as "0", give null;
- * text that is not a duration gives undefined. A bare number is minutes, and the
- * result is at least 1 minute ("1h30" is 90, "20 s" is 1). Core's
- * parseDurationInput reads everything except the compact "1h30" form.
+ * A time field as whole minutes: core's, so the forms write what the read side
+ * reads. Empty text and zero give null; text that is not a duration gives undefined.
  */
-export function minutesFromText(text: string): number | null | undefined {
-	const t = text.trim();
-	if (t === '') return null;
-	const compact = COMPACT_HOURS.exec(t);
-	if (compact) {
-		const total = Number(compact[1]) * 60 + Number(compact[2] ?? 0);
-		return total > 0 ? total : null;
-	}
-	const seconds = parseDurationInput(t, 'max');
-	if (seconds === null) return /^0+(?:\.0*)?$/.test(t) ? null : undefined;
-	return Math.max(1, Math.round(seconds / 60));
-}
+export { minutesFromText } from '@dishdown/core';
 
 export interface EditData {
 	slug: string;
