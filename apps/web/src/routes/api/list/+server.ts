@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ListOpError } from '#lib/server/grocery-store.ts';
-import { parseListOp } from '#lib/grocery-types.ts';
+import { parseListOp, type ListAnswer } from '#lib/grocery-types.ts';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -24,11 +24,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const op = parseListOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { grocery } = await getApp();
+	let undo: string | null;
 	try {
-		grocery.apply(op, locals.userId);
+		undo = grocery.apply(op, locals.userId);
 	} catch (e) {
 		if (e instanceof ListOpError) error(e.status, e.message, errorProps(e));
 		throw e;
 	}
-	return json(grocery.list(), { headers: NO_STORE });
+	const answer: ListAnswer = grocery.list();
+	if (undo) answer.undo = undo;
+	return json(answer, { headers: NO_STORE });
 };

@@ -126,7 +126,12 @@ const area = {
 		recipesOnList: 'Recipes on this list',
 		missingNote: '(no longer in the recipes folder)',
 		items: (n: number) => `${n} ${plural('en', n, { one: 'item', other: 'items' })}`,
-		removeRecipe: (title: string) => `Remove ${title} from the list`
+		removeRecipe: (title: string) => `Remove ${title} from the list`,
+		undo: 'Undo',
+		removedItem: (name: string) => `Removed “${name}”.`,
+		removedItems: (n: number) => `Removed ${n} ${plural('en', n, { one: 'item', other: 'items' })}.`,
+		removedRecipe: (title: string) => `Removed the recipe “${title}”.`,
+		removedPlan: (n: number) => `Removed ${n} ${plural('en', n, { one: 'planned meal', other: 'planned meals' })}.`
 	},
 	suggest: {
 		title: 'Suggestions',

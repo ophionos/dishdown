@@ -34,7 +34,9 @@
 	import { sourceText } from '#lib/client/list-sources.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import { UNDO_VISIBLE_MS, isRemoval, removedWhat, type Removed } from '#lib/client/list-undo.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import Toast from '#lib/components/Toast.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -112,17 +114,56 @@
 	// One request id per manual add, kept for its retries (#lib/request-id.ts).
 	const addKey = retryKey();
 
+	// The last removal that can be undone, on this device. Not stored: a reload drops it.
+	let undoable = $state<{ id: string; removed: Removed } | null>(null);
+	let undoTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function closeUndo(): void {
+		clearTimeout(undoTimer);
+		undoable = null;
+	}
+
+	function offerUndo(id: string, removed: Removed): void {
+		clearTimeout(undoTimer);
+		undoable = { id, removed };
+		undoTimer = setTimeout(() => (undoable = null), UNDO_VISIBLE_MS);
+	}
+
+	function removedText(r: Removed): string {
+		switch (r.kind) {
+			case 'item':
+				return t().list.removedItem(r.name);
+			case 'items':
+				return t().list.removedItems(r.count);
+			case 'recipe':
+				return t().list.removedRecipe(r.title);
+			case 'plan':
+				return t().list.removedPlan(r.meals);
+		}
+	}
+
+	async function undoRemoval(): Promise<void> {
+		const current = undoable;
+		if (!current) return;
+		const ok = await run({ op: 'undo', id: current.id });
+		// Offline: the button stays for another try until the time is up.
+		if (ok || reachable) closeUndo();
+	}
+
 	/** `key`: the retry key of an add; settled once the server answered. */
 	async function run(op: ListOp, key?: RetryKey): Promise<boolean> {
 		errorMessage = '';
 		// Send saved check-offs first, so "Remove checked" and "Uncheck all" see them.
 		await flush();
+		// What a removal takes away, read before the answer replaces the list.
+		const removed = isRemoval(op) ? removedWhat(op, list) : null;
 		const seq = ++requestSeq;
 		try {
 			const next = await postListOp(op);
 			key?.settle();
 			if (seq === requestSeq) posted = next;
 			reachable = true;
+			if (next.undo && removed) offerUndo(next.undo, removed);
 			return true;
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
@@ -235,6 +276,7 @@
 			window.removeEventListener('storage', onStorage);
 			window.removeEventListener('online', onOnline);
 			window.removeEventListener('offline', onOffline);
+			clearTimeout(undoTimer);
 		};
 	});
 </script>
@@ -409,6 +451,10 @@
 		</section>
 	{/if}
 </div>
+
+{#if undoable}
+	<Toast message={removedText(undoable.removed)} actionLabel={t().list.undo} onaction={undoRemoval} />
+{/if}
 
 <style>
 	.page {

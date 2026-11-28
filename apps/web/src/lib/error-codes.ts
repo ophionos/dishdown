@@ -36,6 +36,7 @@ export const ERROR_CODES = [
 	'planRecipeMissing',
 	// Shopping list.
 	'itemNameMissing',
+	'undoExpired',
 	// Suggester modes.
 	'modeUnknown',
 	'builtInModeDelete',
