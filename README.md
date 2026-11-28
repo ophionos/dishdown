@@ -111,7 +111,7 @@ mkdir -p data/recipes data/images
 cp your-recipes/*.md data/recipes/      # or start empty and use "New recipe"
 sudo chown -R 1000:1000 data            # the image runs as uid 1000
 docker run -d --name dishdown -p 127.0.0.1:3000:3000 -v "$PWD/data:/data" \
-  -e TZ=Europe/Lisbon ghcr.io/ophionos/dishdown:main
+  -e TZ=Europe/Lisbon ghcr.io/ophionos/dishdown:latest
 ```
 
 Then open <http://localhost:3000>. For a lasting setup, use [`compose.yaml`](compose.yaml)

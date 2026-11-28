@@ -7,7 +7,7 @@ general instructions. This file holds only what the Pi deploy needs.
 ## Decided
 
 - Image: `ghcr.io/ophionos/dishdown` (public, no login). Use a release tag
-  (`:0.1.0`, `:latest`) once one exists; `:main` until then.
+  (`:0.1.0`, `:latest`), not `:main`.
 - Auth: `none`. The Tailscale network keeps strangers out.
 - HTTPS: `tailscale serve` on the Pi itself, to `127.0.0.1:3000`.
 - `TZ=Europe/Lisbon`, `DISHDOWN_LOCALE=pt-PT`, `DISHDOWN_LANGUAGE=pt-PT`.
