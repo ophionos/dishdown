@@ -4,8 +4,9 @@ A self-hosted recipe app where **your recipes stay plain Markdown files**. Dishd
 a folder of notes (an Obsidian vault works), and adds a phone-friendly recipe view, a dated
 meal plan, a merged shopping list that works offline, and import from recipe sites.
 
-> **Status:** early, and in daily use by one household. There is no tagged release yet;
-> the `main` image is the newest build. Expect changes.
+> **Status:** early, and in daily use by one household. See the
+> [releases](https://github.com/ophionos/dishdown/releases); the `main` image is the
+> newest build. Expect changes.
 
 <table>
   <tr>

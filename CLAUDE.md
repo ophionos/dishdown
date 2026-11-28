@@ -129,7 +129,11 @@ The general rules are in the user-level `~/.claude/CLAUDE.md` § Delegation. Spe
   `AppState.close()` runs. Without the timeout an open SSE stream keeps the server open
   until Docker's SIGKILL.
 - `image.yml` runs after CI passes on `main` and pushes `:main` and `:sha-<short>`. A manual
-  run with a version pushes `:<version>` and `:latest`. `ci.yml` never publishes.
+  run with a version pushes `:<version>` and `:latest`, then creates the tag `v<version>`
+  and the GitHub release with generated notes. The version must match `package.json`, and
+  the tag must not exist. `ci.yml` never publishes.
+- A release: a pull request sets the version (four files and the lock file, as #27); after
+  the merge and CI, run `image.yml` by hand with that version.
   `.github/scripts/smoke-image.sh` checks each platform before the push.
 - There is no Docker on the Windows machine: the image is checked only in CI.
 - Trap: `docker/metadata-action` with `context: git` fails on the detached checkout of a
