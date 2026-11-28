@@ -37,6 +37,15 @@ const area: typeof en = {
 		stay: 'Ficar'
 	},
 	editor: {
+		deleteHeading: 'Eliminar esta receita',
+		deleteHint: 'A nota vai para a pasta do lixo. Não é apagada.',
+		deleteButton: 'Eliminar receita',
+		deleteTitle: (title: string) => `Eliminar «${title}»?`,
+		deleteExplain:
+			'A nota vai para trash/ na pasta de dados. As refeições no plano e os artigos na lista ficam, marcados como em falta. Para recuperar a receita, mova o ficheiro de volta para recipes/.',
+		deleteConfirm: 'Eliminar',
+		deleting: 'A eliminar…',
+		offlineNotDeleted: 'Sem ligação. A receita não foi eliminada.',
 		pageTitle: (title: string) => `Editar ${title} · Dishdown: Redom Kitchen`,
 		heading: 'Editar receita',
 		renameFile: 'Mudar o nome do ficheiro da receita',

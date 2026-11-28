@@ -10,6 +10,7 @@
 	import { resizePhoto } from '#lib/client/photo-resize.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
+	import FilePicker from './FilePicker.svelte';
 
 	let { slug, history: initial }: { slug: string; history: CookHistoryView[] } = $props();
 
@@ -139,14 +140,13 @@
 				<span lang={currentLanguage()}>{t().history.date}</span>
 				<input type="date" bind:value={date} required />
 			</label>
-			<label class="photo">
-				<span lang={currentLanguage()}>{entry?.photo ? t().history.replacePhoto : t().history.photo}</span>
-				<input
-					type="file"
+			<div class="photo">
+				<FilePicker
 					accept="image/*"
-					onchange={(e) => (photoFile = e.currentTarget.files?.[0] ?? null)}
+					label={entry?.photo ? t().history.replacePhoto : t().history.photo}
+					onfiles={(files) => (photoFile = files[0] ?? null)}
 				/>
-			</label>
+			</div>
 		</div>
 		<label class="note">
 			<span lang={currentLanguage()}>{t().history.note}</span>
@@ -334,10 +334,6 @@
 		min-width: 0;
 	}
 
-	.photo input {
-		max-width: 100%;
-		font-size: 0.85rem;
-	}
 
 	.link-btn {
 		border: 0;

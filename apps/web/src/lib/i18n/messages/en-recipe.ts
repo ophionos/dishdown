@@ -35,6 +35,8 @@ const area = {
 		servingsUnit: ' servings',
 		scalePreset: 'Scale ',
 		cookMode: 'Cook mode',
+		/** Hidden text before a step's duration button: "Start a timer for 5 minutes". */
+		startTimerFor: 'Start a timer for',
 		wakeOn: 'The screen stays on.',
 		wakePending: 'Keeping the screen on…',
 		wakeUnsupported: 'This browser cannot keep the screen on here (it needs HTTPS).',
@@ -69,6 +71,8 @@ const area = {
 		onList: 'On the list',
 		add: 'Add to list',
 		viewList: 'View list',
+		/** Badge on salt, pepper, water and "to taste" lines, which start not selected. */
+		pantry: 'Pantry',
 		updateTitle: 'Update the shopping list',
 		addTitle: 'Add to the shopping list',
 		scaleNote: (listScale: string) => `It is on the list at ${listScale}. Saving uses the amounts shown here.`,
@@ -85,6 +89,8 @@ const area = {
 		createLink: 'Create link',
 		close: 'Close',
 		revoke: 'Revoke',
+		/** Opens the device's share sheet (shown only where the browser has one). */
+		shareVia: 'Send',
 		copy: 'Copy',
 		copied: 'Copied',
 		copyHint: 'Press Ctrl+C to copy',

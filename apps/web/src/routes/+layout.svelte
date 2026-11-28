@@ -8,6 +8,7 @@
 	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { isSharePath } from '#lib/share-types.ts';
 	import { THEME_COLORS } from '#lib/theme.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import { themeChoice } from '#lib/client/theme.svelte.ts';
 	import { syncLanguageFromCookie, t } from '#lib/i18n/use.svelte.ts';
 	import type { LayoutProps } from './$types';
@@ -88,12 +89,13 @@
 			<span class="brand-sub">Redom Kitchen</span>
 		</svelte:element>
 		{#if !shared}
-			<nav aria-label={t().nav.main}>
+			<!-- On a phone this bar sits at the bottom of the screen (DESIGN.md §11 step 7c). -->
+			<nav class="app-nav" aria-label={t().nav.main}>
 				<ul>
-					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}>{t().nav.recipes}</a></li>
-					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}>{t().nav.plan}</a></li>
-					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}>{t().nav.list}</a></li>
-					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>{t().nav.settings}</a></li>
+					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}><Icon name="book" /><span>{t().nav.recipes}</span></a></li>
+					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}><Icon name="calendar" /><span>{t().nav.plan}</span></a></li>
+					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}><Icon name="cart" /><span>{t().nav.list}</span></a></li>
+					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}><Icon name="gear" /><span>{t().nav.settings}</span></a></li>
 				</ul>
 			</nav>
 		{/if}
@@ -221,16 +223,23 @@
 		color: var(--bg);
 	}
 
+	/* The icons show only in the bottom bar. */
+	nav a :global(svg) {
+		display: none;
+	}
+
 	main {
 		display: block;
-		padding-bottom: calc(var(--tray-space, 0px) + 2rem);
+		padding-bottom: calc(var(--tray-space, 0px) + var(--nav-space, 0px) + 2rem);
 	}
 
 	main:focus {
 		outline: none;
 	}
 
-	@media (max-width: 40rem) {
+	/* Between a phone and a laptop the menu shares the header with the name. On a
+	   phone the menu is at the bottom, so the full name fits again. */
+	@media (min-width: 34.01rem) and (max-width: 40rem) {
 		.brand-sub {
 			display: none;
 		}
@@ -240,24 +249,67 @@
 		}
 	}
 
-	/* Four menu items leave no room for the name on a phone (bug bash, 2026-11-09):
-	   the mark stays, and the name stays for screen readers. */
-	@media (max-width: 30rem) {
-		.header-inner {
-			gap: 0.5rem;
+	/* Phones: the menu is a bar at the bottom of the screen, in reach of a thumb
+	   (DESIGN.md §11 step 7c, 2026-11-28). The header keeps only the name.
+	   --nav-space lifts the timer tray and the editor's save bar above it. */
+	@media (max-width: 34rem) {
+		:global(:root:has(nav.app-nav)) {
+			--nav-space: calc(3.75rem + env(safe-area-inset-bottom));
 		}
 
-		.brand-name {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-			white-space: nowrap;
+		.app-nav {
+			position: fixed;
+			z-index: 45;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			padding-bottom: env(safe-area-inset-bottom);
+			background: var(--surface);
+			border-top: 1px solid var(--border);
+		}
+
+		nav ul {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 0;
 		}
 
 		nav a {
-			padding: 0 0.6rem;
+			flex-direction: column;
+			justify-content: center;
+			gap: 0.15rem;
+			width: 100%;
+			height: 3.75rem;
+			padding: 0 0.25rem;
+			border-radius: 0;
+			font-size: 0.75rem;
+		}
+
+		nav a span {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		nav a :global(svg) {
+			display: block;
+			width: 1.4rem;
+			height: 1.4rem;
+		}
+
+		/* A background on the whole cell is too heavy at the bottom: the current
+		   item gets the accent colour and a bar on top. */
+		nav a[aria-current='page'] {
+			background: none;
+			box-shadow: inset 0 3px 0 var(--accent);
+		}
+
+		:global([data-theme='eink']) nav a[aria-current='page'] {
+			background: none;
+			color: var(--text);
+			box-shadow: inset 0 4px 0 var(--text);
+			font-weight: 800;
 		}
 	}
 </style>

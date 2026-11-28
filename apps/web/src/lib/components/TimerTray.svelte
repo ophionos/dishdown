@@ -126,14 +126,19 @@
 								<Icon name="play" /><span class="visually-hidden">{text().timers.resume(t.label)}</span>
 							</button>
 						{:else}
-							<span class="done-text">{text().timers.done}</span>
+							<span class="visually-hidden">{text().timers.done}</span>
 						{/if}
 						<button type="button" class="chip-btn" onclick={() => timerStore.add(t.id, 60)}>
 							{text().timers.addMinute}<span class="visually-hidden">{text().timers.addMinuteFor(t.label)}</span>
 						</button>
-						<button type="button" class="icon-btn small" onclick={() => timerStore.reset(t.id)}>
-							<Icon name="reset" /><span class="visually-hidden">{text().timers.reset(t.label)}</span>
-						</button>
+						<!-- One row per timer has no room for four buttons: reset shows once the
+						     timer is paused or done, and "done" is screen reader text only: the red
+						     row, 00:00 and the ring show it (UX pass, 2026-11-28). -->
+						{#if t.status !== 'running'}
+							<button type="button" class="icon-btn small" onclick={() => timerStore.reset(t.id)}>
+								<Icon name="reset" /><span class="visually-hidden">{text().timers.reset(t.label)}</span>
+							</button>
+						{/if}
 						<button type="button" class="icon-btn small" onclick={() => timerStore.dismiss(t.id)}>
 							<Icon name="close" /><span class="visually-hidden">{text().timers.dismiss(t.label)}</span>
 						</button>
@@ -150,7 +155,8 @@
 		z-index: 40;
 		left: 0;
 		right: 0;
-		bottom: 0;
+		/* Above the phone's bottom menu bar. */
+		bottom: var(--nav-space, 0px);
 		/* A phone keeps most of the page in view; the list inside scrolls. */
 		max-height: min(35vh, 26rem);
 		display: flex;
@@ -159,7 +165,8 @@
 		border-top: 1px solid var(--border);
 		box-shadow: var(--shadow-l);
 		border-radius: var(--radius-l) var(--radius-l) 0 0;
-		padding-bottom: env(safe-area-inset-bottom);
+		/* The menu bar takes the safe area when it is there. */
+		padding-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--nav-space, 0px)));
 	}
 
 	@media (min-width: 48rem) {
@@ -172,6 +179,13 @@
 			border: 1px solid var(--border);
 			border-radius: var(--radius-l);
 			padding-bottom: 0;
+		}
+	}
+
+	/* A phone in landscape is wide but short: half its height was too much. */
+	@media (max-height: 32rem) {
+		.tray {
+			max-height: 40vh;
 		}
 	}
 
@@ -257,9 +271,32 @@
 		overscroll-behavior: contain;
 	}
 
+	/* One row per timer: time and text on the left, buttons on the right, the bar
+	   under them. Three rows (110 px each) covered a third of a phone screen with
+	   two timers (UX pass, 2026-11-28). */
 	.timer {
-		padding: 0.6rem 1rem 0.7rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			'main controls'
+			'bar bar';
+		align-items: center;
+		column-gap: 0.5rem;
+		padding: 0.45rem 0.75rem 0.5rem 1rem;
 		border-bottom: 1px solid var(--border);
+	}
+
+	.timer-main {
+		grid-area: main;
+		min-width: 0;
+	}
+
+	.timer .bar {
+		grid-area: bar;
+	}
+
+	.timer .controls {
+		grid-area: controls;
 	}
 
 	.timer:last-child {
@@ -269,13 +306,13 @@
 	.timer-main {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.6rem;
 	}
 
 	.time {
 		font-family: var(--font-mono);
 		font-variant-numeric: tabular-nums;
-		font-size: 1.6rem;
+		font-size: 1.3rem;
 		font-weight: 650;
 		letter-spacing: -0.02em;
 		min-width: 5.2ch;
@@ -305,8 +342,8 @@
 	}
 
 	.bar {
-		height: 4px;
-		margin: 0.5rem 0;
+		height: 3px;
+		margin: 0.4rem 0 0;
 		border-radius: 999px;
 		background: var(--surface-3);
 		overflow: hidden;
@@ -331,7 +368,7 @@
 	.controls {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: 0.3rem;
 	}
 
 	.icon-btn.primary {
@@ -342,7 +379,7 @@
 
 	.chip-btn {
 		min-height: var(--control-h-s);
-		padding: 0 0.75rem;
+		padding: 0 0.55rem;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--control-radius);
 		background: var(--surface);
@@ -353,22 +390,6 @@
 
 	.chip-btn:hover {
 		background: var(--surface-2);
-	}
-
-	.chip-btn {
-		margin-right: auto;
-	}
-
-	.done-text {
-		display: inline-grid;
-		place-items: center;
-		height: var(--control-h-s);
-		padding: 0 0.75rem;
-		border-radius: var(--control-radius);
-		background: var(--done);
-		color: var(--surface);
-		font-weight: 700;
-		font-size: 0.85rem;
 	}
 
 	.is-done {

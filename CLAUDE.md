@@ -511,6 +511,41 @@ is a later session: `docs/deploy-pi.md` is its handoff.
   published port, the container sees the Docker bridge gateway as the peer, not
   `127.0.0.1`. In `header` mode every process on the host then counts as the proxy.
 
+UX passes 1 and 2 and §11 step 7c are done, 2026-11-28. Checked in Chrome against
+`npm run dev:pt` on a temp copy of the data, at 320 to 1600 px wide and 844×390. The
+worker's handling of a delete was not checked on the build.
+
+- Viewport checks: same-origin iframes of a given size injected into one tab (through
+  the browser JS tool), then a screenshot or a measure of `scrollWidth - clientWidth`.
+  The dev server reloads open tabs while the gate runs `svelte-kit sync`: measure after
+  the gate.
+- `/plan` starts at today (`data.today` from the server, `todayPlanDate()` after mount);
+  the past days of this week fold into one `<details>`. Its add field is
+  `lib/components/RecipeCombobox.svelte` (`lib/client/recipe-match.ts`: accent-folded,
+  every word must match).
+- Built-in suggester modes show a translated name only while the stored name is the
+  shipped one (`lib/client/mode-name.ts`).
+- Suggestion info lines: core's `buildInfoFacts` sends data (`InfoFact`);
+  `lib/client/suggest-facts.ts` phrases it. `buildInfoTokens` stays as the English
+  text. "Never cooked" is dropped next to "Never made".
+- `lib/components/FilePicker.svelte` replaces the browser's file input (its text is in
+  the browser's language). `droppable` takes dropped files (`/import`).
+- Share links have a "Send" button only where `navigator.share` exists (after mount).
+- Layout: the brand name hides below 34rem only when the top menu is there; below
+  34rem the menu is a bottom bar (`nav.app-nav`) and `--nav-space` (set with
+  `:root:has(nav.app-nav)`) lifts the timer tray, `main`'s padding and the editor's
+  save bar. A new fixed or sticky bottom element must add `--nav-space` too.
+- The recipe page has two columns from 48rem. The recipes list view is a subgrid, so
+  the columns take their content's width.
+- Timer tray: one row per timer; reset shows only for a paused or done timer, and
+  "done" is screen reader text.
+- Pantry (§11 step 7c): `packages/core/src/grocery/pantry.ts` (`isPantryLine`,
+  `pantryKeys`; per-locale table, throws for an unknown locale). Only the "Add to list"
+  dialog uses it.
+- Delete (§11 step 7c): `EditOp` `{ op: 'delete', base }` answers `DeleteResult`
+  (`slug: null`). `RecipeStore.trash` moves the note to `<data>/trash/<stamp>/<path>`
+  with `link` + `unlink`. The worker drops the recipe's saved pages on `slug: null`.
+
 - Stack: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5, TypeScript 6.
   TypeScript 7 is blocked by peer ranges: kit 3 accepts `^6.0.0` and svelte-check accepts
   `^5 || ^6`. Recheck with `npm view <pkg> peerDependencies` before you raise it.

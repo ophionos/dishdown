@@ -54,6 +54,8 @@
 	--gutter: clamp(1rem, 4vw, 2rem);
 	--header-h: 3.5rem;
 	--tray-space: 0px;
+	/* The phone's bottom menu bar (routes/+layout.svelte sets it). */
+	--nav-space: 0px;
 }
 
 :root[data-theme='light'] {

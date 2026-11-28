@@ -24,6 +24,11 @@ const messages: Messages = {
 		settings: 'Definições'
 	},
 	common: {
+		chooseFile: 'Escolher um ficheiro',
+		chooseFiles: 'Escolher ficheiros',
+		noFile: 'Nenhum ficheiro escolhido',
+		filesChosen: (n: number) => `${n} ${plural('pt-PT', n, { one: 'ficheiro', other: 'ficheiros' })}`,
+		dropFiles: 'ou largue os ficheiros aqui',
 		save: 'Guardar',
 		saving: 'A guardar…',
 		cancel: 'Cancelar',
@@ -183,7 +188,19 @@ const messages: Messages = {
 		addRule: '+ Adicionar regra',
 		// The check's detail is English server text (phase C): show a sentence of our own.
 		filterInvalid: (field: string) => `O filtro em "${field}" não tem um valor válido.`,
+		builtinNames: {
+			'builtin-rediscover': 'Redescobrir as favoritas',
+			'builtin-go-to': 'As receitas de sempre',
+			'builtin-find-new': 'Descobrir receitas novas'
+		},
 		direction: (field, type, direction) => {
+			const known: Record<string, Record<typeof direction, string>> = {
+				lastMade: { 'favor-low': 'Feita há mais tempo', 'favor-high': 'Feita há menos tempo', 'favor-none': 'Nunca feita' },
+				favorite: { 'favor-high': 'Favorita', 'favor-low': 'Não favorita', 'favor-none': 'Sem marca de favorita' },
+				cookedCount: { 'favor-high': 'Feita mais vezes', 'favor-low': 'Feita menos vezes', 'favor-none': 'Sem contagem de confeções' }
+			};
+			const phrase = known[field]?.[direction];
+			if (phrase) return phrase;
 			const label = field || 'campo';
 			if (direction === 'favor-none') return `Sem ${label}`;
 			if (type === 'boolean') return direction === 'favor-high' ? `Tem ${label}` : `Não tem ${label}`;

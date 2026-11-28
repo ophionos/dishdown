@@ -32,9 +32,13 @@
 	// and the first client render both show the path and the UTC date.
 	let origin = $state<string | null>(null);
 	let now = $state<Date | null>(null);
+	// The phone's share sheet (Web Share API), known only after mount. Most
+	// desktop browsers have none; there the button stays hidden.
+	let canShare = $state(false);
 
 	$effect(() => {
 		origin = location.origin;
+		canShare = typeof navigator.share === 'function';
 		now = new Date();
 		const timer = setInterval(() => (now = new Date()), 60_000);
 		return () => clearInterval(timer);
@@ -102,6 +106,14 @@
 		}
 	}
 
+	async function shareVia(link: ShareLinkView): Promise<void> {
+		try {
+			await navigator.share({ title: link.recipeTitle, url: shareUrl(location.origin, link.token) });
+		} catch {
+			// The reader closed the sheet (AbortError), or the browser refused: nothing to show.
+		}
+	}
+
 	function open(): void {
 		errorMessage = '';
 		dialog?.showModal();
@@ -135,6 +147,12 @@
 							aria-label={t().share.address}
 							onfocus={(e) => e.currentTarget.select()}
 						/>
+						{#if canShare}
+							<button type="button" class="btn small" onclick={() => shareVia(link)}>
+								<Icon name="share" />
+								{t().share.shareVia}
+							</button>
+						{/if}
 						<button type="button" class="btn small" onclick={() => copy(link.token)}>
 							<Icon name="copy" />
 							{copied === link.token ? t().share.copied : t().share.copy}

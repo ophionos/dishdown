@@ -60,10 +60,18 @@ describe('messages', () => {
 
 	it('phrases rule directions like the plugin in English', () => {
 		const { direction } = MESSAGES.en.modes;
-		expect(direction('lastMade', 'date', 'favor-low')).toBe('Less recent lastMade');
-		expect(direction('favorite', 'boolean', 'favor-high')).toBe('Has favorite');
-		expect(direction('cookedCount', 'number', 'favor-none')).toBe('No cookedCount');
+		expect(direction('servedOn', 'date', 'favor-low')).toBe('Less recent servedOn');
+		expect(direction('vegan', 'boolean', 'favor-high')).toBe('Has vegan');
+		expect(direction('rating', 'number', 'favor-none')).toBe('No rating');
 		expect(direction('', null, 'favor-high')).toBe('More field');
+	});
+
+	it('has its own phrases for the fields the cook history writes', () => {
+		const { direction } = MESSAGES.en.modes;
+		expect(direction('lastMade', 'date', 'favor-low')).toBe('Made longest ago');
+		expect(direction('favorite', 'boolean', 'favor-high')).toBe('Favorite');
+		expect(direction('cookedCount', 'number', 'favor-none')).toBe('No cook count');
+		expect(MESSAGES['pt-PT'].modes.direction('lastMade', 'date', 'favor-none')).toBe('Nunca feita');
 	});
 });
 

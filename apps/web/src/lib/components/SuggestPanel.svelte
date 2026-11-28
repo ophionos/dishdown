@@ -4,6 +4,8 @@
 	import { SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT, type SuggestData } from '#lib/suggest-types.ts';
 	import { parseErrorBody } from '#lib/error-codes.ts';
 	import { errorText } from '#lib/client/error-text.ts';
+	import { modeName } from '#lib/client/mode-name.ts';
+	import { factsLine } from '#lib/client/suggest-facts.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -121,7 +123,7 @@
 				<span class="visually-hidden">{t().suggest.mode}</span>
 				<select value={modeId} onchange={(e) => changeMode(e.currentTarget.value)} disabled={loading}>
 					{#each data.modes as m (m.id)}
-						<option value={m.id}>{m.name}</option>
+						<option value={m.id}>{modeName(m, t().modes.builtinNames)}</option>
 					{/each}
 				</select>
 			</label>
@@ -150,7 +152,7 @@
 							<a href={`/recipes/${r.slug}`} lang={locale}>{r.title}</a>
 							<span class="meta">
 								{#if r.totalTime !== null}<span class="time"><Icon name="clock" /> {formatMinutes(r.totalTime)}</span>{/if}
-								{r.tokens.join(' · ')}
+								<span lang={currentLanguage()}>{factsLine(r.facts, t().suggest.facts, formatMinutes)}</span>
 							</span>
 						</div>
 						<button type="button" class="btn small" disabled={busy} onclick={() => onpick(r.slug)}>{t().suggest.add}</button>

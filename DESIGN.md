@@ -528,6 +528,23 @@ New in Dishdown:
      grocery locale. A new `DISHDOWN_LANGUAGE` sets the default UI language (default
      `en`; an unknown value stops the server). `/settings` lets a device pick another,
      kept in a cookie. The first languages are `en` and `pt-PT`.
+7c. Decisions from the UX passes (2026-11-28). **Decided** (user, 2026-11-28):
+   - Pantry staples start not selected in the "Add to list" dialog: lines named salt,
+     pepper or water (per locale, with their usual variants), and lines whose note has
+     the locale's "to taste" qualifier (`q.b.`, `a gosto`; `to taste`, `as needed`).
+     Core: `grocery/pantry.ts`. The reader can still select them; they carry a
+     "Pantry" badge. A planned meal's list rows are not changed: they still take
+     every line.
+   - A recipe can be deleted, from the bottom of its edit page, after a confirm
+     dialog. The note moves to `trash/<time>/<path>` next to `recipes/` in the data
+     folder; nothing is erased, and there is no restore button (move the file back).
+     The delete checks the SHA-256 of the file the page loaded, like the Markdown
+     save. Plan entries, list rows, share links, images and cook photos stay; the
+     plan and the list show the recipe as missing, and the relinker follows the note
+     if it comes back.
+   - On a phone (below 34rem) the main menu is a bar at the bottom of the screen,
+     with an icon over each label. `--nav-space` lifts the timer tray and the editor's
+     save bar above it.
 8. Docker (§10): `Dockerfile`, `compose.yaml`, the multi-arch image build in CI, and the
    `node:sqlite` recheck on arm64.
    - **Decided** (user, 2026-11-27):

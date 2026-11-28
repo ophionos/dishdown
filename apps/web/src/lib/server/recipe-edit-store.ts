@@ -40,6 +40,7 @@ import {
 	type CreateResult,
 	type EditData,
 	type EditOp,
+	type DeleteResult,
 	type EditResult
 } from '#lib/recipe-edit-types.ts';
 import { transaction } from './db.ts';
@@ -134,10 +135,11 @@ export class RecipeEditStore {
 		return [...set].sort((a, b) => a.localeCompare(b));
 	}
 
-	async apply(slug: string, op: EditOp): Promise<EditResult> {
+	async apply(slug: string, op: EditOp): Promise<EditResult | DeleteResult> {
 		const recipe = this.index.bySlug(slug);
 		if (!recipe) throw new EditError('recipeNotFound', 'Recipe not found.', 404);
 		const path = recipe.path;
+		if (op.op === 'delete') return this.remove(path, op.base);
 		const newPath = op.renameTo === null ? path : this.renamedPath(path, op.renameTo);
 
 		let finalPath: string;
@@ -331,6 +333,33 @@ export class RecipeEditStore {
 		if (parsed.error) throw new EditError('frontmatterInvalid', `The frontmatter is not valid YAML: ${parsed.error}`, 400, { detail: parsed.error });
 		// The editor works in LF; a CRLF note stays CRLF.
 		return text.includes('\r\n') ? op.text.replace(/\n/g, '\r\n') : op.text;
+	}
+
+	/**
+	 * Moves the note to the trash when it is still the version the page loaded
+	 * (`base`). Plan entries, list rows and share links stay: they show the
+	 * recipe as missing, and the relinker follows the note if it comes back
+	 * (`recipe-relink.ts`). Images and cook photos stay too.
+	 */
+	private async remove(path: string, base: string): Promise<DeleteResult> {
+		const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+		let trash: string;
+		try {
+			trash = await this.locks.serial(path, async () => {
+				let text: string;
+				try {
+					text = await this.store.read(path);
+				} catch {
+					throw new EditError('recipeNotFound', 'Recipe not found.', 404);
+				}
+				if (textHash(text) !== base) throw new EditError('conflict', CONFLICT_MESSAGE, 409);
+				return this.store.trash(path, stamp);
+			});
+		} finally {
+			await this.index.sync();
+		}
+		this.grocery.notifyChanged();
+		return { slug: null, trash };
 	}
 
 	private async move(from: string, to: string): Promise<void> {

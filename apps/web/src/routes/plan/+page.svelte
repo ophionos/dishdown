@@ -22,6 +22,8 @@
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import SuggestPanel from '#lib/components/SuggestPanel.svelte';
+	import RecipeCombobox from '#lib/components/RecipeCombobox.svelte';
+	import { findByTitle } from '#lib/client/recipe-match.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -31,9 +33,11 @@
 	// POST (newestOf).
 	let posted = $state<PlanData | null>(null);
 	const plan = $derived(newestOf(data.plan, posted, (a, b) => a.from === b.from));
-	// Set after mount: the server's "today" can differ from the device's, and
-	// the HTML must match the first render.
-	let today = $state<string | null>(null);
+	// The server's date for the first render (the HTML must match it), then the
+	// device's after mount: the two can differ, and a page from the worker cache
+	// carries the date it was saved on.
+	// svelte-ignore state_referenced_locally
+	let today = $state<string>(data.today);
 	let errorMessage = $state('');
 	let notice = $state('');
 	let live = $state<'connecting' | 'live' | 'offline'>('connecting');
@@ -58,21 +62,26 @@
 
 	let newTypeName = $state('');
 
-	// "Add days to list": defaults to the week shown. A derived string notifies
-	// only when it changes, so a plan change keeps a range the reader typed,
-	// and another week resets it.
-	const weekFrom = $derived(plan.from);
-	const weekTo = $derived(plan.to);
-	let listFrom = $derived(weekFrom);
-	let listTo = $derived(weekTo);
-
 	const typeIds = $derived(new Set(plan.mealTypes.map((m) => m.id)));
 	// Dates and numbers shown are in the UI language; `plan.locale` is the
 	// recipes' language (it marks recipe text with `lang`).
 	const weekLabel = $derived(
 		`${formatPlanDate(plan.from, currentLanguage())} – ${formatPlanDate(plan.to, currentLanguage())}`
 	);
-	const isThisWeek = $derived(today !== null && today >= plan.from && today <= plan.to);
+	const isThisWeek = $derived(today >= plan.from && today <= plan.to);
+
+	// In this week, the days before today fold away, so the page starts at today.
+	const pastDays = $derived(isThisWeek ? plan.days.filter((d) => d.date < today) : []);
+	const comingDays = $derived(isThisWeek ? plan.days.filter((d) => d.date >= today) : plan.days);
+	const pastMealCount = $derived(pastDays.reduce((n, d) => n + d.entries.length, 0));
+
+	// "Add days to list": defaults to the rest of the week shown (from today in
+	// this week). A derived string notifies only when it changes, so a plan
+	// change keeps a range the reader typed, and another week resets it.
+	const weekFrom = $derived(isThisWeek ? today : plan.from);
+	const weekTo = $derived(plan.to);
+	let listFrom = $derived(weekFrom);
+	let listTo = $derived(weekTo);
 
 	let requestSeq = 0;
 	// Runs in flight: busy while any is, so a finished run does not clear the
@@ -182,11 +191,6 @@
 
 	// --- Adding a meal ---
 
-	/** The `autofocus` attribute does nothing on an element added after the page loaded. */
-	function focusOnMount(node: HTMLElement): void {
-		node.focus();
-	}
-
 	// The button that opened the add form: focus goes back to it when the form
 	// closes (Cancel, Escape or an add), not to the page body.
 	let addOpener: HTMLElement | null = null;
@@ -229,9 +233,9 @@
 		event.preventDefault();
 		const text = addText.trim();
 		if (!text) return;
-		// A recipe title picks the recipe; any other text is a custom meal.
-		const folded = text.toLocaleLowerCase(plan.locale);
-		const recipe = data.recipes.find((r) => r.title.toLocaleLowerCase(plan.locale) === folded);
+		// A recipe title (any case, accents optional) picks the recipe; any other
+		// text is a custom meal.
+		const recipe = findByTitle(data.recipes, text);
 		const slug = recipe?.slug ?? null;
 		const label = recipe ? null : text;
 		const requestId = addKey.idFor(JSON.stringify(['entry', date, mealTypeId, slug, label]));
@@ -354,11 +358,6 @@
 	<title>{t().plan.pageTitle} · Dishdown: Redom Kitchen</title>
 </svelte:head>
 
-<datalist id="plan-recipes">
-	{#each data.recipes as r (r.slug)}
-		<option value={r.title}></option>
-	{/each}
-</datalist>
 
 {#snippet entryRow(e: PlanEntryView, window: TimeWindow | null)}
 	{@const href = recipeHref(e)}
@@ -470,15 +469,12 @@
 		<div class="add-wrap" onkeydown={addKeydown}>
 		<form class="add" onsubmit={(event) => addMeal(event, date, mealTypeId)}>
 			<label class="visually-hidden" for={`add-${slotKey(date, mealTypeId)}`}>{t().plan.recipeOrMeal}</label>
-			<input
+			<RecipeCombobox
 				id={`add-${slotKey(date, mealTypeId)}`}
-				type="text"
-				list="plan-recipes"
+				options={data.recipes}
 				lang={plan.locale}
 				placeholder={t().plan.recipeOrMealPlaceholder}
-				autocomplete="off"
-				maxlength="200"
-				use:focusOnMount
+				autofocus
 				bind:value={addText}
 			/>
 			<button type="submit" class="btn small primary" disabled={busy || addText.trim() === ''}>{t().plan.add}</button>
@@ -504,6 +500,83 @@
 		{/if}
 		</div>
 	{/if}
+{/snippet}
+
+{#snippet dayCard(day: PlanDay)}
+	<li class="day" class:today={day.date === today} aria-current={day.date === today ? 'date' : undefined}>
+		<h2>
+			{formatPlanDate(day.date, currentLanguage(), 'long')}
+			{#if day.date === today}<span class="today-tag">{t().plan.today}</span>{/if}
+		</h2>
+		{#each plan.mealTypes as mt (mt.id)}
+			{@const window = windowOf(day, mt.id)}
+			{@const key = slotKey(day.date, mt.id)}
+			<section
+				class="slot"
+				class:away={window?.kind === 'away'}
+				aria-label={t().plan.slotLabel(mt.name, formatPlanDate(day.date, currentLanguage()))}
+			>
+				<div class="slot-head">
+					<h3>{mt.name}</h3>
+					<button
+						type="button"
+						class="window"
+						class:set={window !== null}
+						aria-expanded={windowSlot === key}
+						title={t().plan.windowHint}
+						onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, mt.id, window))}
+					>
+						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window)}{:else}{t().plan.setTime}{/if}
+					</button>
+					<button
+						type="button"
+						class="icon-btn add-btn"
+						aria-label={t().plan.addMealFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
+						title={t().plan.addMeal}
+						onclick={() => openAdd(day.date, mt.id)}
+					>
+						<Icon name="plus" />
+					</button>
+				</div>
+				{#if windowSlot === key}
+					<form class="window-form" onsubmit={(event) => saveWindow(event, day.date, mt.id)}>
+						<label class="check">
+							<input type="checkbox" bind:checked={windowAway} />
+							{t().plan.notAtHome}
+						</label>
+						{#if !windowAway}
+							<label>{t().plan.from} <input type="time" bind:value={windowStart} required /></label>
+							<label>{t().plan.to} <input type="time" bind:value={windowEnd} required /></label>
+						{/if}
+						<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
+						{#if window}
+							<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, mt.id)}>
+								{t().plan.clear}
+							</button>
+						{/if}
+					</form>
+				{/if}
+				{#if entriesOf(day, mt.id).length > 0}
+					<ul class="entries">
+						{#each entriesOf(day, mt.id) as e (e.id)}
+							{@render entryRow(e, window)}
+						{/each}
+					</ul>
+				{/if}
+				{@render addForm(day.date, mt.id)}
+			</section>
+		{/each}
+		{#if otherEntries(day).length > 0}
+			<section class="slot" aria-label={t().plan.otherMeals(formatPlanDate(day.date, currentLanguage()))}>
+				<div class="slot-head"><h3>{t().plan.other}</h3></div>
+				<ul class="entries">
+					{#each otherEntries(day) as e (e.id)}
+						{@render entryRow(e, null)}
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	</li>
 {/snippet}
 
 <div class="page">
@@ -541,82 +614,20 @@
 		<p class="empty">{@html t().plan.noMealTypesHtml}</p>
 	{/if}
 
-	<ol class="days">
-		{#each plan.days as day (day.date)}
-			<li class="day" class:today={day.date === today} aria-current={day.date === today ? 'date' : undefined}>
-				<h2>
-					{formatPlanDate(day.date, currentLanguage(), 'long')}
-					{#if day.date === today}<span class="today-tag">{t().plan.today}</span>{/if}
-				</h2>
-				{#each plan.mealTypes as mt (mt.id)}
-					{@const window = windowOf(day, mt.id)}
-					{@const key = slotKey(day.date, mt.id)}
-					<section
-						class="slot"
-						class:away={window?.kind === 'away'}
-						aria-label={t().plan.slotLabel(mt.name, formatPlanDate(day.date, currentLanguage()))}
-					>
-						<div class="slot-head">
-							<h3>{mt.name}</h3>
-							<button
-								type="button"
-								class="window"
-								class:set={window !== null}
-								aria-expanded={windowSlot === key}
-								title={t().plan.windowHint}
-								onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, mt.id, window))}
-							>
-								{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window)}{:else}{t().plan.setTime}{/if}
-							</button>
-							<button
-								type="button"
-								class="icon-btn add-btn"
-								aria-label={t().plan.addMealFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
-								title={t().plan.addMeal}
-								onclick={() => openAdd(day.date, mt.id)}
-							>
-								<Icon name="plus" />
-							</button>
-						</div>
-						{#if windowSlot === key}
-							<form class="window-form" onsubmit={(event) => saveWindow(event, day.date, mt.id)}>
-								<label class="check">
-									<input type="checkbox" bind:checked={windowAway} />
-									{t().plan.notAtHome}
-								</label>
-								{#if !windowAway}
-									<label>{t().plan.from} <input type="time" bind:value={windowStart} required /></label>
-									<label>{t().plan.to} <input type="time" bind:value={windowEnd} required /></label>
-								{/if}
-								<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
-								{#if window}
-									<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, mt.id)}>
-										{t().plan.clear}
-									</button>
-								{/if}
-							</form>
-						{/if}
-						{#if entriesOf(day, mt.id).length > 0}
-							<ul class="entries">
-								{#each entriesOf(day, mt.id) as e (e.id)}
-									{@render entryRow(e, window)}
-								{/each}
-							</ul>
-						{/if}
-						{@render addForm(day.date, mt.id)}
-					</section>
+	{#if pastDays.length > 0}
+		<details class="past-days">
+			<summary>{t().plan.earlierDays(pastDays.length, pastMealCount)}</summary>
+			<ol class="days">
+				{#each pastDays as day (day.date)}
+					{@render dayCard(day)}
 				{/each}
-				{#if otherEntries(day).length > 0}
-					<section class="slot" aria-label={t().plan.otherMeals(formatPlanDate(day.date, currentLanguage()))}>
-						<div class="slot-head"><h3>{t().plan.other}</h3></div>
-						<ul class="entries">
-							{#each otherEntries(day) as e (e.id)}
-								{@render entryRow(e, null)}
-							{/each}
-						</ul>
-					</section>
-				{/if}
-			</li>
+			</ol>
+		</details>
+	{/if}
+
+	<ol class="days">
+		{#each comingDays as day (day.date)}
+			{@render dayCard(day)}
 		{/each}
 	</ol>
 
@@ -799,6 +810,29 @@
 		gap: 0.9rem;
 	}
 
+	/* Days before today, this week only. */
+	.past-days {
+		margin-top: 1.25rem;
+	}
+
+	.past-days summary {
+		cursor: pointer;
+		padding: 0.6rem 1rem;
+		border: 1px dashed var(--border-strong);
+		border-radius: var(--radius-l);
+		color: var(--text-muted);
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+
+	.past-days summary:hover {
+		color: var(--text);
+	}
+
+	.past-days .days {
+		margin-top: 0.9rem;
+	}
+
 	.day {
 		border: 1px solid var(--border);
 		border-radius: var(--radius-l);
@@ -893,9 +927,15 @@
 		margin: 0.5rem 0 0;
 	}
 
-	.add input {
+	.add :global(.combo) {
 		flex: 1;
 		min-width: 12rem;
+	}
+
+	.add :global(.combo input) {
+		min-height: var(--control-h-s);
+		padding-top: 0.3rem;
+		padding-bottom: 0.3rem;
 	}
 
 	input[type='text'],

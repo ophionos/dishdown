@@ -29,6 +29,12 @@ export interface RecipeStore {
 	 * A change of letter case only is allowed (on Windows it is the same file).
 	 */
 	rename(from: string, to: string): Promise<void>;
+	/**
+	 * Moves a note out of the recipes folder into `trash/<stamp>/<path>`, next to
+	 * `recipes/` in the data folder (DESIGN.md §11 step 7c). Answers that path,
+	 * relative to the data folder. Rejects when the note is gone.
+	 */
+	trash(path: string, stamp: string): Promise<string>;
 }
 
 export class RecipePathError extends Error {}
@@ -91,7 +97,11 @@ export async function listFiles(root: string, accept: (relPath: string) => boole
 }
 
 export class FsRecipeStore implements RecipeStore {
-	constructor(readonly root: string) {}
+	/** `trashRoot` defaults to `trash/` next to the recipes folder. */
+	constructor(
+		readonly root: string,
+		readonly trashRoot: string = join(dirname(root), 'trash')
+	) {}
 
 	list(): Promise<RecipeFileInfo[]> {
 		return listFiles(this.root, (p) => p.toLowerCase().endsWith('.md'));
@@ -161,6 +171,18 @@ export class FsRecipeStore implements RecipeStore {
 		// link() fails when the target exists, then the source goes.
 		await link(source, target);
 		await unlink(source);
+	}
+
+	async trash(path: string, stamp: string): Promise<string> {
+		if (!/^[0-9TZ-]{1,40}$/.test(stamp)) throw new Error(`Bad trash stamp: ${stamp}`);
+		const source = this.absolute(path);
+		await stat(source); // ENOENT when the note is gone
+		const target = join(this.trashRoot, stamp, ...path.split('/'));
+		await mkdir(dirname(target), { recursive: true });
+		// link() fails when the target exists, so nothing in the trash is overwritten.
+		await link(source, target);
+		await unlink(source);
+		return ['trash', stamp, path].join('/');
 	}
 
 	private absolute(path: string): string {

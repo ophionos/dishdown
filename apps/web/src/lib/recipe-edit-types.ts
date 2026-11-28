@@ -54,7 +54,9 @@ export interface NewRecipeData {
 
 export type EditOp =
 	| { op: 'save'; sections: SectionEdit[]; fields: FieldEdits; renameTo: string | null }
-	| { op: 'markdown'; base: string; text: string; renameTo: string | null };
+	| { op: 'markdown'; base: string; text: string; renameTo: string | null }
+	/** Moves the note to the data folder's trash/ (DESIGN.md §11 step 7c). `base` as for 'markdown'. */
+	| { op: 'delete'; base: string; renameTo: null };
 
 export interface CreateRequest {
 	title: string;
@@ -94,6 +96,12 @@ export const UPLOAD_PATH = /^images\/imported\/[a-z0-9-]{1,60}\.(?:jpg|webp|png)
 /** What a save or a create answers: the recipe's slug (new after a rename). */
 export interface EditResult {
 	slug: string;
+}
+
+/** What a delete answers: no slug, and where the note went, relative to the data folder. */
+export interface DeleteResult {
+	slug: null;
+	trash: string;
 }
 
 /** What a create answers: the slug and the final title (numbered when `ifTaken` is 'number'). */
@@ -257,6 +265,12 @@ export function parseEditOp(body: unknown): Check<EditOp> {
 		const text = body['text'];
 		if (typeof text !== 'string' || text.length > MAX_NOTE_BYTES) return 'The note text is not valid.';
 		return { op: 'markdown', base, text: text.replace(/\r\n?/g, '\n'), renameTo };
+	}
+	if (body['op'] === 'delete') {
+		const base = body['base'];
+		if (typeof base !== 'string' || !/^[0-9a-f]{64}$/.test(base)) return 'The base is not valid.';
+		if (renameTo !== null) return 'A delete takes no new name.';
+		return { op: 'delete', base, renameTo: null };
 	}
 	return 'Unknown operation.';
 }

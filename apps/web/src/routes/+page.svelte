@@ -391,17 +391,33 @@
 		white-space: nowrap;
 	}
 
+	/* Wider than a phone: one grid for all rows (subgrid), so each column is as
+	   wide as its widest value and an empty column takes no room. Fixed flex
+	   widths wrapped titles on a tablet next to an empty "last made" column
+	   (UX pass, 2026-11-28). */
 	@media (min-width: 30.01rem) {
-		.row-folder {
-			flex: 0 0 9rem;
+		.rows {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+			column-gap: 1.25rem;
 		}
 
-		.row-time {
-			flex: 0 0 5rem;
+		.rows li,
+		.row {
+			grid-column: 1 / -1;
+			display: grid;
+			grid-template-columns: subgrid;
+			gap: 0 1.25rem;
+		}
+
+		.row-folder {
+			max-width: 12rem;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		.row-last {
-			flex: 0 0 9rem;
 			text-align: right;
 		}
 
@@ -449,7 +465,8 @@
 
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+		/* 13rem: three columns on a 768 px tablet, four at the full content width. */
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
 		gap: 1rem;
 		list-style: none;
 		margin: 0;

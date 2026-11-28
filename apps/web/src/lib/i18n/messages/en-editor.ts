@@ -43,6 +43,16 @@ const area = {
 	editor: {
 		pageTitle: (title: string) => `Edit ${title} · Dishdown: Redom Kitchen`,
 		heading: 'Edit recipe',
+		/** Delete (DESIGN.md §11 step 7c): the note moves to trash/ in the data folder. */
+		deleteHeading: 'Delete this recipe',
+		deleteHint: 'The note moves to the trash folder. It is not erased.',
+		deleteButton: 'Delete recipe',
+		deleteTitle: (title: string) => `Delete “${title}”?`,
+		deleteExplain:
+			'The note moves to trash/ in the data folder. Meals on the plan and items on the list stay, marked as missing. To bring the recipe back, move the file back into recipes/.',
+		deleteConfirm: 'Delete',
+		deleting: 'Deleting…',
+		offlineNotDeleted: 'You are offline. The recipe was not deleted.',
 		renameFile: 'Rename the recipe file',
 		newTitle: 'New title',
 		fileIs: 'The file is',

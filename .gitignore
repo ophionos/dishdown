@@ -38,3 +38,5 @@ vite.config.ts.timestamp-*
 
 # The dev server (npm run dev) creates its SQLite file next to the examples.
 /examples/*/dishdown.db*
+# A recipe deleted in dev moves to trash/ next to recipes/ (DESIGN.md §11 step 7c).
+/examples/*/trash/

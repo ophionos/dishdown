@@ -42,6 +42,12 @@ const en = {
 		settings: 'Settings'
 	},
 	common: {
+		/** The file picker (lib/components/FilePicker.svelte), in place of the browser's own text. */
+		chooseFile: 'Choose a file',
+		chooseFiles: 'Choose files',
+		noFile: 'No file chosen',
+		filesChosen: (n: number) => `${n} ${plural('en', n, { one: 'file', other: 'files' })}`,
+		dropFiles: 'or drop the files here',
 		save: 'Save',
 		saving: 'Saving…',
 		cancel: 'Cancel',
@@ -201,8 +207,24 @@ const en = {
 		addRule: '+ Add a rule',
 		/** `detail` is the check's own (English) message; a language can show it or its own text. */
 		filterInvalid: (_field: string, detail: string) => detail,
-		/** The "Prefer" label of a rule direction, as the plugin's editor phrases it. */
+		/** Names of the built-in modes, by mode id, while the reader has not renamed them (`lib/client/mode-name.ts`). */
+		builtinNames: {
+			'builtin-rediscover': 'Rediscover favorite recipes',
+			'builtin-go-to': 'My go-to recipes',
+			'builtin-find-new': 'Find new recipes'
+		} as Record<string, string>,
+		/**
+		 * The "Prefer" label of a rule direction, as the plugin's editor phrases it.
+		 * The three fields the cook history writes have their own phrases.
+		 */
 		direction: (field: string, type: FilterableType | null, direction: ScoringDirection) => {
+			const known: Record<string, Record<ScoringDirection, string>> = {
+				lastMade: { 'favor-low': 'Made longest ago', 'favor-high': 'Made most recently', 'favor-none': 'Never made' },
+				favorite: { 'favor-high': 'Favorite', 'favor-low': 'Not a favorite', 'favor-none': 'No favorite mark' },
+				cookedCount: { 'favor-high': 'Made most often', 'favor-low': 'Made least often', 'favor-none': 'No cook count' }
+			};
+			const phrase = known[field]?.[direction];
+			if (phrase) return phrase;
 			const label = field || 'field';
 			if (direction === 'favor-none') return `No ${label}`;
 			if (type === 'boolean') return direction === 'favor-high' ? `Has ${label}` : `Doesn't have ${label}`;

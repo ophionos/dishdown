@@ -174,7 +174,7 @@
 	const showJumpBar = $derived(hasIngredients && hasMethod);
 	const scalable = $derived(recipe.ingredientGroups.some((g) => g.lines.some((l) => l.parsed?.quantity != null)));
 
-	const methodHtml = $derived(durationSpansToButtons(recipe.methodHtml));
+	const methodHtml = $derived(durationSpansToButtons(recipe.methodHtml, t().recipe.startTimerFor));
 
 	function stepNumberStart(groupIndex: number): number {
 		let n = 1;
@@ -381,7 +381,7 @@
 						{#if group.steps.length > 0}
 							<ol class="steps" start={stepNumberStart(gi)}>
 								{#each group.steps as step, si (si)}
-									<li class="prose">{@html durationSpansToButtons(step.html)}</li>
+									<li class="prose">{@html durationSpansToButtons(step.html, t().recipe.startTimerFor)}</li>
 								{/each}
 							</ol>
 						{/if}
@@ -394,7 +394,7 @@
 					{#if section.heading}
 						{#if section.level <= 2}<h2>{section.heading}</h2>{:else}<h3>{section.heading}</h3>{/if}
 					{/if}
-					<div class="prose">{@html durationSpansToButtons(section.html)}</div>
+					<div class="prose">{@html durationSpansToButtons(section.html, t().recipe.startTimerFor)}</div>
 				</section>
 			{/each}
 
@@ -475,6 +475,18 @@
 			border-radius: var(--radius-l);
 			aspect-ratio: 4 / 3;
 			box-shadow: var(--shadow);
+		}
+	}
+
+	/* A phone in landscape: the title and a 4:3 image filled more than the
+	   screen, and the ingredients started on the third screen (UX pass, 2026-11-28). */
+	@media (max-height: 32rem) {
+		.hero-image {
+			max-height: 60vh;
+		}
+
+		.hero {
+			margin-bottom: 1rem;
 		}
 	}
 
@@ -670,11 +682,15 @@
 		background: color-mix(in srgb, var(--bg) 92%, transparent);
 		backdrop-filter: blur(8px);
 		border-bottom: 1px solid var(--border);
+		/* Four labels do not fit a 360 px phone: the bar scrolls, the page does not. */
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
 
 	.jump a {
-		flex: 1;
-		padding: 0.5rem 0.75rem;
+		flex: 1 0 auto;
+		padding: 0.5rem 0.6rem;
+		white-space: nowrap;
 		border-radius: 999px;
 		background: var(--surface);
 		border: 1px solid var(--border);
@@ -689,7 +705,21 @@
 		border-color: var(--border-strong);
 	}
 
-	@media (min-width: 60rem) {
+	/* Below 24rem, four labels do not fit: smaller text, and a fade at the right
+	   edge shows that the bar scrolls. */
+	@media (max-width: 24rem) {
+		.jump {
+			gap: 0.2rem;
+			mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+		}
+
+		.jump a {
+			padding: 0.45rem 0.5rem;
+			font-size: 0.82rem;
+		}
+	}
+
+	@media (min-width: 48rem) {
 		.jump {
 			display: none;
 		}
@@ -705,11 +735,13 @@
 		scroll-margin-top: 4rem;
 	}
 
-	@media (min-width: 60rem) {
+	/* Two columns from 48rem, so a tablet in portrait shows the ingredients next
+	   to the steps (UX pass, 2026-11-28). */
+	@media (min-width: 48rem) {
 		.layout:not(.single) {
-			grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+			grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
 			align-items: start;
-			gap: 2.5rem;
+			gap: 1.5rem;
 		}
 
 		.layout:not(.single) .ingredients {
@@ -721,6 +753,13 @@
 
 		section {
 			scroll-margin-top: 1rem;
+		}
+	}
+
+	@media (min-width: 60rem) {
+		.layout:not(.single) {
+			grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+			gap: 2.5rem;
 		}
 	}
 

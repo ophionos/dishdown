@@ -2,6 +2,7 @@
 	import '#lib/styles/recipe-form.css';
 	import { goto } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
+	import FilePicker from '#lib/components/FilePicker.svelte';
 	import { prepareImport, readPickedFiles, runImport, uploadBundledImage, type PreparedImport } from '#lib/client/file-import.ts';
 	import { stashHandoff } from '#lib/client/import-handoff.ts';
 	import { errorText } from '#lib/client/error-text.ts';
@@ -30,9 +31,7 @@
 	const notRecognized = $derived(prepared?.problems.length ?? 0);
 	const imported = $derived(results.filter((r) => r.status === 'imported').length);
 
-	async function onPick(event: Event): Promise<void> {
-		const input = event.currentTarget as HTMLInputElement;
-		const files = Array.from(input.files ?? []);
+	async function onPick(files: File[]): Promise<void> {
 		prepared = null;
 		results = [];
 		finished = false;
@@ -125,11 +124,17 @@
 	<h1>{t().importer.heading}</h1>
 
 	<form onsubmit={start}>
-		<label class="field">
-			<span class="field-label">{t().importer.files}</span>
-			<input type="file" multiple accept=".json,.zip,application/json,application/zip" disabled={running} onchange={onPick} />
+		<div class="field">
+			<FilePicker
+				label={t().importer.files}
+				multiple
+				droppable
+				accept=".json,.zip,application/json,application/zip"
+				disabled={running}
+				onfiles={onPick}
+			/>
 			<p class="hint">{t().importer.filesHint}</p>
-		</label>
+		</div>
 
 		{#if reading}<p class="hint" role="status">{t().importer.readingFiles}</p>{/if}
 		{#if readError}<p class="error" role="alert">{readError}</p>{/if}

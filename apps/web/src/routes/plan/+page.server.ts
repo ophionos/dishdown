@@ -1,9 +1,15 @@
+import { todayPlanDate } from '@dishdown/core';
 import { getApp } from '#lib/server/app-state.ts';
 import { weekParam, type PlanData, type PlanRecipeOption } from '#lib/plan-types.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ depends, url }): Promise<{ plan: PlanData; recipes: PlanRecipeOption[] }> => {
+export const load: PageServerLoad = async ({
+	depends,
+	url
+}): Promise<{ plan: PlanData; recipes: PlanRecipeOption[]; today: string }> => {
 	depends('dishdown:plan');
 	const { plan } = await getApp();
-	return { plan: plan.week(weekParam(url.searchParams.get('week'))), recipes: plan.recipeOptions() };
+	// The server's date (TZ), for the first render. The page uses the device's
+	// date after mount.
+	return { plan: plan.week(weekParam(url.searchParams.get('week'))), recipes: plan.recipeOptions(), today: todayPlanDate() };
 };

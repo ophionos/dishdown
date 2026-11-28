@@ -1,0 +1,75 @@
+/**
+ * Pantry staples: ingredient lines that most kitchens already have, so the
+ * "Add to list" dialog starts with them not selected (DESIGN.md §11 step 7c,
+ * Decided 2026-11-28). The reader can still select them.
+ *
+ * A line is a staple when its name is one of the locale's staples (salt,
+ * pepper, water), or when its note holds the locale's "to taste" qualifier
+ * ("q.b.", "to taste"). The parser moves those qualifiers into the note.
+ */
+import type { ParsedIngredient } from "../types";
+import { ingredientKey } from "../parser/ingredient-clean";
+import { foldForCategory } from "./category-match";
+
+interface PantryTable {
+	/** Folded names, compared whole. */
+	names: ReadonlySet<string>;
+	/** Folded qualifiers, matched as whole words in the folded note. */
+	toTaste: readonly string[];
+}
+
+const fold = (words: readonly string[]): string[] => words.map((w) => foldForCategory(w));
+
+const TABLES: Record<string, PantryTable> = {
+	en: {
+		names: new Set(
+			fold([
+				"salt", "sea salt", "table salt", "coarse salt",
+				"pepper", "black pepper", "ground black pepper", "ground pepper", "salt and pepper",
+				"water", "cold water", "hot water", "boiling water", "warm water", "lukewarm water",
+			]),
+		),
+		toTaste: fold(["to taste", "as needed"]),
+	},
+	"pt-PT": {
+		names: new Set(
+			fold([
+				"sal", "sal fino", "sal grosso", "sal marinho",
+				"pimenta", "pimenta preta", "pimenta preta moida", "pimenta moida", "sal e pimenta",
+				"agua", "agua fria", "agua quente", "agua a ferver", "agua morna",
+			]),
+		),
+		toTaste: fold(["q.b.", "qb", "a gosto"]),
+	},
+};
+
+function tableFor(locale: string): PantryTable {
+	const table = TABLES[locale];
+	if (!table) throw new Error(`No pantry table for locale "${locale}". Known: ${Object.keys(TABLES).join(", ")}.`);
+	return table;
+}
+
+function hasWords(folded: string, phrase: string): boolean {
+	return ` ${folded} `.includes(` ${phrase} `);
+}
+
+/** True when the line is a pantry staple in `locale`. An unknown locale throws. */
+export function isPantryLine(line: ParsedIngredient, locale: string): boolean {
+	const table = tableFor(locale);
+	if (table.names.has(foldForCategory(line.name))) return true;
+	const note = line.note === null ? "" : foldForCategory(line.note);
+	return note !== "" && table.toTaste.some((q) => hasWords(note, q));
+}
+
+/**
+ * The grocery keys (as `recipeContributionLines` makes them) of the staple
+ * lines. A key is a staple when any of its lines is one.
+ */
+export function pantryKeys(lines: readonly (ParsedIngredient | null)[], locale: string): Set<string> {
+	const keys = new Set<string>();
+	for (const p of lines) {
+		if (!p || !p.name) continue;
+		if (isPantryLine(p, locale)) keys.add(ingredientKey(p.name, p.unit));
+	}
+	return keys;
+}

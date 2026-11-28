@@ -8,7 +8,7 @@
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
-	import { MAX_TITLE, minutesFromText, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { MAX_TITLE, minutesFromText, type DeleteResult, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
 	import type { LoadedSection } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -75,6 +75,29 @@
 		form = initialForm(data.edit);
 		markdown = data.markdown;
 		tab = next;
+	}
+
+	// Delete (DESIGN.md §11 step 7c): the note moves to the data folder's trash/.
+	let deleteDialog: HTMLDialogElement | undefined = $state();
+	let deleting = $state(false);
+	let deleteError = $state('');
+	let deleteConflict = $state(false);
+
+	async function deleteRecipe(): Promise<void> {
+		deleting = true;
+		deleteError = '';
+		deleteConflict = false;
+		try {
+			await postOp<DeleteResult>(`/api/recipes/${encodeURIComponent(data.slug)}`, { op: 'delete', base: data.base });
+			leaving = true;
+			deleteDialog?.close();
+			await goto('/', { replace: true, invalidateAll: true });
+		} catch (e) {
+			deleteConflict = e instanceof ListRequestError && e.status === 409 && e.code === 'conflict';
+			deleteError = e instanceof ListRequestError && e.status === 0 ? t().editor.offlineNotDeleted : errorText(currentLanguage(), e);
+		} finally {
+			deleting = false;
+		}
 	}
 
 	async function save(event: SubmitEvent): Promise<void> {
@@ -260,9 +283,103 @@
 		<a class="btn" href={`/recipes/${data.slug}`}>{t().common.cancel}</a>
 		{#if !dirty}<span class="status">{t().editor.noChanges}</span>{/if}
 	</div>
+
+	<section class="delete-zone" aria-labelledby="delete-heading">
+		<h2 id="delete-heading">{t().editor.deleteHeading}</h2>
+		<p class="hint">{t().editor.deleteHint}</p>
+		<button
+			type="button"
+			class="btn danger"
+			onclick={() => {
+				deleteError = '';
+				deleteConflict = false;
+				deleteDialog?.showModal();
+			}}
+		>
+			<Icon name="trash" />
+			{t().editor.deleteButton}
+		</button>
+	</section>
+
+	<dialog bind:this={deleteDialog} class="delete-dialog" aria-labelledby="delete-title">
+		<h2 id="delete-title">{t().editor.deleteTitle(data.title)}</h2>
+		<p>{t().editor.deleteExplain}</p>
+		{#if deleteError}
+			<p class="error" role="alert">
+				{deleteError}
+				{#if deleteConflict}<button type="button" class="btn small" onclick={() => location.reload()}>{t().editor.reload}</button>{/if}
+			</p>
+		{/if}
+		<div class="dialog-actions">
+			<button type="button" class="btn danger-fill" disabled={deleting} onclick={deleteRecipe}>
+				{deleting ? t().editor.deleting : t().editor.deleteConfirm}
+			</button>
+			<!-- First focus on Cancel: Enter must not delete (showModal focuses autofocus). -->
+			<!-- svelte-ignore a11y_autofocus -->
+			<button type="button" class="btn" autofocus onclick={() => deleteDialog?.close()}>{t().common.cancel}</button>
+		</div>
+	</dialog>
 </form>
 
 <style>
+	.delete-zone {
+		margin-top: 2.5rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.delete-zone h2 {
+		margin: 0 0 0.35rem;
+		font-size: 1.05rem;
+	}
+
+	.delete-zone .hint {
+		margin: 0 0 0.75rem;
+		color: var(--text-muted);
+		font-size: 0.9rem;
+	}
+
+	.delete-dialog .error {
+		margin: 0.75rem 0 0;
+	}
+
+	.btn.danger {
+		color: var(--done);
+		border-color: color-mix(in srgb, var(--done) 50%, var(--border-strong));
+	}
+
+	.btn.danger-fill {
+		background: var(--done);
+		border-color: var(--done);
+		color: var(--surface);
+	}
+
+	.delete-dialog {
+		width: min(30rem, calc(100vw - 2rem));
+		padding: 1.1rem 1.25rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-l);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-l);
+	}
+
+	.delete-dialog::backdrop {
+		background: rgb(20 12 6 / 0.45);
+	}
+
+	.delete-dialog h2 {
+		margin: 0 0 0.5rem;
+		font-size: 1.15rem;
+	}
+
+	.dialog-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 1rem;
+	}
+
 	.tabs {
 		display: flex;
 		gap: 0.25rem;

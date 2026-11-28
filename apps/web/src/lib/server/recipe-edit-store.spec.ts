@@ -156,6 +156,51 @@ describe('RecipeEditStore: rename', () => {
 	});
 });
 
+describe('RecipeEditStore: delete', () => {
+	it('moves the note to trash/, keeps plan and list rows as missing, and the note can come back', async () => {
+		const almoco = app.plan.mealTypes()[0]!.id;
+		app.plan.apply({ op: 'addEntry', date: '2026-11-10', mealTypeId: almoco, slug: SOPA, label: null, scale: 1 }, null);
+		app.plan.apply({ op: 'addToList', from: '2026-11-10', to: '2026-11-10' }, null);
+		const before = await readFile(file('Sopa de legumes.md'), 'utf8');
+		const data = await app.editor.load(SOPA);
+
+		const result = await app.editor.apply(SOPA, { op: 'delete', base: data.base, renameTo: null });
+		expect(result.slug).toBeNull();
+		expect(result).toMatchObject({ trash: expect.stringMatching(/^trash\/[0-9TZ-]+\/Sopa de legumes\.md$/) });
+		expect(existsSync(file('Sopa de legumes.md'))).toBe(false);
+		const trashed = join(dir, ...(result as { trash: string }).trash.split('/'));
+		expect(await readFile(trashed, 'utf8')).toBe(before);
+		expect(app.index.bySlug(SOPA)).toBeUndefined();
+
+		// The plan entry stays, without a recipe page to link to.
+		const entry = app.plan.week('2026-11-09').days.flatMap((d) => d.entries)[0]!;
+		expect(entry.recipe).toMatchObject({ path: 'Sopa de legumes.md', slug: null });
+		expect(app.grocery.list().items.length).toBeGreaterThan(0);
+
+		// Put back by hand: the index finds it again under its old slug.
+		await writeFile(file('Sopa de legumes.md'), before);
+		await app.index.sync();
+		expect(app.index.bySlug(SOPA)?.path).toBe('Sopa de legumes.md');
+	});
+
+	it('refuses a stale base (409 conflict) and keeps the note', async () => {
+		const data = await app.editor.load(LEMON);
+		await app.editor.apply(LEMON, { op: 'markdown', base: data.base, text: data.markdown + '\nMais uma linha.\n', renameTo: null });
+		const e = await rejects(app.editor.apply(LEMON, { op: 'delete', base: data.base, renameTo: null }));
+		expect(e.status).toBe(409);
+		expect(e.code).toBe('conflict');
+		expect(existsSync(file('Lemon Yogurt Cake.md'))).toBe(true);
+		expect(existsSync(join(dir, 'trash'))).toBe(false);
+	});
+
+	it('validates the op: a base is needed, and a new name is refused', () => {
+		const base = 'a'.repeat(64);
+		expect(parseEditOp({ op: 'delete', base, renameTo: null })).toEqual({ op: 'delete', base, renameTo: null });
+		expect(typeof parseEditOp({ op: 'delete', base: 'x' })).toBe('string');
+		expect(typeof parseEditOp({ op: 'delete', base, renameTo: 'Outro' })).toBe('string');
+	});
+});
+
 describe('RecipeEditStore: create', () => {
 	const req = (over: Partial<CreateRequest> = {}): CreateRequest => ({
 		title: 'Bolo de bolacha',

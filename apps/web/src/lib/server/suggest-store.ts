@@ -11,7 +11,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import {
 	BUILTIN_MODES,
-	buildInfoTokens,
+	buildInfoFacts,
 	discoverFieldTypes,
 	inferFieldType,
 	fitTimeWindow,
@@ -198,7 +198,7 @@ export class SuggestStore {
 			slug: r.slug,
 			title: r.title,
 			totalTime: r.meta.times.total ?? null,
-			tokens: buildInfoTokens(r.frontmatter, mode, this.settings, now)
+			facts: buildInfoFacts(r.frontmatter, mode, this.settings, now)
 		}));
 		return data;
 	}

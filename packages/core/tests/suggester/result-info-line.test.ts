@@ -1,6 +1,6 @@
 // Adapted from obsidian-recipebox (AdamArcane/obsidian-recipebox), GPL-3.0-or-later. Modified for Dishdown.
 import { describe, it, expect } from "vitest";
-import { buildInfoTokens } from "../../src/suggester/result-info-line";
+import { buildInfoFacts, buildInfoTokens } from "../../src/suggester/result-info-line";
 import { DEFAULT_SETTINGS as BASE } from "../../src/settings/settings-defaults";
 import type { RecipeBoxSettings } from "../../src/settings/settings-types";
 import type { SuggesterMode } from "../../src/suggester/strategy-types";
@@ -88,5 +88,42 @@ describe("buildInfoTokens", () => {
 
 	it("returns an empty array when there is nothing meaningful to show", () => {
 		expect(buildInfoTokens({}, mode([]), DEFAULT_SETTINGS)).toEqual([]);
+	});
+});
+
+describe("buildInfoFacts", () => {
+	it("gives the same facts as data that buildInfoTokens phrases", () => {
+		const m = mode([
+			{ field: "lastMade", direction: "favor-low" },
+			{ field: "favorite", direction: "favor-high" },
+			{ field: "cookedCount", direction: "favor-high" },
+		]);
+		const fm = { favorite: true, cookedCount: 3, prepTime: 10, cookTime: 20 };
+		expect(buildInfoFacts(fm, m, DEFAULT_SETTINGS)).toEqual([
+			{ kind: "lastMade", days: null },
+			{ kind: "favorite" },
+			{ kind: "cookedCount", count: 3 },
+			{ kind: "prepTime", minutes: 10 },
+			{ kind: "cookTime", minutes: 20 },
+		]);
+		expect(buildInfoTokens(fm, m, DEFAULT_SETTINGS)).toEqual(["Never made", "Favorited", "Made 3x", "Prep 10m", "Cook 20m"]);
+	});
+
+	it("counts days since the last time made, and 0 for a missing count", () => {
+		const yesterday = new Date();
+		yesterday.setDate(yesterday.getDate() - 1);
+		const m = mode([
+			{ field: "lastMade", direction: "favor-low" },
+			{ field: "cookedCount", direction: "favor-high" },
+		]);
+		expect(buildInfoFacts({ lastMade: localDateISO(yesterday) }, m, DEFAULT_SETTINGS)).toEqual([
+			{ kind: "lastMade", days: 1 },
+			{ kind: "cookedCount", count: 0 },
+		]);
+	});
+
+	it("keeps a generic field's value as text", () => {
+		const m = mode([{ field: "rating", direction: "favor-high" }]);
+		expect(buildInfoFacts({ rating: 4 }, m, DEFAULT_SETTINGS)).toEqual([{ kind: "field", field: "rating", value: "4" }]);
 	});
 });

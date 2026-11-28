@@ -20,6 +20,8 @@ const area = {
 		openList: 'Open the list',
 		noMealTypesHtml: 'There are no meal types. Add one under <strong>Meal types</strong> below.',
 		today: 'Today',
+		earlierDays: (days: number, meals: number) =>
+			`Earlier this week: ${plural('en', days, { one: '1 day', other: `${days} days` })}, ${plural('en', meals, { one: '1 meal', other: `${meals} meals` })}`,
 		other: 'Other',
 		otherMeals: (date: string) => `Other meals, ${date}`,
 		slotLabel: (type: string, date: string) => `${type}, ${date}`,
@@ -98,7 +100,7 @@ const area = {
 		copy: 'Copy',
 		copied: 'Copied',
 		addItem: 'Add an item',
-		addItemPlaceholder: 'Add an item, for example “2 kg batatas”',
+		addItemPlaceholder: 'E.g. 2 kg batatas',
 		add: 'Add',
 		offlineAction:
 			'You are offline, or the server did not answer. Check-offs are saved on this device; other changes need a connection.',
@@ -141,7 +143,19 @@ const area = {
 		add: 'Add',
 		more: 'More',
 		hidden: (n: number, window: string) =>
-			`${n} ${plural('en', n, { one: 'recipe is', other: 'recipes are' })} hidden: longer than ${window}.`
+			`${n} ${plural('en', n, { one: 'recipe is', other: 'recipes are' })} hidden: longer than ${window}.`,
+		/** The info line under each suggestion (lib/client/suggest-facts.ts). */
+		facts: {
+			neverMade: 'Never made',
+			madeToday: 'Made today',
+			madeYesterday: 'Made yesterday',
+			madeDaysAgo: (n: number) => `Last made ${n} ${plural('en', n, { one: 'day', other: 'days' })} ago`,
+			favorite: 'Favorite',
+			neverCooked: 'Never cooked',
+			madeTimes: (n: number) => `Made ${n} ${plural('en', n, { one: 'time', other: 'times' })}`,
+			prep: (time: string) => `Prep ${time}`,
+			cook: (time: string) => `Cook ${time}`
+		}
 	}
 };
 

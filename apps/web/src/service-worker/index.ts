@@ -329,13 +329,24 @@ function isEditorPage(pathname: string): boolean {
 
 /** After a saved edit (`oldSlug` set) or a create: save the pages that show the recipe. */
 async function afterEdit(response: Response, oldSlug: string | null): Promise<void> {
-	let slug: string;
+	let slug: string | null;
 	try {
-		slug = ((await response.json()) as { slug: string }).slug;
+		slug = ((await response.json()) as { slug: string | null }).slug;
 	} catch {
 		return;
 	}
 	const cache = await caches.open(PAGE_CACHE);
+	if (slug === null) {
+		// A delete (DESIGN.md §11 step 7c): the recipe's pages go, and the pages
+		// that listed it are saved afresh.
+		if (oldSlug === null) return;
+		for (const path of [`/recipes/${oldSlug}`, dataPath(`/recipes/${oldSlug}`)]) {
+			await cache.delete(new URL(path, self.location.origin).href, { ignoreSearch: true });
+		}
+		await refreshPage('/');
+		await refreshPages();
+		return;
+	}
 	const renamed = oldSlug !== null && decodeURIComponent(oldSlug) !== slug;
 	if (renamed) {
 		for (const path of [`/recipes/${oldSlug}`, dataPath(`/recipes/${oldSlug}`)]) {

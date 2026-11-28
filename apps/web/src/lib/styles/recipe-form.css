@@ -110,7 +110,7 @@
 
 .recipe-form .bar {
 	position: sticky;
-	bottom: calc(var(--tray-space, 0px));
+	bottom: calc(var(--tray-space, 0px) + var(--nav-space, 0px));
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;

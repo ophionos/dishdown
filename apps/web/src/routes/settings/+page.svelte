@@ -4,6 +4,7 @@
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { fieldType } from '#lib/client/mode-draft.ts';
+	import { modeName } from '#lib/client/mode-name.ts';
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ShareLinks from '#lib/components/ShareLinks.svelte';
@@ -120,10 +121,11 @@
 
 		<ol class="modes">
 			{#each suggester.modes as m, i (m.id)}
+				{@const shownName = modeName(m, t().modes.builtinNames)}
 				<li class="mode">
 					<div class="head">
 						<div class="title">
-							<strong>{m.name}</strong>
+							<strong>{shownName}</strong>
 							{#if m.isDefault}<span class="badge">{t().settings.defaultMode}</span>{/if}
 							{#if m.isBuiltin}<span class="badge muted">{t().settings.builtIn}</span>{/if}
 							<p class="summary">{summary(m)}</p>
@@ -132,7 +134,7 @@
 							<button
 								type="button"
 								class="icon-btn ghost small"
-								aria-label={t().settings.moveModeUp(m.name)}
+								aria-label={t().settings.moveModeUp(shownName)}
 								title={t().common.moveUp}
 								disabled={busy || i === 0}
 								onclick={() => run({ op: 'moveMode', id: m.id, offset: -1 })}
@@ -142,7 +144,7 @@
 							<button
 								type="button"
 								class="icon-btn ghost small"
-								aria-label={t().settings.moveModeDown(m.name)}
+								aria-label={t().settings.moveModeDown(shownName)}
 								title={t().common.moveDown}
 								disabled={busy || i === suggester.modes.length - 1}
 								onclick={() => run({ op: 'moveMode', id: m.id, offset: 1 })}

@@ -12,6 +12,8 @@ const area: typeof en = {
 		previousWeek: 'Semana anterior',
 		nextWeek: 'Semana seguinte',
 		thisWeek: 'Esta semana',
+		earlierDays: (days: number, meals: number) =>
+			`Antes, nesta semana: ${plural('pt-PT', days, { one: '1 dia', other: `${days} dias` })}, ${plural('pt-PT', meals, { one: '1 refeição', other: `${meals} refeições` })}`,
 		liveHint: 'As alterações de outros dispositivos aparecem aqui automaticamente.',
 		live: 'Em direto',
 		connecting: 'A ligar…',
@@ -92,7 +94,7 @@ const area: typeof en = {
 		copy: 'Copiar',
 		copied: 'Copiado',
 		addItem: 'Adicionar um artigo',
-		addItemPlaceholder: 'Adicionar um artigo, por exemplo “2 kg batatas”',
+		addItemPlaceholder: 'Ex.: 2 kg batatas',
 		add: 'Adicionar',
 		offlineAction:
 			'Sem ligação, ou o servidor não respondeu. Os artigos marcados ficam guardados neste dispositivo; as outras alterações precisam de ligação.',
@@ -135,7 +137,18 @@ const area: typeof en = {
 		add: 'Adicionar',
 		more: 'Mais',
 		hidden: (n: number, window: string) =>
-			`${n} ${plural('pt-PT', n, { one: 'receita está oculta', other: 'receitas estão ocultas' })}: ${plural('pt-PT', n, { one: 'demora', other: 'demoram' })} mais de ${window}.`
+			`${n} ${plural('pt-PT', n, { one: 'receita está oculta', other: 'receitas estão ocultas' })}: ${plural('pt-PT', n, { one: 'demora', other: 'demoram' })} mais de ${window}.`,
+		facts: {
+			neverMade: 'Nunca feita',
+			madeToday: 'Feita hoje',
+			madeYesterday: 'Feita ontem',
+			madeDaysAgo: (n: number) => `Feita há ${n} ${plural('pt-PT', n, { one: 'dia', other: 'dias' })}`,
+			favorite: 'Favorita',
+			neverCooked: 'Nunca cozinhada',
+			madeTimes: (n: number) => `Feita ${n} ${plural('pt-PT', n, { one: 'vez', other: 'vezes' })}`,
+			prep: (time: string) => `Preparação ${time}`,
+			cook: (time: string) => `Cozedura ${time}`
+		}
 	}
 };
 

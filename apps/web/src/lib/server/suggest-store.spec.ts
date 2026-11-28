@@ -71,9 +71,14 @@ describe('SuggestStore', () => {
 		expect(data.results).toHaveLength(app.index.size);
 		expect(data.modes).toHaveLength(3);
 		// The example recipes have no history yet.
-		expect(data.results.every((r) => r.tokens.includes('Never made'))).toBe(true);
+		expect(data.results.every((r) => r.facts.some((f) => f.kind === 'lastMade' && f.days === null))).toBe(true);
 		const arroz = data.results.find((r) => r.slug === 'arroz-de-tomate-com-ovo')!;
-		expect(arroz.tokens).toEqual(expect.arrayContaining(['Prep 10m', 'Cook 30m']));
+		expect(arroz.facts).toEqual(
+			expect.arrayContaining([
+				{ kind: 'prepTime', minutes: 10 },
+				{ kind: 'cookTime', minutes: 30 }
+			])
+		);
 	});
 
 	it('honours the limit and the mode', () => {

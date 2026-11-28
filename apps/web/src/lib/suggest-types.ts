@@ -8,6 +8,7 @@ import {
 	SCORING_DIRECTIONS,
 	type FieldFilter,
 	type FieldType,
+	type InfoFact,
 	type ScoringDirection,
 	type ScoringRule,
 	type TimeWindow
@@ -24,8 +25,8 @@ export interface SuggestionView {
 	title: string;
 	/** Total time in minutes, or null when the note has none. */
 	totalTime: number | null;
-	/** The mode's scoring fields and the prep and cook times ("Never made", "Prep 10m"). */
-	tokens: string[];
+	/** The mode's scoring fields and the prep and cook times, as data: the page phrases them. */
+	facts: InfoFact[];
 }
 
 export interface SuggestData {

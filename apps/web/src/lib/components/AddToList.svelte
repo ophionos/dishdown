@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
-	import { capitalizeFirst, formatGroceryAmount, recipeContributionLines } from '@dishdown/core';
+	import { capitalizeFirst, formatGroceryAmount, pantryKeys, recipeContributionLines } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { postListOp } from '#lib/client/grocery-client.ts';
@@ -18,19 +18,18 @@
 
 	// The same lines the server will store: core's recipeContributionLines at
 	// the effective factor (the note's multiplier times the reader's scale).
-	const lines = $derived(
-		recipeContributionLines(
-			recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)),
-			recipe.multiplier * scale
-		)
-	);
+	const parsed = $derived(recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)));
+	const lines = $derived(recipeContributionLines(parsed, recipe.multiplier * scale));
+	// Salt, pepper, water and "q.b." lines start not selected (DESIGN.md §11 step 7c).
+	const pantry = $derived(pantryKeys(parsed, recipe.locale));
 	const selectedCount = $derived(lines.filter((l) => selected[l.key]).length);
 	const scaleChanged = $derived(onList !== null && onList.scale !== scale);
 
 	function open(): void {
-		// On the list already: preselect what is there. Otherwise everything.
+		// On the list already: preselect what is there. Otherwise everything but
+		// the pantry staples.
 		const onListKeys = new Set(onList?.keys ?? []);
-		selected = Object.fromEntries(lines.map((l) => [l.key, onList ? onListKeys.has(l.key) : true]));
+		selected = Object.fromEntries(lines.map((l) => [l.key, onList ? onListKeys.has(l.key) : !pantry.has(l.key)]));
 		errorMessage = '';
 		dialog?.showModal();
 	}
@@ -99,6 +98,7 @@
 							<input type="checkbox" bind:checked={selected[line.key]} />
 							<span class="name" lang={recipe.locale}>{capitalizeFirst(line.name)}</span>
 							{#if amount}<span class="amount" lang={recipe.locale}>{amount}</span>{/if}
+							{#if pantry.has(line.key)}<span class="pantry" lang={currentLanguage()}>{t().addToList.pantry}</span>{/if}
 						</label>
 					</li>
 				{/each}
@@ -233,6 +233,15 @@
 		color: var(--accent);
 		font-weight: 650;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.pantry {
+		padding: 0.05rem 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-muted);
+		font-size: 0.78rem;
 		white-space: nowrap;
 	}
 
