@@ -1,5 +1,5 @@
 /**
- * File import in the browser (DESIGN.md §11 step 6, file import, **Decided**):
+ * File import in the browser:
  * read the picked `.json` and `.zip` files, convert them with core, and create
  * each recipe through the normal create (`POST /api/recipes`). A bundled image
  * is resized here and uploaded first (`POST /api/images`).

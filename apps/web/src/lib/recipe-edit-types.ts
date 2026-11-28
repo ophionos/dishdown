@@ -1,5 +1,5 @@
 /**
- * The structured editor and the "New recipe" form (DESIGN.md §11 step 6c):
+ * The structured editor and the "New recipe" form:
  * page data, the operations the API takes, and their validation. Shared by
  * the server and the client.
  */
@@ -55,7 +55,7 @@ export interface NewRecipeData {
 export type EditOp =
 	| { op: 'save'; sections: SectionEdit[]; fields: FieldEdits; renameTo: string | null }
 	| { op: 'markdown'; base: string; text: string; renameTo: string | null }
-	/** Moves the note to the data folder's trash/ (DESIGN.md §11 step 7c). `base` as for 'markdown'. */
+	/** Moves the note to the data folder's trash/. `base` as for 'markdown'. */
 	| { op: 'delete'; base: string; renameTo: null };
 
 export interface CreateRequest {
@@ -70,10 +70,10 @@ export interface CreateRequest {
 	ingredients: ImportedGroup[];
 	steps: ImportedGroup[];
 	notes: string;
-	/** 6d: the page a recipe was imported from (http or https), or "". */
+	/** The page a recipe was imported from (http or https), or "". */
 	sourceUrl: string;
 	/**
-	 * 6d: an http(s) image URL. The server downloads it into images/; on failure the note keeps the URL.
+	 * An http(s) image URL. The server downloads it into images/; on failure the note keeps the URL.
 	 * File import: or the path that `POST /api/images` answered (`UPLOAD_PATH`), used as it is.
 	 */
 	image: string;

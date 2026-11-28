@@ -1,5 +1,5 @@
 /**
- * Themes (DESIGN.md §11 step 7b, **Decided**). Shared by the server and the
+ * Themes. Shared by the server and the
  * client: no DOM and no server imports. The choice is per device, in a cookie,
  * so the server renders `<html data-theme>` and the page does not flash.
  */

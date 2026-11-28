@@ -1,6 +1,5 @@
 /**
- * English UI text of one area, spread into `en.ts` (phase B of DESIGN.md §11
- * step 7b). The rules are in the header of `en.ts`. Area: the recipe page, its
+ * English UI text of one area, spread into `en.ts`. The rules are in the header of `en.ts`. Area: the recipe page, its
  * cook history, "Add to list" and share links.
  */
 import { plural } from '../plural.ts';

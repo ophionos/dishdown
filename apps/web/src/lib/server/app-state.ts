@@ -43,11 +43,11 @@ export interface AppState {
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
 	suggest: SuggestStore;
-	/** 6e: share links and the public view of a shared recipe. */
+	/** Share links and the public view of a shared recipe. */
 	shares: ShareStore;
-	/** Step 7: who may use the app (DESIGN.md §7). Checked in hooks.server.ts. */
+	/** Who may use the app. Checked in hooks.server.ts. */
 	auth: Authenticator;
-	/** 6d: recipe import into the New recipe form (no write). */
+	/** Recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
 		fromText(text: string, title: string): ImportResult;
@@ -73,7 +73,7 @@ export interface StartOptions {
 export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const log = options.log ?? consoleLogger;
 	const config = parseConfig(options.env ?? process.env, options.cwd);
-	// Step 7: a bad auth setting stops the server before it does anything else.
+	// A bad auth setting stops the server before it does anything else.
 	const auth = new Authenticator(parseAuthConfig(options.env ?? process.env));
 	if (auth.mode !== 'none') log.info(`Auth mode: ${auth.mode}.`);
 	const settings: RecipeBoxSettings = { ...DEFAULT_SETTINGS, recipeLocale: config.locale };

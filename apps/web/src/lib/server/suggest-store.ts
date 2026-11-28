@@ -1,5 +1,5 @@
 /**
- * The meal suggester (DESIGN.md §11 step 6b). The modes are in SQLite
+ * The meal suggester. The modes are in SQLite
  * (`suggester_mode`, migration 3), seeded once with the plugin's built-in
  * modes. A suggestion runs core's suggestRecipes over the in-memory index.
  *

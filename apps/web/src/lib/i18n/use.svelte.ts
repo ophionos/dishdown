@@ -1,5 +1,5 @@
 /**
- * The UI language of the page, for components (DESIGN.md §11 step 7b).
+ * The UI language of the page, for components.
  * `{t().nav.recipes}` in markup. The language is the one the device chose on
  * /settings since the page loaded, else the layout data's `language` (the
  * cookie, else `DISHDOWN_LANGUAGE`).

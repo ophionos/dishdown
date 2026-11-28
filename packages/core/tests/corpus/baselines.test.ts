@@ -1,7 +1,7 @@
 // Adapted from obsidian-recipebox (AdamArcane/obsidian-recipebox), GPL-3.0-or-later. Modified for Dishdown.
 /**
  * Corpus audit: runs the shipped ingredient parser over the local copy of the
- * real pt-PT recipe corpus and checks the parser baselines in DESIGN.md §12.
+ * real pt-PT recipe corpus and checks the parser baselines.
  * Ported from the plugin's tests/parser/vault-audit.local.test.ts.
  *
  * The corpus lives in ROOT/fixtures/corpus/, which is gitignored (personal
@@ -31,7 +31,7 @@ const present = existsSync(CORPUS);
 if (!present) {
 	const message =
 		`baselines: SKIPPED, no corpus at ${CORPUS}. Copy the .md files from the ` +
-		`plugin's scratch vault (DESIGN.md §12) to measure the parser baselines.`;
+		`plugin's scratch vault (docs/architecture.md, "Test data") to measure the parser baselines.`;
 	console.warn(message);
 	// Vitest 5's default reporter (the one `npm test` and CI use) hides console
 	// output of tests that do not fail, so the warning above shows only with
@@ -68,7 +68,7 @@ function ingredientLines(body: string): string[] {
 	return groups.flatMap((g) => g.lines);
 }
 
-describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () => {
+describe.skipIf(!present)("pt-PT corpus parse baselines", () => {
 	it("reports coverage over the real recipe collection", () => {
 		// Top level only, as the plugin harness read it.
 		const files = readdirSync(CORPUS).filter((f) => f.endsWith(".md"));
@@ -108,7 +108,7 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 			.map(([u, n]) => `${u}=${n}`)
 			.join(" ");
 
-		// Grocery categories (DESIGN.md §11 step 4): one name per distinct key, the
+		// Grocery categories: one name per distinct key, the
 		// name the list would show, through the shipped categorize.
 		const keyNames = new Map<string, string>();
 		for (const p of parsed) {
@@ -189,7 +189,7 @@ describe.skipIf(!present)("pt-PT corpus parse baselines (DESIGN.md §12)", () =>
 			process.stderr.write(`${drift}\n`);
 		}
 
-		// The §12 ratchets. Cups must stay at zero: "c. sopa" once resolved to the
+		// The baseline ratchets. Cups must stay at zero: "c. sopa" once resolved to the
 		// English "c" => cup. "q.b." must stay at zero too: it was both a unit and
 		// a qualifier, so "sal q.b." and "q.b. de sal" keyed apart.
 		expect(withQty.length).toBeGreaterThanOrEqual(510);

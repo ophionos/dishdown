@@ -1,5 +1,5 @@
 /**
- * Per-site import rules (DESIGN.md §11 step 6, **Decided**). The first block
+ * Per-site import rules. The first block
  * runs on hand-made pages in `fixtures/` that copy only each site's markup,
  * with invented text, in every run. The second runs on saved real pages in
  * the root `fixtures/pages/` (gitignored: other people's content) and skips
@@ -150,7 +150,7 @@ const PAGES = fileURLToPath(new URL('../../../../../../fixtures/pages/', import.
 const present = existsSync(PAGES);
 
 if (!present) {
-	const message = `site-rules: saved pages SKIPPED, no folder at ${PAGES}. Save the recipe pages (DESIGN.md §11 step 6) to test the rules on real markup.`;
+	const message = `site-rules: saved pages SKIPPED, no folder at ${PAGES}. Save the recipe pages (docs/architecture.md, "Test data") to test the rules on real markup.`;
 	console.warn(message);
 	// The default reporter hides console output of passing tests.
 	process.stderr.write(`${message}\n`);

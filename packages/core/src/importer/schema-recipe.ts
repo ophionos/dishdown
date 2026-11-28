@@ -1,6 +1,6 @@
 /**
  * Maps a schema.org Recipe object (from JSON-LD or microdata) to the import
- * form's ExtractedRecipe (DESIGN.md §11 step 6d: Dishdown's own reader, not
+ * form's ExtractedRecipe (Dishdown's own reader, not
  * recipe-scrapers). Pure: the web server finds the object in the page.
  *
  * Every item comes out as one line of text (the form and the note keep one

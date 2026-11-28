@@ -9,7 +9,7 @@
  *   "pt-PT" for Portuguese). An unknown id is a startup error, never a silent
  *   fallback to English (CLAUDE.md trap "Silent English").
  * - DISHDOWN_LANGUAGE: the default UI language (default "en"; "pt-PT"). Separate
- *   from the locale (DESIGN.md §11 step 7b): a device can pick another on
+ *   from the locale: a device can pick another on
  *   /settings. An unknown id is a startup error too.
  */
 import { resolve } from 'node:path';

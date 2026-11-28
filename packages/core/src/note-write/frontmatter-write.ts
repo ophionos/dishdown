@@ -1,8 +1,8 @@
 /**
  * Changes top-level frontmatter keys of a note and leaves every other byte as
- * it was (DESIGN.md §11 step 6a).
+ * it was.
  *
- * The `yaml` package does not round-trip every note: measured on the §12
+ * The `yaml` package does not round-trip every note: measured on the real
  * corpus, 2 of 71 blocks lose a trailing space after an empty value
  * (`type: `). So the block is never re-serialised as a whole. Only the lines
  * of a changed key are replaced; a new key is added at the end of the block.

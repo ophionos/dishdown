@@ -1,5 +1,5 @@
 /**
- * UI languages (DESIGN.md §11 step 7b, **Decided**). Shared by the server and
+ * UI languages. Shared by the server and
  * the client: no DOM and no server imports. The UI language is not the recipe
  * locale: `DISHDOWN_LOCALE` parses recipes and names grocery categories,
  * `DISHDOWN_LANGUAGE` is the default language of the interface, and a device

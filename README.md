@@ -281,7 +281,9 @@ DISHDOWN_DATA_DIR=/srv/dishdown/data DISHDOWN_LOCALE=pt-PT PORT=3000 node apps/w
 - `examples/en` and `examples/pt-PT`: a few synthetic recipes in English and in European
   Portuguese, each a complete data folder. The server specs use `examples/pt-PT`.
 
-[`DESIGN.md`](DESIGN.md) is the specification and holds the plan of work.
+[`docs/architecture.md`](docs/architecture.md) holds the rules the code keeps and the
+reasons for them. Planned work is tracked in
+[GitHub issues](https://github.com/ophionos/dishdown/issues).
 
 ## Origin and licence
 

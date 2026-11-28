@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the share link UI (DESIGN.md §11 step 6e). No DOM, no clock
+ * Pure helpers for the share link UI. No DOM, no clock
  * of its own: the caller passes `now`, so the server render and the first
  * client render agree.
  */

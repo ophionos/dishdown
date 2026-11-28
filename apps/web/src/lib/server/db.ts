@@ -1,6 +1,6 @@
 /**
- * The SQLite database (DESIGN.md §6): `<data>/dishdown.db`, through the
- * built-in `node:sqlite` module, so the image has no native build (§4).
+ * The SQLite database: `<data>/dishdown.db`, through the
+ * built-in `node:sqlite` module, so the image has no native build.
  *
  * The schema version is `PRAGMA user_version`. Each entry in MIGRATIONS moves
  * the database one version up, inside one transaction. Add a new entry for a
@@ -11,14 +11,14 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const MIGRATIONS: readonly string[] = [
-	// 1: the shopping list (§11 step 4). One row per contribution; the list is
+	// 1: the shopping list. One row per contribution; the list is
 	// derived from the rows on every read (core's consolidateGrocery). Check
 	// state is per key.
 	`
 	CREATE TABLE grocery_contribution (
 		id INTEGER PRIMARY KEY,
 		-- 'recipe', 'manual' or 'plan' (migration 2). No CHECK on purpose: SQLite cannot alter one, and
-		-- step 5 adds a meal-plan kind that also carries a recipe path. The
+		-- the meal plan adds a kind that also carries a recipe path. The
 		-- GroceryStore is the only writer and validates the kinds.
 		source_kind TEXT NOT NULL,
 		-- Recipe path relative to the recipes folder, and its title when added.
@@ -41,12 +41,12 @@ const MIGRATIONS: readonly string[] = [
 	-- A row means the key is checked off. Unchecking deletes the row.
 	CREATE TABLE grocery_check (
 		key TEXT PRIMARY KEY,
-		-- User id (DESIGN.md §7); NULL in auth mode "none".
+		-- User id; NULL in auth mode "none".
 		checked_by TEXT,
 		checked_at TEXT NOT NULL
 	);
 	`,
-	// 2: the dated meal plan (§11 step 5). Meal types are configurable; any
+	// 2: the dated meal plan. Meal types are configurable; any
 	// type can carry a time window per day; an entry with no date is in the
 	// queue. A planned meal's rows on the shopping list point at its entry.
 	`
@@ -101,7 +101,7 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE grocery_contribution ADD COLUMN plan_entry_id INTEGER REFERENCES plan_entry (id) ON DELETE CASCADE;
 	CREATE INDEX grocery_contribution_plan ON grocery_contribution (plan_entry_id);
 	`,
-	// 3: the suggester's named modes (§11 step 6b), as in the plugin: filters
+	// 3: the suggester's named modes, as in the plugin: filters
 	// and scoring rules, kept as JSON (core's FieldFilter[] and ScoringRule[]).
 	// The built-in modes are seeded once by the SuggestStore.
 	`
@@ -125,7 +125,7 @@ const MIGRATIONS: readonly string[] = [
 		hash TEXT NOT NULL
 	);
 	`,
-	// 5: share links (§11 step 6e). `/s/<token>` is a public page of one recipe.
+	// 5: share links. `/s/<token>` is a public page of one recipe.
 	// Revoke deletes the row. The columns recipe_path and recipe_title have the
 	// names that a rename rewrites in the plan and the list tables.
 	`

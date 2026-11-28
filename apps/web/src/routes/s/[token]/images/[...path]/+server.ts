@@ -3,7 +3,7 @@ import { serveImage } from '#lib/server/images.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * An image of a shared recipe (DESIGN.md §11 step 6e). Only the images that
+ * An image of a shared recipe. Only the images that
  * the shared page refers to are served; every other path is a 404, as is any
  * path below a token that is not active.
  */

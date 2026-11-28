@@ -1,6 +1,5 @@
 /**
- * English UI text of one area, spread into `en.ts` (phase B of DESIGN.md §11
- * step 7b). The rules are in the header of `en.ts`. Put each group of this
+ * English UI text of one area, spread into `en.ts`. The rules are in the header of `en.ts`. Put each group of this
  * area here as a top-level key; `pt-PT-planner.ts` must have the same shape.
  */
 import { plural } from '../plural.ts';

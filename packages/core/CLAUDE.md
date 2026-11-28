@@ -1,0 +1,103 @@
+# packages/core
+
+Pure TypeScript domain code: no framework, no DOM lib, no `URL` global, no Node APIs.
+`apps/web` consumes it from source (`exports` point at `src/index.ts`). The rules this code
+must keep are in `docs/architecture.md` ("Parser rules", "Writes to notes").
+
+Much of it is a port of the plugin at `<plugin-repo>` (branch `merge/upstream-0.3.0`,
+`d5c46b3`), without Obsidian. When a module is a port, compare with the plugin before you
+change its behaviour. The plugin repository is read-only.
+
+## Map
+
+| Folder | What | Notes |
+| --- | --- | --- |
+| `src/parser/` | Ingredient parsing, quantities, vocabulary, RecipeMD and heading readers | The plugin's `src/parser/`. Locales in `parser/locales/` |
+| `src/frontmatter.ts` | Reads frontmatter with `yaml` (core's only runtime dependency) | Replaces Obsidian's metadata cache. `frontmatterTags` removes a leading `#` |
+| `src/settings/`, `src/types.ts` | Only the settings and types the ported code reads | |
+| `src/recipe-export/` | `rescaleIngredientLine` | |
+| `src/grocery/` | `consolidateGrocery`, `categorize`, `pantry.ts` | pt-PT names and keywords in `category-dictionary-pt.ts` |
+| `src/timer/`, `src/gallery/` | Duration and gallery maths for the client | |
+| `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `redomFactor`) | |
+| `src/note-write/` | `setFrontmatterKeys` | |
+| `src/cook-history/` | Cook history entries in frontmatter | |
+| `src/suggester/`, `src/discovery/` | `suggestRecipes`, `buildInfoFacts`, `discoverFieldTypes` | |
+| `src/recipe-edit/` | Section edits with conflict checks | |
+| `src/importer/` | Text parser, social meta, `schema-recipe.ts`, `file-import/` | |
+
+Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run baselines`.
+
+## Parser and locales
+
+- Every parse entry point takes a required locale. `DEFAULT_SETTINGS` has no
+  `recipeLocale`: spread it and add one.
+- `formatScaledIngredient`, `scaledAmountText` and `formatGroceryAmount` take a required
+  locale too. Units have a display plural in `parser/locales/unit-plurals.ts` (spelled-out
+  units per locale over an English base; abbreviations have none). The canonical unit stays
+  the grocery key.
+- `formatQuantity` never shows `2/2` or `0/2` (1.97 once gave "1 2/2").
+- English qualifiers are in `parser/locales/en-qualifiers.ts`, used only by
+  `compileQualifierTable("en")`, so the pt-PT baselines do not move.
+- Read side: `toNumber` reads "1h30" in a hand-written note as 1 (issue #3). The web
+  forms write durations as minutes through `minutesFromText`.
+- Changes to the vocabulary, the locale layers, or anything that moves the baselines stay
+  in the main session. Run `pwsh ~/.claude/tools/gate.ps1 parser` and compare with
+  `docs/architecture.md` "Test data".
+
+## Grocery
+
+- `categorize(name, { locale })` throws for an unknown locale. `npm run baselines` reports
+  the keys in "Outros" by name, with a ratchet. A low count is not correctness: review the
+  per-category list when you change the table.
+- `pantry.ts` (`isPantryLine`, `pantryKeys`): a per-locale table; it throws for an unknown
+  locale. Only the "Add to list" dialog uses it.
+
+## Plan dates
+
+Dates are `YYYY-MM-DD` strings with UTC arithmetic. Valid plan dates are years 1900 to
+2199 (`isPlanDate`).
+
+## Note writes
+
+- `setFrontmatterKeys(text, edits)` replaces only the lines of the keys it changes and
+  appends new keys at the end of the block. The body is never touched. It reads the result
+  back and throws `FrontmatterWriteError` when a key does not read back as given.
+- Cook history: entries `{ id, date, note, photo?, by? }`, newest first. Each write also
+  sets `lastMade` and the cooked count; the count goes to the alias the note already uses.
+  With no entries, the three keys are removed, so add and remove gives back the original
+  bytes.
+- `recipe-edit/`: `applySectionEdits` locates every section again in the current file and
+  answers `conflict` when a changed section differs from the snapshot, or the section is not
+  eligible. Eligible means only list items, blank lines and deeper headings. Numbered and
+  bulleted items mixed is not eligible: a note lost its tips that way. Frontmatter fields go
+  through `setFrontmatterKeys` with `fieldEditKeyChanges`. Line endings are kept per line.
+- `importer/` also has the note template (`buildRecipeNote`), `titleToFilename` and the
+  group textarea helpers.
+
+## Suggester
+
+- A port of the plugin's `src/suggester/` without Obsidian; `suggestRecipes` takes plain
+  candidates. `migrate-mode-fields` did not come over.
+- Dates score as day numbers (see `docs/architecture.md`).
+- Rule fields read the raw frontmatter key (`lastMade`, `favorite`, `cookedCount`), as in
+  the plugin. The info tokens resolve aliases; the scores do not.
+- `buildInfoFacts` sends data (`InfoFact`); the web client phrases it. `buildInfoTokens`
+  stays as the English text.
+
+## Importer
+
+- `schema-recipe.ts`: `findSchemaRecipe`, `schemaRecipeToExtracted`. Hosts are read with a
+  pattern, because core has no `URL` global.
+- `file-import/`: `detectFormat` (Mealie first), `groupIntoUnits` and `expandRecipes`
+  (arrays, `@graph`, one zip image per folder), `mealieToExtracted`,
+  `schemaOrgToExtracted`, `convertUnit`. `expandZip` takes already-unzipped entries and
+  refuses `database.json` (a Mealie full backup). Core declares `TextDecoder` locally.
+
+## Traps
+
+- A regex over lines that keep their `\n` must match the line break explicitly. `$`
+  without `/m` matches only at the end of the string, so `tags:\n` was not seen as a key.
+- `.` never matches `\r`. Every parser and writer test has a CRLF fixture.
+- `\b` after an accented character fails under the `u` flag. Use a lookahead.
+- `lines.map(parseFn)` passes the index as the second argument. Map with an explicit arrow.
+- Core tests are typechecked only by `npm run typecheck:tests`, not by the build.

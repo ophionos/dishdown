@@ -1,6 +1,6 @@
 /**
  * Fetches a page or an image from a public host for recipe import
- * (DESIGN.md §11 step 6d, **Decided**: http and https only; loopback, private
+ * (http and https only; loopback, private
  * and link-local addresses are refused, also after a redirect; 5 MB and 15 s).
  *
  * The address check runs where the connection is made: a `lookup` function

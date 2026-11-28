@@ -1,5 +1,5 @@
 /**
- * Calendar dates for the meal plan (DESIGN.md §11 step 5).
+ * Calendar dates for the meal plan.
  *
  * A plan date is a `YYYY-MM-DD` string with no time and no timezone. All
  * arithmetic runs in UTC on purpose: `new Date("2026-11-09")` is UTC midnight,

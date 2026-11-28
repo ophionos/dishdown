@@ -1,6 +1,5 @@
 /**
- * The text of an error in the page's language (DESIGN.md §11 step 7b, phase
- * C). Takes anything a catch or a response gives: a ListRequestError, a
+ * The text of an error in the page's language. Takes anything a catch or a response gives: a ListRequestError, a
  * CodedError, an error body `{ message, code?, params? }`, a plain Error or a
  * string. A known code gives the text of `messages.errors[code]`; else the
  * (English) message; else a generic text. The language is a parameter, so

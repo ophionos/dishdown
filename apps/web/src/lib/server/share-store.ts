@@ -1,5 +1,5 @@
 /**
- * Share links (DESIGN.md §11 step 6e, **Decided**): `/s/<token>` is a public,
+ * Share links: `/s/<token>` is a public,
  * read-only page of one recipe. Rows are in `share_link` (migration 5).
  *
  * Rules that the public routes depend on:

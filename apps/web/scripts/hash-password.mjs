@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prints a password hash for DISHDOWN_AUTH=basic (DESIGN.md §7).
+// Prints a password hash for DISHDOWN_AUTH=basic.
 //
 //   npm run hash-password                    asks twice, without echo
 //   printf '%s' "$PW" | npm run hash-password   reads the password from stdin

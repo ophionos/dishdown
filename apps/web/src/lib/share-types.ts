@@ -1,5 +1,5 @@
 /**
- * Share links (DESIGN.md §11 step 6e, **Decided**), shared by the server and
+ * Share links, shared by the server and
  * the client. Types and one pure validator; safe to import from client code.
  *
  * A share link is `/s/<token>`: a public, read-only page of one recipe. The
@@ -29,9 +29,9 @@ export function sharePath(token: string): string {
 }
 
 /**
- * The public routes of a share link (DESIGN.md §7: "share links bypass auth
- * by design"): the page `/s/<token>`, its data and its images. The auth modes
- * of §11 step 7 let exactly these paths through without a user. The layout
+ * The public routes of a share link (they bypass auth
+ * by design): the page `/s/<token>`, its data and its images. The auth
+ * check lets exactly these paths through without a user. The layout
  * and the service worker use it too: a shared page has no way into the app.
  */
 export function isSharePath(pathname: string): boolean {

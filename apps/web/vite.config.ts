@@ -14,7 +14,7 @@ export default defineConfig({
 			},
 			adapter: adapter(),
 			// The layout registers the worker itself, so the public page of a share
-			// link (/s/<token>) never installs it (DESIGN.md §11 step 6e).
+			// link (/s/<token>) never installs it.
 			serviceWorker: { register: false }
 		})
 	],

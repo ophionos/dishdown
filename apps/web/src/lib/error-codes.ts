@@ -1,5 +1,5 @@
 /**
- * Error codes (DESIGN.md §11 step 7b, translations phase C). The server never
+ * Error codes. The server never
  * translates: an error a household user can see carries a stable `code` (and
  * `params` for the values in it) next to its English `message`. The page turns
  * the code into text in its own language (`lib/client/error-text.ts`, the

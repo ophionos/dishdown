@@ -1,5 +1,5 @@
 /**
- * Dishdown's service worker (DESIGN.md §9): the app works offline with the
+ * Dishdown's service worker: the app works offline with the
  * recipes and the shopping list as they were last seen.
  *
  * - The app shell (the build's immutable files and `static/`) is cache-first,
@@ -103,7 +103,7 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 	// A share link's page and images are never saved: a revoked link must stop
-	// working, also on a device that has this worker (DESIGN.md §11 step 6e).
+	// working, also on a device that has this worker.
 	if (url.pathname.startsWith('/s/')) return;
 
 	if (isEditorPage(url.pathname)) {
@@ -337,7 +337,7 @@ async function afterEdit(response: Response, oldSlug: string | null): Promise<vo
 	}
 	const cache = await caches.open(PAGE_CACHE);
 	if (slug === null) {
-		// A delete (DESIGN.md §11 step 7c): the recipe's pages go, and the pages
+		// A delete: the recipe's pages go, and the pages
 		// that listed it are saved afresh.
 		if (oldSlug === null) return;
 		for (const path of [`/recipes/${oldSlug}`, dataPath(`/recipes/${oldSlug}`)]) {

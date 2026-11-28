@@ -21,7 +21,7 @@ export function recipeHref(slug: string): string {
 }
 
 /**
- * Builds the view for a share link (DESIGN.md §11 step 6e): no links to other
+ * Builds the view for a share link: no links to other
  * recipes, no cook history, and every image URL goes through `mapImage`, which
  * also tells the ShareStore which images the page refers to.
  */
@@ -108,8 +108,8 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 
 	const history = share ? [] : cookHistoryView(index, recipe);
 	const sections: RecipeSectionView[] = splitSections(recipe.trailingMd)
-		// The plugin's generated body section repeats the frontmatter history
-		// (DESIGN.md §11 step 6, Decided): hide it on the page when the history
+		// The plugin's generated body section repeats the frontmatter history:
+		// hide it on the page when the history
 		// shows. The note itself is not changed. A shared page never shows it.
 		.filter((s) => (!share && history.length === 0) || !isPluginHistoryHeading(s.heading))
 		.map((s) => ({

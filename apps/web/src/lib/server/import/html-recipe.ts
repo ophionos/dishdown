@@ -1,6 +1,5 @@
 /**
- * Finds the schema.org Recipe in a web page (DESIGN.md §11 step 6d, **Decided**:
- * Dishdown's own reader on cheerio, not recipe-scrapers). JSON-LD first, then
+ * Finds the schema.org Recipe in a web page (Dishdown's own reader on cheerio, not recipe-scrapers). JSON-LD first, then
  * microdata. Core's `findSchemaRecipe` and `schemaRecipeToExtracted` do the rest.
  *
  * cheerio/slim parses with htmlparser2 only (no parse5), which is enough to
@@ -132,7 +131,7 @@ const NOT_CONTENT = 'script, style, noscript, template, nav, header, footer, asi
 
 /**
  * The page's main text, one block per line, for the pasted-text parser
- * (DESIGN.md §11 step 6, **Decided**: the fallback for a page without recipe
+ * (the fallback for a page without recipe
  * data). `main`, else `article`, else the body.
  */
 export function pageMainText(html: string): { title: string; text: string; image: string | null } {

@@ -186,7 +186,7 @@ const messages: Messages = {
 		prefer: 'Preferir',
 		removeRule: 'Remover esta regra',
 		addRule: '+ Adicionar regra',
-		// The check's detail is English server text (phase C): show a sentence of our own.
+		// The check's detail is English server text: show a sentence of our own.
 		filterInvalid: (field: string) => `O filtro em "${field}" não tem um valor válido.`,
 		builtinNames: {
 			'builtin-rediscover': 'Redescobrir as favoritas',

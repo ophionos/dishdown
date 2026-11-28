@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Dishdown image (DESIGN.md §10). Two stages:
+# Dishdown image. Two stages:
 #
 # - build: runs on the build machine's own platform ($BUILDPLATFORM). The output is
 #   plain JavaScript with no native modules, so one build serves amd64 and arm64.

@@ -1,5 +1,5 @@
 /**
- * Cook history on the recipe page (DESIGN.md §11 step 6a), shared by the
+ * Cook history on the recipe page, shared by the
  * server and the client. Types and one pure validator; safe to import from
  * client code (no yaml).
  */

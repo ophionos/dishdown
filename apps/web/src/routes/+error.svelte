@@ -24,7 +24,7 @@
 	<!-- 503 is the service worker's answer for a page it has no copy of (the editor pages are never saved). -->
 	<h1>{page.status === 404 ? t().error.notFound : page.status === 503 ? t().error.offline : t().error.failed}</h1>
 	<p>{detail}</p>
-	<!-- The public page of a share link has no way into the app (DESIGN.md §11 step 6e). -->
+	<!-- The public page of a share link has no way into the app. -->
 	{#if !isSharePath(page.url.pathname)}<a class="btn primary" href="/">{t().error.back}</a>{/if}
 </div>
 

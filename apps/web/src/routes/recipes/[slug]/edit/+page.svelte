@@ -77,7 +77,7 @@
 		tab = next;
 	}
 
-	// Delete (DESIGN.md §11 step 7c): the note moves to the data folder's trash/.
+	// Delete: the note moves to the data folder's trash/.
 	let deleteDialog: HTMLDialogElement | undefined = $state();
 	let deleting = $state(false);
 	let deleteError = $state('');

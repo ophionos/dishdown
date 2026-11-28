@@ -1,5 +1,5 @@
 /**
- * Authentication (DESIGN.md §7 and §11 step 7). One `Authenticator` answers
+ * Authentication. One `Authenticator` answers
  * every request in `hooks.server.ts`, so a new mode is one branch here.
  *
  * - `none`: no login, no user id.
@@ -196,7 +196,7 @@ export function parseAuthConfig(env: Env, readFile: (path: string) => string = (
 
 // ── Requests ──────────────────────────────────────────────────────────────────
 
-/** Paths that need no login: share links (§8, "bypass auth by design") and the health check. */
+/** Paths that need no login: share links ("bypass auth by design") and the health check. */
 export function isPublicPath(pathname: string): boolean {
 	return isSharePath(pathname) || pathname === '/health';
 }

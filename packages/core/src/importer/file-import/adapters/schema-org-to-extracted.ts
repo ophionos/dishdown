@@ -1,6 +1,6 @@
 /**
  * Converts a schema.org Recipe (a JSON file's contents) to ExtractedRecipe with
- * Dishdown's own schema reader (DESIGN.md §11 step 6d). No synthetic HTML page.
+ * Dishdown's own schema reader. No synthetic HTML page.
  */
 import type { ExtractedRecipe } from "../../recipe-extract-types";
 import { findSchemaRecipe, schemaRecipeToExtracted } from "../../schema-recipe";

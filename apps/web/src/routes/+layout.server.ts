@@ -4,9 +4,9 @@ import { THEME_COOKIE, parseTheme, type Theme } from '#lib/theme.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
- * The signed-in user (DESIGN.md §11 step 7). The layout compares it with the
+ * The signed-in user. The layout compares it with the
  * user that the device saw last and clears the old user's offline data.
- * Also the device's theme and UI language (step 7b), from their cookies; the
+ * Also the device's theme and UI language, from their cookies; the
  * language falls back to `DISHDOWN_LANGUAGE`.
  */
 export const load: LayoutServerLoad = async ({

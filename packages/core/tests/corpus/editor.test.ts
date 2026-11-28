@@ -1,5 +1,5 @@
 /**
- * Corpus check of the structured editor (DESIGN.md §11 step 6c), over the
+ * Corpus check of the structured editor, over the
  * local copy of the real corpus (gitignored; skipped with a warning when absent).
  *
  * Through the shipped functions, for every file:

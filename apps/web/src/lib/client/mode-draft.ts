@@ -1,5 +1,5 @@
 /**
- * The mode editor's draft rows (/settings, DESIGN.md §11 step 6). A filter row
+ * The mode editor's draft rows (/settings). A filter row
  * keeps its value as the text of its inputs (`a`, and `b` for "between"), and
  * becomes a FieldFilter only on save. Pure: tested in mode-draft.spec.ts.
  */

@@ -1,6 +1,6 @@
 /**
- * The structured editor, the Markdown editor, rename and "New recipe"
- * (DESIGN.md §11 step 6c). Every write runs in the per-note queue it shares
+ * The structured editor, the Markdown editor, rename and "New recipe".
+ * Every write runs in the per-note queue it shares
  * with the cook history, reads the file again in its turn and checks it
  * against what the page loaded:
  * - a structured save checks each changed section against its snapshot
@@ -97,7 +97,7 @@ export class RecipeEditStore {
 		private readonly db: DatabaseSync,
 		private readonly grocery: GroceryStore,
 		private readonly timeZone?: string,
-		/** 6d: downloads an imported image into images/; answers its note path, or null to keep the URL. */
+		/** Downloads an imported image into images/; answers its note path, or null to keep the URL. */
 		private readonly saveImage?: (url: string, title: string) => Promise<string | null>,
 		/** File import: the data folder, for uploaded images (`saveUpload`). */
 		private readonly dataDir?: string

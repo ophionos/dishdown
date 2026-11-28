@@ -1,6 +1,5 @@
 /**
- * Offline data belongs to the user who saw it (DESIGN.md §11 step 7,
- * **Decided**). When the signed-in user on a device changes, the saved pages
+ * Offline data belongs to the user who saw it. When the signed-in user on a device changes, the saved pages
  * (`dishdown-pages-*`) and the check-off queue of the earlier user are
  * deleted before anything else runs. There is no Sign out button: basic auth
  * has no reliable sign-out, and header mode signs out at the proxy.

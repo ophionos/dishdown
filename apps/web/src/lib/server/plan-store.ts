@@ -1,5 +1,5 @@
 /**
- * The dated meal plan in SQLite (DESIGN.md §11 step 5).
+ * The dated meal plan in SQLite.
  *
  * - Meal types are an ordered, editable list. Two defaults are created once,
  *   named for the locale.

@@ -15,10 +15,10 @@
 
 	let { children, data }: LayoutProps = $props();
 
-	// The device's theme (step 7b): the server's cookie value, or the one just chosen on /settings.
+	// The device's theme: the server's cookie value, or the one just chosen on /settings.
 	const theme = $derived(themeChoice.chosen ?? data.theme);
 
-	// Step 7: the offline data of another user goes first (lib/client/user-change.ts).
+	// The offline data of another user goes first (lib/client/user-change.ts).
 	// This runs while the layout starts, before any page's effects, because the list
 	// page sends the check-off queue when it mounts. A share link's page is skipped:
 	// it carries no user, and opening one must not clear a signed-in user's data.
@@ -36,7 +36,7 @@
 	}
 
 	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname === '/new' || page.url.pathname.startsWith('/recipes/'));
-	// The public page of a share link (DESIGN.md §11 step 6e) has no way into the app.
+	// The public page of a share link has no way into the app.
 	const shared = $derived(isSharePath(page.url.pathname));
 
 	// Saved timers load after mount, so the server HTML (no timers) matches the first render.
@@ -89,7 +89,7 @@
 			<span class="brand-sub">Redom Kitchen</span>
 		</svelte:element>
 		{#if !shared}
-			<!-- On a phone this bar sits at the bottom of the screen (DESIGN.md §11 step 7c). -->
+			<!-- On a phone this bar sits at the bottom of the screen. -->
 			<nav class="app-nav" aria-label={t().nav.main}>
 				<ul>
 					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}><Icon name="book" /><span>{t().nav.recipes}</span></a></li>
@@ -249,8 +249,8 @@
 		}
 	}
 
-	/* Phones: the menu is a bar at the bottom of the screen, in reach of a thumb
-	   (DESIGN.md §11 step 7c, 2026-11-28). The header keeps only the name.
+	/* Phones: the menu is a bar at the bottom of the screen, in reach of a thumb.
+	   The header keeps only the name.
 	   --nav-space lifts the timer tray and the editor's save bar above it. */
 	@media (max-width: 34rem) {
 		:global(:root:has(nav.app-nav)) {

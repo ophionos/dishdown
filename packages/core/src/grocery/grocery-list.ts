@@ -1,6 +1,5 @@
 /**
- * The shopping list as a pure function of its contributions (DESIGN.md §11
- * step 4). Written for Dishdown; the merge rule comes from the plugin's
+ * The shopping list as a pure function of its contributions. Written for Dishdown; the merge rule comes from the plugin's
  * mergeIntoGroceryText.
  *
  * The plugin kept the quantities in a Markdown note and only a side table of
@@ -40,7 +39,7 @@ export interface GroceryContribution {
 
 export interface GroceryCheck {
 	checked: boolean;
-	/** User id (DESIGN.md §7). Null in auth mode "none". */
+	/** User id. Null in auth mode "none". */
 	by: string | null;
 }
 

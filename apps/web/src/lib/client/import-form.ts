@@ -1,6 +1,6 @@
 /**
  * The New recipe form's text fields, and the mapping from an imported recipe
- * into them and from them into a CreateRequest (DESIGN.md §11 step 6d).
+ * into them and from them into a CreateRequest.
  */
 import { groupsToTextarea, textareaToGroups, type ExtractedRecipe } from '@dishdown/core';
 import { messagesFor, type Messages } from '#lib/i18n/index.ts';

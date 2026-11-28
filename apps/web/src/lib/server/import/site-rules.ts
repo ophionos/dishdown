@@ -1,6 +1,5 @@
 /**
- * Per-site import rules for Portuguese recipe sites (DESIGN.md §8 and §11
- * step 6, **Decided**). These sites have no usable schema.org Recipe data, or
+ * Per-site import rules for Portuguese recipe sites. These sites have no usable schema.org Recipe data, or
  * microdata that reads poorly, so each rule reads the page by its markup.
  *
  * A rule is found by the page's host: the host itself or any subdomain of it

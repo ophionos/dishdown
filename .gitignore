@@ -9,11 +9,11 @@ dist
 # Runtime data (recipes, images, SQLite). Never commit it.
 /data
 
-# Local copy of the real recipe corpus (DESIGN.md §12). Gitignored on purpose:
+# Local copy of the real recipe corpus. Gitignored on purpose:
 # it is personal data. Copy it from the scratch vault, never from the live vault.
 /fixtures/corpus/
 
-# Saved pages of recipe sites, for the per-site import rules (DESIGN.md §11 step 6).
+# Saved pages of recipe sites, for the per-site import rules.
 # Gitignored on purpose: they are other people's content.
 /fixtures/pages/
 
@@ -38,5 +38,5 @@ vite.config.ts.timestamp-*
 
 # The dev server (npm run dev) creates its SQLite file next to the examples.
 /examples/*/dishdown.db*
-# A recipe deleted in dev moves to trash/ next to recipes/ (DESIGN.md §11 step 7c).
+# A recipe deleted in dev moves to trash/ next to recipes/.
 /examples/*/trash/
