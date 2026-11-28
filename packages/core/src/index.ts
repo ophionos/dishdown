@@ -54,6 +54,7 @@ export * from './parser/recipe-body-clean.ts';
 
 // Recipe metadata from frontmatter.
 export * from './parser/frontmatter-coerce.ts';
+export * from './parser/duration-minutes.ts';
 export * from './parser/frontmatter-lookup.ts';
 export * from './parser/recipe-meta-aliases.ts';
 export * from './parser/recipe-meta-read.ts';

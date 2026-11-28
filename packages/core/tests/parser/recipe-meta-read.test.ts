@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { readRecipeMeta, formatLocalISO, formatMinutes, matchingAllergens } from "../../src/parser/recipe-meta-read";
 import { DEFAULT_SETTINGS as DEFAULTS_WITHOUT_LOCALE } from "../../src/settings/settings-defaults";
 import { BASE_LOCALE_ID } from "../../src/parser/locales";
+import { parseFrontmatter } from "../../src/frontmatter";
 
 // Dishdown: DEFAULT_SETTINGS has no recipeLocale, so a caller must choose one.
 const DEFAULT_SETTINGS = { ...DEFAULTS_WITHOUT_LOCALE, recipeLocale: BASE_LOCALE_ID };
@@ -57,6 +58,45 @@ describe("readRecipeMeta", () => {
 	it("derives total time from prep + cook when total is absent", () => {
 		const cache = cacheWith({ prepTime: 10, cookTime: 20 });
 		expect(readRecipeMeta(cache, DEFAULT_SETTINGS).times).toEqual({ prep: 10, cook: 20, total: 30 });
+	});
+
+	// Dishdown (#3): a hand-written note can hold duration text; it used to read "1h30" as 1.
+	it.each([
+		["1h30", 90],
+		["1h", 60],
+		["1 h 30", 90],
+		["1h30m", 90],
+		["90 min", 90],
+		["45 minutes", 45],
+		["1 hora e 30 minutos", 90],
+		["2 horas", 120],
+		["45", 45],
+		[" 45 ", 45],
+	])("reads the duration text %j as %i minutes", (text, minutes) => {
+		expect(readRecipeMeta(cacheWith({ totalTime: text }), DEFAULT_SETTINGS).times.total).toBe(minutes);
+		expect(readRecipeMeta(cacheWith({ prepTime: text }), DEFAULT_SETTINGS).times.prep).toBe(minutes);
+		expect(readRecipeMeta(cacheWith({ cookTime: text }), DEFAULT_SETTINGS).times.cook).toBe(minutes);
+	});
+
+	it("keeps a number as it is, and an empty or zero text as no time", () => {
+		expect(readRecipeMeta(cacheWith({ totalTime: 50 }), DEFAULT_SETTINGS).times.total).toBe(50);
+		expect(readRecipeMeta(cacheWith({ totalTime: "" }), DEFAULT_SETTINGS).times.total).toBeNull();
+		expect(readRecipeMeta(cacheWith({ totalTime: "0" }), DEFAULT_SETTINGS).times.total).toBeNull();
+		expect(readRecipeMeta(cacheWith({ totalTime: null }), DEFAULT_SETTINGS).times.total).toBeNull();
+	});
+
+	it("reads a number in text without a unit as minutes, as before", () => {
+		expect(readRecipeMeta(cacheWith({ totalTime: "cerca de 40" }), DEFAULT_SETTINGS).times.total).toBe(40);
+	});
+
+	it("reads duration text from a CRLF note's frontmatter", () => {
+		const { data } = parseFrontmatter("---\r\ntotalTime: 1h30\r\nprepTime: 20 min\r\n---\r\nBody\r\n");
+		expect(readRecipeMeta(data, DEFAULT_SETTINGS).times).toEqual({ prep: 20, cook: null, total: 90 });
+	});
+
+	it("adds duration texts for a missing total", () => {
+		const cache = cacheWith({ prepTime: "15 min", cookTime: "1h15" });
+		expect(readRecipeMeta(cache, DEFAULT_SETTINGS).times).toEqual({ prep: 15, cook: 75, total: 90 });
 	});
 
 	it("uses an explicit total time over the derived sum", () => {

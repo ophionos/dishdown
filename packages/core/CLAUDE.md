@@ -38,8 +38,10 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
 - `formatQuantity` never shows `2/2` or `0/2` (1.97 once gave "1 2/2").
 - English qualifiers are in `parser/locales/en-qualifiers.ts`, used only by
   `compileQualifierTable("en")`, so the pt-PT baselines do not move.
-- Read side: `toNumber` reads "1h30" in a hand-written note as 1 (issue #3). The web
-  forms write durations as minutes through `minutesFromText`.
+- Times: `parser/duration-minutes.ts`. The web forms write minutes with
+  `minutesFromText`; `readRecipeMeta` reads a note's time with `toMinutes`, so "1h30",
+  "1:30" (hours, not the timer's min:s), "1,5 h", "PT1H30M" and "1 hora e 30" are minutes.
+  Text with no duration falls back to its first number, as `toNumber` did.
 - Changes to the vocabulary, the locale layers, or anything that moves the baselines stay
   in the main session. Run `pwsh ~/.claude/tools/gate.ps1 parser` and compare with
   `docs/architecture.md` "Test data".

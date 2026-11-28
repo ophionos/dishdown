@@ -10,7 +10,8 @@
  */
 import { parseDurationInput } from "../timer/parse-duration-input";
 
-const ISO_DURATION_RE = /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i;
+// Dishdown: exported for `parser/duration-minutes.ts`.
+export const ISO_DURATION_RE =/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i;
 
 export function parseImportDuration(raw: unknown): number | null {
 	if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null;

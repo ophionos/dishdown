@@ -6,6 +6,7 @@
 import type { RecipeBoxSettings } from "../settings/settings-types";
 import { findValue } from "./frontmatter-lookup";
 import { toTagArray, toNumber, toBoolean } from "./frontmatter-coerce";
+import { toMinutes } from "./duration-minutes";
 import { getRecipeMetaAliases } from "./recipe-meta-aliases";
 
 export interface RecipeTimes {
@@ -57,9 +58,10 @@ function readAllergens(fm: Record<string, unknown>, settings: RecipeBoxSettings,
 
 function readTimes(fm: Record<string, unknown>, settings: RecipeBoxSettings): RecipeTimes {
 	const aliases = getRecipeMetaAliases(settings);
-	const prep = toNumber(findValue(fm, aliases.prepTime));
-	const cook = toNumber(findValue(fm, aliases.cookTime));
-	let total = toNumber(findValue(fm, aliases.totalTime));
+	// Dishdown: duration text such as "1h30" is read as minutes (issue #3).
+	const prep = toMinutes(findValue(fm, aliases.prepTime));
+	const cook = toMinutes(findValue(fm, aliases.cookTime));
+	let total = toMinutes(findValue(fm, aliases.totalTime));
 	if (total === null && prep !== null && cook !== null) {
 		total = prep + cook;
 	}
