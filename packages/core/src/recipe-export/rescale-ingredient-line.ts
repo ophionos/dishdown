@@ -17,6 +17,7 @@ import { type IngredientParserOptions, parseIngredientLine, vocabularyFor } from
 import { normalisePhrase } from "../parser/phrase-normalise";
 import { scaleAmount } from "../parser/ingredient-amount";
 import { unitForAmount } from "../parser/locales/unit-plurals";
+import { scaleNameAmounts } from "./scale-name-amounts";
 
 // Captures the bullet/number marker plus an optional task-list checkbox
 // ("- [ ] ", "- [x] ", "1. [?] ") -- mirrors ingredient-clean.ts's
@@ -70,6 +71,8 @@ export interface ScaledIngredientOptions {
 	rangeSeparator?: string;
 	/** Append the line's #tags. Default true, as in the rewritten line. */
 	includeTags?: boolean;
+	/** For a scaled decimal in the name's second amount ("0,3"). Default ".". */
+	decimalSeparator?: string;
 }
 
 /**
@@ -107,7 +110,9 @@ export function formatScaledIngredient(
 	multiplier: number,
 	options: ScaledIngredientOptions,
 ): string {
-	let line = [scaledAmountText(parsed, multiplier, options), options.joiner ?? "", parsed.name].filter(Boolean).join(" ");
+	// Dishdown (#1): a second amount in the name ("ovos + 2 gemas") scales too.
+	const name = scaleNameAmounts(parsed.name, multiplier, options);
+	let line = [scaledAmountText(parsed, multiplier, options), options.joiner ?? "", name].filter(Boolean).join(" ");
 	if (parsed.note) line += ` (${parsed.note})`;
 	if (options.includeTags ?? true) {
 		for (const tag of parsed.tags) line += ` #${tag}`;
@@ -125,7 +130,9 @@ export function rescaleIngredientLine(raw: string, multiplier: number, parserOpt
 	// Nothing to scale means nothing to rewrite. Rebuilding regardless used to
 	// reformat lines the multiplier never touched, which got much more visible once
 	// qualifiers moved into the note: "- sal q.b." came back as "- sal (q.b.)".
-	if (parsed.quantity === null) return raw;
+	// Dishdown (#1): a second amount ("sal e 2 folhas de louro") is scaled in place,
+	// so the rest of the line keeps the author's text.
+	if (parsed.quantity === null) return scaleNameAmounts(raw, multiplier, { locale: parserOptions.locale });
 
 	const markerMatch = raw.match(LIST_MARKER_RE);
 	const marker = markerMatch ? markerMatch[1] : "- ";

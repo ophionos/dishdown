@@ -55,7 +55,7 @@ describe("pantryKeys", () => {
 	it("gives the keys that recipeContributionLines uses", () => {
 		const lines = ["1 cebola", "Sal q.b.", "750 ml de água a ferver", "4 ovos"].map((l) => parseIngredientLine(l, pt));
 		const keys = pantryKeys(lines, "pt-PT");
-		const contribution = recipeContributionLines(lines, 1);
+		const contribution = recipeContributionLines(lines, 1, { locale: "pt-PT" });
 		expect(contribution.filter((c) => keys.has(c.key)).map((c) => c.name.toLowerCase())).toEqual(["sal", "água a ferver"]);
 	});
 });

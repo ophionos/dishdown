@@ -21,6 +21,12 @@ import { formatQuantity } from "../parser/quantity-format";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
 import { unitForAmount } from "../parser/locales/unit-plurals";
 import { categorize, categoryTable, type CategorizeOptions } from "./category-match";
+import { scaleNameAmounts, sumNameAmounts, type ScaleNameOptions } from "../recipe-export/scale-name-amounts";
+
+/** A second amount in a list name keeps the author's "-" range and the locale's decimal mark. */
+function nameAmountOptions(locale: string): ScaleNameOptions {
+	return { locale, rangeSeparator: "-", decimalSeparator: decimalSeparatorFor(locale) };
+}
 
 /** One ingredient line's share of the list, as stored. */
 export interface GroceryContribution {
@@ -74,16 +80,23 @@ export interface ContributionLine {
 export function recipeContributionLines(
 	lines: readonly (ParsedIngredient | null)[],
 	factor: number,
+	options: { locale: string },
 ): ContributionLine[] {
 	const f = factor > 0 && Number.isFinite(factor) ? factor : 1;
+	const nameOptions = nameAmountOptions(options.locale);
 	const byKey = new Map<string, ContributionLine>();
 	for (const p of lines) {
 		if (!p || !p.name) continue;
+		// Dishdown (#1): the key comes from the unscaled name, so a second amount
+		// ("ovos + 2 gemas") never splits one item by scale; the name shows it scaled.
 		const key = ingredientKey(p.name, p.unit);
+		const name = scaleNameAmounts(p.name, f, nameOptions);
 		const quantity = p.quantity === null ? null : roundQuantity(p.quantity * f);
 		const prev = byKey.get(key);
-		if (prev) prev.quantity = sumQuantities(prev.quantity, quantity);
-		else byKey.set(key, { key, name: p.name, unit: p.unit, quantity });
+		if (prev) {
+			prev.quantity = sumQuantities(prev.quantity, quantity);
+			prev.name = sumNameAmounts(prev.name, name, nameOptions);
+		} else byKey.set(key, { key, name, unit: p.unit, quantity });
 	}
 	return [...byKey.values()];
 }
@@ -115,11 +128,13 @@ export function consolidateGrocery(
 ): GroceryItem[] {
 	const byKey = new Map<string, GroceryItem>();
 	const overrides = new Map<string, string>();
+	const nameOptions = nameAmountOptions(options.locale);
 	for (const c of contributions) {
 		if (c.categoryOverride && !overrides.has(c.key)) overrides.set(c.key, c.categoryOverride);
 		const item = byKey.get(c.key);
 		if (item) {
 			item.quantity = sumQuantities(item.quantity, c.quantity);
+			item.name = sumNameAmounts(item.name, c.name, nameOptions);
 			item.sources.push(sourceOf(c));
 			continue;
 		}

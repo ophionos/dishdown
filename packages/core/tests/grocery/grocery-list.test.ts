@@ -36,6 +36,7 @@ function row(
 }
 const recipe = (title: string) => ({ kind: "recipe", path: `${title}.md`, title }) as const;
 const NO_CHECKS = new Map<string, GroceryCheck>();
+const PT_LIST = { locale: "pt-PT" };
 
 describe("sumQuantities (the plugin's merge rule)", () => {
 	it("adds two amounts and keeps the one that exists", () => {
@@ -54,7 +55,7 @@ describe("recipeContributionLines", () => {
 	const LF = "# Bolo\n\n---\n\n- *2* ovos\n- *200 g* farinha\n- 1 ovos\n- Sal q.b.\n\n---\n\n1. Misturar.\n";
 
 	it("scales, skips nothing with a name, and adds up one key within a recipe", () => {
-		const lines = recipeContributionLines(parsedLines(LF), 1.5);
+		const lines = recipeContributionLines(parsedLines(LF), 1.5, PT_LIST);
 		const byKey = Object.fromEntries(lines.map((l) => [l.name, l.quantity]));
 		expect(byKey["ovos"]).toBe(4.5); // (2 + 1) * 1.5
 		expect(byKey["farinha"]).toBe(300);
@@ -63,13 +64,53 @@ describe("recipeContributionLines", () => {
 
 	it("reads a CRLF recipe the same as LF", () => {
 		const crlf = LF.replace(/\n/g, "\r\n");
-		expect(recipeContributionLines(parsedLines(crlf), 1)).toEqual(recipeContributionLines(parsedLines(LF), 1));
-		expect(recipeContributionLines(parsedLines(crlf), 1).length).toBeGreaterThan(0);
+		expect(recipeContributionLines(parsedLines(crlf), 1, PT_LIST)).toEqual(recipeContributionLines(parsedLines(LF), 1, PT_LIST));
+		expect(recipeContributionLines(parsedLines(crlf), 1, PT_LIST).length).toBeGreaterThan(0);
 	});
 
 	it("treats a bad factor as 1", () => {
-		const a = recipeContributionLines(parsedLines(LF), 0);
-		expect(a).toEqual(recipeContributionLines(parsedLines(LF), 1));
+		const a = recipeContributionLines(parsedLines(LF), 0, PT_LIST);
+		expect(a).toEqual(recipeContributionLines(parsedLines(LF), 1, PT_LIST));
+	});
+});
+
+describe("a line with two amounts on the list (#1)", () => {
+	const BODY = "# Bolo\n\n---\n\n- 6 ovos + 2 gemas\n- sal e 2 folhas de louro\n- 1 kg batatas + 500 g cenouras\n\n---\n\n1. Misturar.\n";
+
+	it("scales the second amount in the name and keeps the key of the unscaled name", () => {
+		const at1 = recipeContributionLines(parsedLines(BODY), 1, PT_LIST);
+		const at2 = recipeContributionLines(parsedLines(BODY), 2, PT_LIST);
+		expect(at2.map((l) => l.key)).toEqual(at1.map((l) => l.key));
+		expect(at2.map((l) => [l.name, l.quantity])).toEqual([
+			["ovos + 4 gemas", 12],
+			["sal e 4 folhas de louro", null],
+			["batatas + 1000 g cenouras", 2],
+		]);
+		expect(at1.map((l) => l.name)).toEqual(["ovos + 2 gemas", "sal e 2 folhas de louro", "batatas + 500 g cenouras"]);
+	});
+
+	it("reads a CRLF recipe the same as LF", () => {
+		const crlf = BODY.replace(/\n/g, "\r\n");
+		expect(recipeContributionLines(parsedLines(crlf), 2, PT_LIST)).toEqual(recipeContributionLines(parsedLines(BODY), 2, PT_LIST));
+	});
+
+	it("adds up the second amounts of one key within a recipe", () => {
+		const lines = recipeContributionLines(parsedLines("# B\n\n---\n\n- 6 ovos + 2 gemas\n- 2 ovos + 2 gemas\n"), 1.5, PT_LIST);
+		expect(lines.map((l) => [l.name, l.quantity])).toEqual([["ovos + 6 gemas", 12]]);
+	});
+
+	it("adds up the second amounts of merged rows, and keeps the first name when the rest differs", () => {
+		const [at2] = recipeContributionLines(parsedLines(BODY), 2, PT_LIST);
+		const [at1] = recipeContributionLines(parsedLines(BODY), 1, PT_LIST);
+		const asRow = (l: typeof at1, title: string): GroceryContribution => ({
+			id: String(++nextId), source: recipe(title), key: l!.key, name: l!.name, unit: l!.unit, quantity: l!.quantity, categoryOverride: null,
+		});
+		const items = consolidateGrocery([asRow(at2, "Bolo"), asRow(at1, "Pudim")], NO_CHECKS, PT_LIST);
+		expect(items).toHaveLength(1);
+		expect([items[0]!.name, items[0]!.quantity]).toEqual(["ovos + 6 gemas", 18]);
+		// A manual row of one key with no second amount: the recipe's name stays.
+		const manual: GroceryContribution = { ...asRow(at1, "x"), source: { kind: "manual" }, name: "Ovos + gemas" };
+		expect(consolidateGrocery([asRow(at2, "Bolo"), manual], NO_CHECKS, PT_LIST)[0]!.name).toBe("ovos + 4 gemas");
 	});
 });
 
