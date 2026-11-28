@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatMinutes } from '@dishdown/core';
 	import type { GalleryCard } from '#lib/recipe-types.ts';
+	import { cardTime } from '#lib/client/card-time.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -15,17 +16,24 @@
 		[...recipe.title].reduce((h, ch) => (h * 31 + ch.codePointAt(0)!) % 360, 17)
 	);
 	const initial = $derived([...recipe.title.trim()][0]?.toLocaleUpperCase(lang) ?? '?');
+	const time = $derived(cardTime(recipe.meta.times));
+	/** The image URL that failed to load. A new URL (after an edit) is tried again. */
+	let failedImage = $state<string | null>(null);
+	const showImage = $derived(recipe.image !== null && recipe.image !== failedImage);
 </script>
 
 <article class="card" {lang}>
 	<div class="media">
-		{#if recipe.image}
+		{#if showImage && recipe.image}
+			<!-- A URL that does not load shows the placeholder (issue #18). Svelte replays an
+			     error that fired before hydration. -->
 			<img
 				src={recipe.image}
 				alt=""
 				loading="lazy"
 				decoding="async"
 				referrerpolicy={external ? 'no-referrer' : undefined}
+				onerror={() => (failedImage = recipe.image)}
 			/>
 		{:else}
 			<div class="placeholder" style:--hue={hue} aria-hidden="true">
@@ -40,8 +48,8 @@
 		<h2 class="title"><a href={recipe.href}>{recipe.title}</a></h2>
 		<!-- The card's `lang` is the recipe locale; the hidden labels are UI text. -->
 		<div class="meta">
-			{#if recipe.totalTime}
-				<span class="time"><Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.totalTime}</span>{formatMinutes(recipe.totalTime)}</span>
+			{#if time}
+				<span class="time"><Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes[`${time.kind}Time`]}</span>{formatMinutes(time.minutes)}</span>
 			{/if}
 			{#if recipe.servings}
 				<span class="time"><Icon name="users" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.servings}</span>{recipe.servings}</span>

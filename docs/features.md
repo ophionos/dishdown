@@ -5,7 +5,9 @@ The README has the short list. This page describes each part as it works today.
 ## Recipes
 
 - A recipe gallery with search, tag and folder filters, and sorting, as a grid or a
-  compact list.
+  compact list. A card shows the total time (prep + cook when the note has no total),
+  else the prep or cook time alone. A card whose image does not load shows the
+  placeholder.
 - A recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
   ingredient checkboxes. The scaler changes every amount in a line ("6 ovos + 2 gemas"
   becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item,

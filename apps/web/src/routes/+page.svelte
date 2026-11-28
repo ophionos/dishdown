@@ -8,6 +8,7 @@
 	} from '#lib/client/recipe-view-mode.ts';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
+	import { cardTime } from '#lib/client/card-time.ts';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import {
@@ -191,13 +192,14 @@
 			{#if viewMode === 'list'}
 				<ul class="rows" lang={data.locale}>
 					{#each results as recipe (recipe.slug)}
+						{@const time = cardTime(recipe.meta.times)}
 						<li>
 							<a class="row" href={recipe.href}>
 								<span class="row-title">{recipe.title}</span>
 								<!-- The cells are always there (empty when unknown), so the columns line up. -->
 								<span class="row-folder">{recipe.folder}</span>
 								<span class="row-time">
-									{#if recipe.totalTime}<Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.totalTime}</span>{formatMinutes(recipe.totalTime)}{/if}
+									{#if time}<Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes[`${time.kind}Time`]}</span>{formatMinutes(time.minutes)}{/if}
 								</span>
 								<span class="row-last">
 									{#if recipe.meta.lastMade}<span class="row-last-label" lang={currentLanguage()}>{t().recipes.lastMade}</span> {recipe.meta.lastMade}{/if}
