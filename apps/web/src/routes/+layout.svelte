@@ -80,10 +80,10 @@
 	<div class="header-inner">
 		<svelte:element this={shared ? 'div' : 'a'} class="brand" href={shared ? undefined : '/'}>
 			<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-				<circle cx="16" cy="17" r="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
-				<circle cx="16" cy="17" r="7" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.6" />
-				<path d="M16 3v4" stroke="var(--herb)" stroke-width="2.5" stroke-linecap="round" />
-				<path d="M16 6c2-3 5-3 6-2-1 2-3 3-6 2z" fill="var(--herb)" />
+				<!-- A plate with the Markdown "#" (issue #22). static/icon.svg is the same mark without the inner ring. -->
+				<circle cx="16" cy="16" r="13.1" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+				<circle cx="16" cy="16" r="9.2" fill="none" stroke="var(--accent)" stroke-width="1" />
+				<path d="M14 11.8v8.4M18 11.8v8.4M11.8 14h8.4M11.8 18h8.4" fill="none" stroke="var(--accent)" stroke-width="2.1" stroke-linecap="round" />
 			</svg>
 			<span class="brand-name">Dishdown<span class="brand-sep">:</span></span>
 			<span class="brand-sub">Redom Kitchen</span>
