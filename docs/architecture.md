@@ -229,7 +229,9 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 - Bind to localhost or a private Docker network, and publish with `tailscale serve`.
   That is also what makes `header` mode safe.
 - No workflow publishes on a tag. A versioned image comes from a manual run of
-  `image.yml`.
+  `image.yml`, which then creates the tag `v<version>` and the GitHub release (#29).
+  The run stops before the build when the version is not the one in `package.json`, or
+  when the tag exists. A release is created only after its image is pushed.
 
 ## Decisions that differ from the plugin
 

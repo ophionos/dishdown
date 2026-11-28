@@ -21,7 +21,8 @@ general instructions. This file holds only what the Pi deploy needs.
 - Docker Engine with the Compose plugin (`docker compose version`), and Tailscale signed
   in (`tailscale status`).
 - The `Image` workflow on GitHub must have a green run on `main`. For a release, run it
-  by hand from `main` with a version (for example `0.1.0`).
+  by hand from `main` with the version in `package.json` (for example `0.1.0`). That run
+  also creates the tag and the GitHub release.
 - Never read or write `<live-vault>` from a Claude session. The user decides
   which folder to copy and runs or approves the copy.
 

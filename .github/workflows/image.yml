@@ -4,8 +4,10 @@ name: Image
 # then pushes to ghcr.io/ophionos/dishdown.
 #
 # - After CI passes on main: pushes :main and :sha-<short>.
-# - Run by hand ("Run workflow", from main) with a version: also pushes :<version>
-#   and :latest. There is no tag trigger, so `npm version` never publishes anything.
+# - Run by hand ("Run workflow", from main) with a version: pushes :<version> and
+#   :latest, then creates the tag v<version> and the GitHub release (the `release`
+#   job). The version must be the one in package.json, and the tag must not exist.
+#   There is no tag trigger, so a pushed tag or `npm version` publishes nothing.
 
 on:
   workflow_run:
@@ -39,6 +41,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - name: Check the version
         if: github.event_name == 'workflow_dispatch'
@@ -54,6 +58,23 @@ jobs:
         with:
           # workflow_run starts on the default branch head: build the commit CI checked.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # Before the build, so a wrong version costs no build time. 0.1.1 once had an
+      # image but no tag and no release (#29).
+      - name: Check the version against package.json and the tags
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          if [ "$PACKAGE_VERSION" != "$VERSION" ]; then
+            echo "package.json has version $PACKAGE_VERSION, not $VERSION. Merge the version change first."
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            echo "The tag v$VERSION already exists."
+            exit 1
+          fi
 
       - uses: docker/setup-qemu-action@v4
         with:
@@ -125,3 +146,29 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+
+  # Only after the image is pushed: a release always has its image.
+  release:
+    needs: image
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ needs.image.outputs.sha }}
+        run: |
+          # A pre-release version (1.0.0-rc.1) is never marked Latest.
+          if [[ "$VERSION" == *-* ]]; then
+            FLAGS=(--prerelease --latest=false)
+          else
+            FLAGS=(--latest)
+          fi
+          NOTES=$(printf 'Image:\n\n```\nghcr.io/ophionos/dishdown:%s\n```\n' "$VERSION")
+          gh release create "v$VERSION" --target "$SHA" --title "Dishdown $VERSION" \
+            --generate-notes --notes "$NOTES" "${FLAGS[@]}"
