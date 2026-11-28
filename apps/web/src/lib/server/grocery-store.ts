@@ -231,7 +231,7 @@ export class GroceryStore {
 					// Sent before and applied: the answer is the current list.
 					if (!claimRequest(this.db, op.requestId)) return;
 					const parsed = parseIngredientLine(op.text, ingredientParserOptions(this.settings));
-					if (!parsed?.name) throw new ListOpError('itemNameMissing', 'Write an item name, for example "2 kg batatas".');
+					if (!parsed?.name) throw new ListOpError('itemNameMissing', 'Write an item name, for example "2 kg potatoes".');
 					this.db
 						.prepare(
 							`INSERT INTO grocery_contribution (source_kind, key, name, unit, quantity, created_at, created_by)

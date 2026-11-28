@@ -9,16 +9,25 @@ meal plan, a merged shopping list that works offline, and import from recipe sit
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/gallery.png" alt="The recipe gallery with search, tag filters and five recipe cards"></td>
-    <td width="50%"><img src="docs/screenshots/plan.png" alt="The meal plan for one week, with lunch time windows, a Redom dinner and its leftovers the next day"></td>
+    <td width="50%"><img src="docs/screenshots/gallery.png" alt="The recipe gallery with search, tag filters and five recipe cards with photos"></td>
+    <td width="50%"><img src="docs/screenshots/gallery-list.png" alt="The recipe gallery as a list, with favourite, time, servings, rating and tags for each recipe"></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/recipe.png" width="300" alt="A recipe page on a phone, with times, nutrition, cook count and the servings scaler"></td>
-    <td align="center"><img src="docs/screenshots/list.png" width="300" alt="The shopping list on a phone in the dark theme, grouped by aisle, with checked items"></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/plan.png" width="70%" alt="The meal plan for one week, with lunch time windows and a Redom dinner"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/recipe.png" width="300" alt="A recipe page on a phone, with times, rating, nutrition and cook count"></td>
+    <td align="center"><img src="docs/screenshots/list.png" width="300" alt="The shopping list on a phone, grouped by aisle, with checked items"></td>
   </tr>
 </table>
 
-*Screenshots from the English example recipes in [`examples/en`](examples/en).*
+*Screenshots in the dark theme, from the English example recipes in [`examples/en`](examples/en)
+with a week of plan entries. The photos are CC0 from Wikimedia Commons:
+[curry](https://commons.wikimedia.org/wiki/File:Chicken_curry_Trivandrum.jpg),
+[lentil soup](https://commons.wikimedia.org/wiki/File:Homemade_Lentil_Soup_-_Lavash_2025-02-10.jpg),
+[lemon cake](https://commons.wikimedia.org/wiki/File:Lemon_Cake_-_Olea_2025-08-17.jpg),
+[pasta salad](https://commons.wikimedia.org/wiki/File:Picnic_Pasta_Salad.jpg),
+[rice](https://commons.wikimedia.org/wiki/File:Bowl_of_white_rice_02.jpg).*
 
 **Dishdown** is dish + Markdown. **Redom Kitchen** is a Portuguese play on words:
 *(Re)stos de (On)tem*, "yesterday's leftovers", said quickly, sounds like "Redom".

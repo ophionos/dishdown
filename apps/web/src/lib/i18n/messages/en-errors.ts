@@ -39,7 +39,7 @@ const area = {
 			p.count === 1 ? 'One meal uses this meal type. Move or remove it first.' : `${p.count} meals use this meal type. Move or remove them first.`,
 		planRecipeMissing:
 			'The recipe file of this meal is missing (deleted or renamed outside Dishdown). Nothing was changed: its shopping list items cannot be computed again.',
-		itemNameMissing: 'Write an item name, for example "2 kg batatas".',
+		itemNameMissing: 'Write an item name, for example "2 kg potatoes".',
 		undoExpired: 'It is too late to undo this.',
 		modeUnknown: 'Unknown suggester mode.',
 		builtInModeDelete: 'A built-in mode cannot be deleted. Reset it instead.',
