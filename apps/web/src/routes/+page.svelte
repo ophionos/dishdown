@@ -53,6 +53,9 @@
 		SORT_OPTIONS.filter((o) => o.field !== 'rating' || data.recipes.some((r) => r.rating > 0))
 	);
 
+	/** Tags shown in a list row, as on a card; the rest is a "+n" chip. */
+	const MAX_ROW_TAGS = 3;
+
 	let urlTimer: ReturnType<typeof setTimeout> | null = null;
 
 	// The server always renders the grid; the stored mode applies after mount (hydration).
@@ -193,16 +196,30 @@
 				<ul class="rows" lang={data.locale}>
 					{#each results as recipe (recipe.slug)}
 						{@const time = cardTime(recipe.meta.times)}
+						{@const shownTags = recipe.tags.slice(0, MAX_ROW_TAGS)}
 						<li>
 							<a class="row" href={recipe.href}>
-								<span class="row-title">{recipe.title}</span>
-								<!-- The cells are always there (empty when unknown), so the columns line up. -->
-								<span class="row-folder">{recipe.folder}</span>
-								<span class="row-time">
+								<span class="row-title">
+									{#if recipe.meta.favorite}<span class="row-fav" title={t().recipes.favourite} lang={currentLanguage()}><Icon name="heart" filled /><span class="visually-hidden">{t().recipes.favourite}</span></span>{/if}
+									{recipe.title}
+								</span>
+								<!-- The cells are always there (empty when unknown), so the columns line up.
+								     The hidden labels are UI text; the list's `lang` is the recipe locale. -->
+								<span class="row-meta">
 									{#if time}<Icon name="clock" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes[`${time.kind}Time`]}</span>{formatMinutes(time.minutes)}{/if}
 								</span>
-								<span class="row-last">
-									{#if recipe.meta.lastMade}<span class="row-last-label" lang={currentLanguage()}>{t().recipes.lastMade}</span> {recipe.meta.lastMade}{/if}
+								<span class="row-meta">
+									{#if recipe.servings}<Icon name="users" /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.servings}</span>{recipe.servings}{/if}
+								</span>
+								<span class="row-meta row-rating">
+									{#if recipe.rating > 0}<Icon name="star" filled /> <span class="visually-hidden" lang={currentLanguage()}>{t().recipes.rating}</span>{recipe.rating}/5{/if}
+								</span>
+								<span class="row-tags">
+									{#if shownTags.length > 0}
+										<span class="visually-hidden" lang={currentLanguage()}>{t().recipes.tags}</span>
+										{#each shownTags as tag (tag)}<span class="chip">{tag}</span>{/each}
+										{#if recipe.tags.length > shownTags.length}<span class="chip more">+{recipe.tags.length - shownTags.length}</span>{/if}
+									{/if}
 								</span>
 							</a>
 						</li>
@@ -378,13 +395,14 @@
 		overflow-wrap: anywhere;
 	}
 
-	.row-folder,
-	.row-last {
-		color: var(--text-muted);
-		font-size: 0.9rem;
+	.row-fav {
+		display: none;
+		margin-right: 0.35rem;
+		color: var(--done);
+		vertical-align: -0.1em;
 	}
 
-	.row-time {
+	.row-meta {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3rem;
@@ -393,10 +411,37 @@
 		white-space: nowrap;
 	}
 
+	/* A phone shows the title, time and servings only (issue #24). */
+	.row-rating,
+	.row-tags {
+		display: none;
+	}
+
+	.row-tags {
+		gap: 0.3rem;
+		max-width: 18rem;
+		overflow: hidden;
+	}
+
+	.chip {
+		flex: none;
+		padding: 0.1rem 0.55rem;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--text-muted);
+		font-size: 0.78rem;
+		font-weight: 550;
+		white-space: nowrap;
+	}
+
+	.chip.more {
+		background: transparent;
+	}
+
 	/* Wider than a phone: one grid for all rows (subgrid), so each column is as
 	   wide as its widest value and an empty column takes no room. Fixed flex
-	   widths wrapped titles on a tablet next to an empty "last made" column
-	   (UX pass, 2026-11-28). */
+	   widths wrapped titles on a tablet next to an empty column (UX pass,
+	   2026-11-28). The tags column comes only on wide screens. */
 	@media (min-width: 30.01rem) {
 		.rows {
 			display: grid;
@@ -409,26 +454,26 @@
 			grid-column: 1 / -1;
 			display: grid;
 			grid-template-columns: subgrid;
+			align-items: center;
 			gap: 0 1.25rem;
 		}
 
-		.row-folder {
-			max-width: 12rem;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
+		.row-fav {
+			display: inline;
 		}
 
-		.row-last {
-			text-align: right;
+		.row-rating {
+			display: inline-flex;
+		}
+	}
+
+	@media (min-width: 48.01rem) {
+		.rows {
+			grid-template-columns: minmax(0, 1fr) repeat(4, auto);
 		}
 
-		.row-last-label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
+		.row-tags {
+			display: flex;
 		}
 	}
 

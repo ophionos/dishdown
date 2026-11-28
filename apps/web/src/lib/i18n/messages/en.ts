@@ -103,7 +103,6 @@ const en = {
 		totalTime: 'Total time',
 		prepTime: 'Prep time',
 		cookTime: 'Cook time',
-		lastMade: 'Last made',
 		servings: 'Servings',
 		rating: 'Rating',
 		favourite: 'Favourite',
