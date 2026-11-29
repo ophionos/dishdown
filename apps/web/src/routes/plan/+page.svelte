@@ -7,6 +7,7 @@
 		formatPlanDate,
 		formatTimeWindow,
 		makeTimeWindow,
+		mealPortions,
 		todayPlanDate,
 		type TimeWindow
 	} from '@dishdown/core';
@@ -511,6 +512,20 @@
 						{/if}
 						<button type="button" class="btn small" disabled={busy} onclick={() => saveRedom(e)}>{t().plan.save}</button>
 					</div>
+					{#if editRedom && isScaleInRange(editScale) && editPortions > 0 && editPortions <= 100}
+						{@const split = mealPortions(e.recipe.servings, e.recipe.multiplier, editScale, editPortions)}
+						<p class="hint">
+							{#if split}
+								{t().plan.redomSplit(
+									formatNumber(split.eaten, currentLanguage()),
+									formatNumber(split.extra, currentLanguage()),
+									formatNumber(split.total, currentLanguage())
+								)}
+							{:else}
+								{t().plan.redomNoServings}
+							{/if}
+						</p>
+					{/if}
 					<p class="hint">{t().plan.redomHelp}</p>
 				{/if}
 				<div class="field-row">

@@ -136,14 +136,18 @@ The README has the short list. This page describes each part as it works today.
   The default also counts for the "too long" warning, the suggestions, the calendar feed
   and the API. A day can set its own time or "not at home"; "Clear" on that day goes
   back to the default. A default is always a time, never "not at home".
-- A "Redom" meal makes extra portions. Its leftovers entry goes to the first free meal
-  after it, up to the end of the next day (a lunch feeds the same day's dinner). A free
+- A "Redom" meal makes extra portions. The extra portions are absolute: "Redom +2"
+  means 2 portions at any scale, and the scale does not multiply them. Its leftovers
+  entry goes to the first free meal after it, up to the end of the next day (a lunch
+  feeds the same day's dinner). A free
   meal has nothing planned, is not "not at home", and is of a meal type marked "Takes
   leftovers" (all types by default). With no free meal, the leftovers go to the
   unscheduled queue. Moving the Redom meal, or marking the leftovers' meal "not at home",
   places them again.
 - A meal's editor shows the recipe's servings next to the scale, and the servings at the
-  new scale.
+  new scale. With Redom on, it also shows the split: eaten at the meal, leftovers, and
+  cooked in total (for example 8 + 2 = 10 at servings 4, scale 2, 2 extra). A recipe
+  with no servings value is doubled by Redom, and the editor says so.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
 - Calendar feed: `/settings` makes a private address (`/feed/<token>.ics`) that a phone

@@ -67,6 +67,9 @@ const area = {
 		redomCheck: 'Redom: make extra for leftovers',
 		redomHelp:
 			'The leftovers go to the next free meal, up to the end of the next day, in a meal type that takes leftovers. If no meal is free, they go to the queue.',
+		redomSplit: (eaten: string, extra: string, total: string) =>
+			`Eaten at this meal: ${eaten} · Leftovers: ${extra} · Cooked in total: ${total}.`,
+		redomNoServings: 'The recipe has no servings value, so Redom doubles the meal.',
 		extraPortions: 'Extra portions',
 		extraPortionsRange: 'The extra portions must be above 0 and at most 100.',
 		save: 'Save',

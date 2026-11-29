@@ -100,12 +100,37 @@ export function fitTimeWindow(totalMinutes: number | null, window: TimeWindow | 
 }
 
 /**
- * The factor a Redom ("make extra") applies to a meal: (servings + extra) /
- * servings. Without a servings value it doubles the meal. Extra portions of 0
- * or less mean no Redom (factor 1).
+ * The list factor of a planned meal. The extra portions of a Redom ("make
+ * extra") are absolute: the note multiplier and the scale do not multiply
+ * them. Factor = multiplier * scale + extra / servings. Without a servings
+ * value a Redom doubles the scaled meal. Extra portions of 0 or less, or null,
+ * mean no Redom. A multiplier that is not above 0 counts as 1.
  */
-export function redomFactor(servings: number | null, extraPortions: number | null): number {
-	if (extraPortions === null || !(extraPortions > 0)) return 1;
-	if (servings === null || !(servings > 0)) return 2;
-	return (servings + extraPortions) / servings;
+export function mealFactor(
+	multiplier: number,
+	scale: number,
+	servings: number | null,
+	extraPortions: number | null,
+): number {
+	const base = (multiplier > 0 ? multiplier : 1) * scale;
+	if (extraPortions === null || !(extraPortions > 0)) return base;
+	if (servings === null || !(servings > 0)) return base * 2;
+	return base + extraPortions / servings;
+}
+
+/**
+ * The portions of a meal that the editor shows: eaten at the meal
+ * (servings * multiplier * scale), the extra portions for leftovers, and the
+ * total cooked. Null without a servings value.
+ */
+export function mealPortions(
+	servings: number | null,
+	multiplier: number,
+	scale: number,
+	extraPortions: number | null,
+): { eaten: number; extra: number; total: number } | null {
+	if (servings === null || !(servings > 0)) return null;
+	const eaten = servings * (multiplier > 0 ? multiplier : 1) * scale;
+	const extra = extraPortions !== null && extraPortions > 0 ? extraPortions : 0;
+	return { eaten, extra, total: eaten + extra };
 }
