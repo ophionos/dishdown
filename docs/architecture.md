@@ -66,7 +66,8 @@ URL, PWA label). Use "Dishdown: Redom Kitchen" only for display. "Redom" is *(Re
   recipes/**/*.md   the source of truth, one recipe per file
   images/           recipe images, cook photos (cooked/), imported images (imported/)
   trash/            deleted notes, as trash/<time>/<path>
-  dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares
+  dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares,
+                    access tokens
 ```
 
 One volume (`/data`) is the full backup.
@@ -209,6 +210,14 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   a lockout would lock out the household. A wrong password answers after 1 s.
 - **Share links and `/health` need no login.** A share link exposes one recipe and only
   the images it refers to. It leaves out the cook history, ratings and the note's path.
+- **Access tokens** (`access_token`, one table with a scope per token) work in all three
+  modes, also in `header` mode without a trusted proxy: the token is the credential. The
+  check is in the one `handle`. A token opens only its own scope: `plan:feed` opens only
+  `/feed/<token>.ics` (the token is in the path, stored plain so `/settings` can show the
+  address again), and `api` (#40) only the API (`Authorization: Bearer`, stored as a
+  SHA-256, shown once). Every token is found by its SHA-256. An unknown, revoked or
+  wrong-scope token on `/feed/` gets a 404. Revoke deletes the row. The service worker
+  never handles `/feed/`.
 - **Check-offs and cook history keep a user id** when the mode has one.
 - **One household.** Multiple households and `oidc` are not built.
 

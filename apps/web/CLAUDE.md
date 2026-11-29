@@ -111,6 +111,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   in Node.
 - The 401 and 403 answers are plain text from `auth-answer.ts`, in the language of the
   pages (cookie, else `DISHDOWN_LANGUAGE`). A refusal carries a `reason`, not a text.
+- Access tokens (`access-token-store.ts`, `#lib/access-token-types.ts`): `handle` checks a
+  `/feed/` path itself with `tokens.verify(token, 'plan:feed')` before `auth.check`, and
+  sets `locals.feedToken`; the feed route (`routes/feed/[file]`) needs it. Any failure is
+  a 404. The `.ics` is built by `ical.ts` (floating local times, CRLF, folded lines).
 - Public paths: `isPublicPath` (`/s/...`, `/health`). Build assets and `static/` are
   served before `handle`, and in vite dev they never reach the hook.
 - A change of the signed-in user clears the `dishdown-pages-*` caches and the check-off

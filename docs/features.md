@@ -85,6 +85,12 @@ The README has the short list. This page describes each part as it works today.
   new scale.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
+- Calendar feed: `/settings` makes a private address (`/feed/<token>.ics`) that a phone
+  or desktop calendar subscribes to. It has the meals of the last 4 weeks and all
+  future meals. A meal with a time window is a timed event; one without is an all-day
+  event named "<meal type>: <title>". Leftovers appear as "<meal type>: Leftovers:
+  <title>"; "not at home" meals do not. A recipe meal links to its page. The address
+  works without a login, in every auth mode, until it is revoked.
 - "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
   recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
   the `favorite` field. Recipes longer than that meal's time window are left out.

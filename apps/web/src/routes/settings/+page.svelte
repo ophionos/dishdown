@@ -8,6 +8,7 @@
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ShareLinks from '#lib/components/ShareLinks.svelte';
+	import FeedTokens from '#lib/components/FeedTokens.svelte';
 	import { applyTheme, themeChoice } from '#lib/client/theme.svelte.ts';
 	import { THEMES } from '#lib/theme.ts';
 	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
@@ -213,6 +214,12 @@
 		<h2 id="shares-title">{t().settings.shares}</h2>
 		<p class="intro">{t().settings.sharesIntro}</p>
 		<ShareLinks slug={null} links={data.shares} />
+	</section>
+
+	<section aria-labelledby="feed-title">
+		<h2 id="feed-title">{t().settings.feed}</h2>
+		<p class="intro">{t().settings.feedIntro}</p>
+		<FeedTokens tokens={data.feedTokens} />
 	</section>
 </div>
 

@@ -20,6 +20,11 @@ declare global {
 			 * `header` mode, null in `none` and `basic` and on public paths.
 			 */
 			userId: string | null;
+			/**
+			 * Set by `handle` only on a calendar feed request (`/feed/<token>.ics`)
+			 * whose token is a valid `plan:feed` token. The feed route needs it.
+			 */
+			feedToken?: import('#lib/access-token-types.ts').AccessTokenView;
 		}
 		// interface PageData {}
 		// interface PageState {}

@@ -46,6 +46,9 @@ export const ERROR_CODES = [
 	// Share links.
 	'tooManyShares',
 	'shareGone',
+	// Access tokens (the calendar feed, the API).
+	'tooManyTokens',
+	'tokenGone',
 	// Import from a web address or text.
 	'importUrlMissing',
 	'importTextMissing',

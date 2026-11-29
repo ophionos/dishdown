@@ -47,6 +47,8 @@ const area = {
 		tooManyShares: (p: { max: number }) =>
 			`A recipe can have at most ${p.max} share ${plural('en', p.max, { one: 'link', other: 'links' })}. Revoke one first.`,
 		shareGone: 'This share link does not exist or is no longer active.',
+		tooManyTokens: (p: { max: number }) => `There can be at most ${p.max} of these. Revoke one first.`,
+		tokenGone: 'This address does not exist any more.',
 		importUrlMissing: 'Enter a web address.',
 		importTextMissing: 'Paste the recipe text first.',
 		importTextTooLong: 'The text is too long.',
