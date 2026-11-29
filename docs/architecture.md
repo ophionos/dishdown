@@ -212,6 +212,30 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   that holds one. A note renamed outside Dishdown is followed when exactly one
   unreferenced note has the missing note's SHA-256. Nothing is matched by title.
 
+## Nutrition estimates
+
+Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:convert`.
+
+- **One nutrient definition for every source.** Energy is always recalculated from the
+  macros with the EU 1169/2011 factors (4 carbohydrate, 4 protein, 9 fat, 2 fibre), never
+  read from the table. Carbohydrate is available carbohydrate (USDA: 1005 − 1079, not
+  below 0). Protein is N × 6.25 (CIQUAL: the "crude" column, not the Jones factors). Salt
+  is given, else sodium × 2.5. Alcohol, polyols and organic acids are not counted, so
+  drinks with alcohol read low.
+- **Unknown is not zero.** `-`, an empty cell and a missing USDA row are null; `traces`
+  and `< x` are 0. An estimate counts only lines with an amount, grams and a food; it
+  lists every other line, and names the nutrients that a counted line does not have.
+- **Shipped and converter-only sources, because of the licences.** USDA SR Legacy (CC0) is
+  shipped as `apps/web/src/lib/server/nutrition/data/usda-sr.json`, made by the converter
+  from a pinned file (`SOURCES.md` has the checksums). INSA is "all rights reserved":
+  converter only, on the user's own download, and its attribution line with the version
+  is shown wherever its data is shown. CIQUAL (CC BY 4.0 on Zenodo) is converter only
+  until its licence is confirmed on an official ANSES page.
+- **Tables are loaded only for an estimate**, never at startup: SR Legacy is about 1.7 MB.
+- **The converter calls core.** The script only reads, unzips and writes; the readers and
+  the normalisers are in core with their tests. Node loads them by type stripping, so the
+  files in `nutrition/` import each other with a `.ts` extension.
+
 ## Authentication
 
 One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
