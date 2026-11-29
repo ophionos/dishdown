@@ -983,7 +983,17 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-l);
 		background: var(--surface);
-		overflow: hidden;
+	}
+
+	/* No overflow: hidden here: it would clip the recipe suggestions (#67). The
+	   children that paint a background round their own corners instead. */
+	.day > :first-child {
+		border-radius: calc(var(--radius-l) - 1px) calc(var(--radius-l) - 1px) 0 0;
+	}
+
+	.day > :last-child {
+		border-bottom-left-radius: calc(var(--radius-l) - 1px);
+		border-bottom-right-radius: calc(var(--radius-l) - 1px);
 	}
 
 	.day.today {
