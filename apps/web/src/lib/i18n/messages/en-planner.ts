@@ -149,6 +149,7 @@ const area = {
 		plannedMeals: (n: number) => `${n} ${plural('en', n, { one: 'planned meal', other: 'planned meals' })}`,
 		remove: 'Remove',
 		recipesOnList: 'Recipes on this list',
+		opensInNewTab: 'Opens in a new tab',
 		missingNote: '(no longer in the recipes folder)',
 		items: (n: number) => `${n} ${plural('en', n, { one: 'item', other: 'items' })}`,
 		removeRecipe: (title: string) => `Remove ${title} from the list`,

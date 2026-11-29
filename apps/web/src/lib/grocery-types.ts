@@ -40,6 +40,12 @@ export interface GroceryListData {
 	/** Recipes added from a recipe page. Planned meals are in `plan`. */
 	recipes: ListRecipe[];
 	plan: ListPlanSummary;
+	/**
+	 * Recipe path -> the recipe's current slug, for every recipe path among the
+	 * item sources (recipe-page and plan rows) that is in the index. A note
+	 * that is gone has no entry: its name stays plain text.
+	 */
+	recipeSlugs: Record<string, string>;
 	/** Increases on every change while the server runs. */
 	revision: number;
 }

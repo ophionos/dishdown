@@ -471,3 +471,32 @@ describe('GroceryStore: the pantry (#33)', () => {
 		expect(store.list().items[0]?.pantry?.buyAnyway).toBe(false);
 	});
 });
+
+describe('GroceryStore: recipe slugs (#71)', () => {
+	let ctx: Awaited<ReturnType<typeof startNotesApp>>;
+
+	afterEach(() => ctx.cleanup());
+
+	it('maps the path of a recipe-page source and of a plan source to its slug', async () => {
+		ctx = await startNotesApp({
+			'Prato.md': note(['- *4* ovos']),
+			'Sopa.md': note(['- *2* cebolas'])
+		});
+		const [almoco] = ctx.app.plan.mealTypes();
+		ctx.app.grocery.apply({ op: 'setRecipe', slug: 'prato', scale: 1, keys: [ingredientKey('ovos', '')] }, null);
+		ctx.app.plan.apply({ op: 'addEntry', date: '2026-11-09', mealTypeId: almoco!.id, slug: 'sopa', label: null, scale: 1 }, null);
+		ctx.app.plan.apply({ op: 'addToList', from: '2026-11-09', to: '2026-11-09' }, null);
+		expect(ctx.app.grocery.list().recipeSlugs).toEqual({ 'Prato.md': 'prato', 'Sopa.md': 'sopa' });
+	});
+
+	it('has no entry for a note that is gone, and none for a manual item', async () => {
+		ctx = await startNotesApp({ 'Prato.md': note(['- *4* ovos']) });
+		ctx.app.grocery.apply({ op: 'setRecipe', slug: 'prato', scale: 1, keys: [ingredientKey('ovos', '')] }, null);
+		ctx.app.grocery.apply({ op: 'add', text: 'pão' }, null);
+		await rm(join(ctx.dir, 'recipes', 'Prato.md'));
+		await ctx.app.index.sync();
+		const list = ctx.app.grocery.list();
+		expect(list.recipeSlugs).toEqual({});
+		expect(list.items.some((i) => i.sources.some((s) => s.path === 'Prato.md'))).toBe(true);
+	});
+});

@@ -33,7 +33,7 @@
 	import { errorText } from '#lib/client/error-text.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
-	import { sourceText } from '#lib/client/list-sources.ts';
+	import { groupHref, sourceParts } from '#lib/client/list-sources.ts';
 	import { matchItems } from '#lib/client/item-match.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
@@ -281,8 +281,8 @@
 		}
 	}
 
-	function itemSourceText(item: GroceryListData['items'][number]): string {
-		return sourceText(item.sources, t().list.addedByHandLower);
+	function itemSourceParts(item: GroceryListData['items'][number]) {
+		return sourceParts(item.sources, t().list.addedByHandLower, list.recipeSlugs);
 	}
 
 	onMount(() => {
@@ -449,7 +449,12 @@
 					{#if grouping === 'recipe' && group.name === ''}
 						<span lang={currentLanguage()}>{t().list.addedByHand}</span>
 					{:else}
-						{group.name}
+						{@const href = grouping === 'recipe' ? groupHref(group.name, group.items, list.recipeSlugs) : null}
+						{#if href}
+							<a {href} target="_blank" rel="noopener" lang={list.locale} title={t().list.opensInNewTab}>{group.name}</a>
+						{:else}
+							{group.name}
+						{/if}
 					{/if}
 					<span class="count">{group.items.filter((i) => !i.checked).length}</span>
 				</h2>
@@ -475,7 +480,22 @@
 										<span class="badge warn">{t().list.unitsDiffer}</span>
 									{/if}
 									{#if grouping === 'category'}
-										<span class="sources">{itemSourceText(item)}</span>
+										<span class="sources">
+											{#each itemSourceParts(item) as part, i}
+												{#if i > 0}{' · '}{/if}
+												{#if part.href}
+													<a
+														href={part.href}
+														target="_blank"
+														rel="noopener"
+														lang={list.locale}
+														title={t().list.opensInNewTab}>{part.label}</a
+													>
+												{:else}
+													{part.label}
+												{/if}
+											{/each}
+										</span>
 									{/if}
 								</span>
 							</label>
@@ -589,8 +609,12 @@
 				{#each list.recipes as r (r.path)}
 					<li>
 						{#if r.slug}
-							<a href={r.scale === 1 ? `/recipes/${r.slug}` : `/recipes/${r.slug}?scale=${r.scale}`} lang={list.locale}
-								>{r.title}</a
+							<a
+								href={r.scale === 1 ? `/recipes/${r.slug}` : `/recipes/${r.slug}?scale=${r.scale}`}
+								target="_blank"
+								rel="noopener"
+								lang={list.locale}
+								title={t().list.opensInNewTab}>{r.title}</a
 							>
 						{:else}
 							<span lang={list.locale}>{r.title}</span> <span class="muted">{t().list.missingNote}</span>
@@ -867,6 +891,20 @@
 		font-size: 0.8rem;
 		color: var(--text-muted);
 		overflow-wrap: anywhere;
+	}
+
+	.sources a,
+	.group h2 a {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+		text-underline-offset: 0.15em;
+	}
+
+	.sources a:hover,
+	.group h2 a:hover {
+		color: var(--text);
+		text-decoration-color: currentColor;
 	}
 
 	.checked .name,

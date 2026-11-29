@@ -144,6 +144,7 @@ const area: typeof en = {
 		plannedMeals: (n: number) => `${n} ${plural('pt-PT', n, { one: 'refeição planeada', other: 'refeições planeadas' })}`,
 		remove: 'Remover',
 		recipesOnList: 'Receitas nesta lista',
+		opensInNewTab: 'Abre num separador novo',
 		missingNote: '(já não está na pasta das receitas)',
 		items: (n: number) => `${n} ${plural('pt-PT', n, { one: 'artigo', other: 'artigos' })}`,
 		removeRecipe: (title: string) => `Remover ${title} da lista`,
