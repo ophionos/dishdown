@@ -99,6 +99,11 @@ const area = {
 		moveTypeDown: (name: string) => `Move ${name} down`,
 		removeType: (name: string) => `Remove ${name}`,
 		takesLeftovers: 'Takes leftovers',
+		defaultTime: 'Default time',
+		defaultTimeFor: (name: string) => `Default time for ${name}`,
+		removeDefaultTime: 'Remove',
+		defaultTimeHelp:
+			'A day without its own time for a meal uses the meal type’s default time. “Clear” on a day goes back to the default.',
 		leftoversTypeHelp:
 			'Redom leftovers go to the next free meal after the Redom meal, up to the end of the next day, and only to meal types marked “Takes leftovers”. A free meal has nothing planned and is not marked “Not at home”.',
 		newMealType: 'New meal type'

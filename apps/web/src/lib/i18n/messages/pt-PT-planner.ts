@@ -94,6 +94,11 @@ const area: typeof en = {
 		moveTypeDown: (name: string) => `Mover ${name} para baixo`,
 		removeType: (name: string) => `Remover ${name}`,
 		takesLeftovers: 'Aceita sobras',
+		defaultTime: 'Hora habitual',
+		defaultTimeFor: (name: string) => `Hora habitual de ${name}`,
+		removeDefaultTime: 'Remover',
+		defaultTimeHelp:
+			'Um dia sem hora própria para uma refeição usa a hora habitual do tipo de refeição. “Limpar” num dia volta à hora habitual.',
 		leftoversTypeHelp:
 			'As sobras Redom vão para a próxima refeição livre depois da refeição Redom, até ao fim do dia seguinte, e só para os tipos de refeição marcados com “Aceita sobras”. Uma refeição livre não tem nada planeado e não está marcada como “Fora de casa”.',
 		newMealType: 'Novo tipo de refeição'

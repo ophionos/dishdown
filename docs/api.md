@@ -145,8 +145,9 @@ included.
 
 - `recipe` is null for a custom meal (a label only). `recipe.url` is null when the note is
   gone.
-- `time` is the day's time window for the meal type, or null. `away` is true when that
-  window is "not at home".
+- `time` is the day's time window for the meal type, or null. A day without its own
+  window gets the meal type's default window, if it has one (#64). `away` is true when
+  that window is "not at home".
 - `leftovers` is true for Redom leftovers of an earlier meal.
 
 ## MCP

@@ -139,6 +139,69 @@ describe('PlanStore: the week', () => {
 	});
 });
 
+describe('PlanStore: default windows (#64)', () => {
+	const LUNCH = { kind: 'home', start: 750, end: 840 } as const;
+	const OWN = { kind: 'home', start: 720, end: 780 } as const;
+
+	it('stores a default window on a meal type, and clears it', () => {
+		const { almoco, jantar } = types();
+		expect(app.plan.mealTypes().map((t) => t.defaultWindow)).toEqual([null, null]);
+		const before = app.plan.week(MON).revision;
+		apply({ op: 'setMealTypeWindow', id: almoco, window: LUNCH });
+		expect(app.plan.week(MON).revision).toBe(before + 1);
+		expect(app.plan.mealTypes().map((t) => [t.id, t.defaultWindow])).toEqual([
+			[almoco, LUNCH],
+			[jantar, null]
+		]);
+		apply({ op: 'setMealTypeWindow', id: almoco, window: null });
+		expect(app.plan.mealTypes()[0]!.defaultWindow).toBeNull();
+	});
+
+	it('refuses an unknown meal type', () => {
+		expect(() => app.plan.apply({ op: 'setMealTypeWindow', id: 999, window: LUNCH }, null)).toThrow(/Unknown meal type/);
+	});
+
+	it('gives every day without its own window the default, marked as inherited', () => {
+		const { almoco, jantar } = types();
+		apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: OWN });
+		apply({ op: 'setWindow', date: WED, mealTypeId: almoco, window: { kind: 'away' } });
+		let week = apply({ op: 'setMealTypeWindow', id: almoco, window: LUNCH });
+		const lunch = (i: number) => week.days[i]!.windows.find((w) => w.mealTypeId === almoco);
+		expect(lunch(0)).toEqual({ mealTypeId: almoco, window: LUNCH, inherited: true });
+		expect(lunch(1)).toEqual({ mealTypeId: almoco, window: OWN });
+		expect(lunch(2)).toEqual({ mealTypeId: almoco, window: { kind: 'away' } });
+		expect(lunch(6)).toEqual({ mealTypeId: almoco, window: LUNCH, inherited: true });
+		expect(week.days.every((d) => d.windows.every((w) => w.mealTypeId !== jantar))).toBe(true);
+		// Clear on a day goes back to the default.
+		week = apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: null });
+		expect(lunch(1)).toEqual({ mealTypeId: almoco, window: LUNCH, inherited: true });
+	});
+
+	it('answers the default for one slot (suggestions)', () => {
+		const { almoco } = types();
+		apply({ op: 'setMealTypeWindow', id: almoco, window: LUNCH });
+		apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: OWN });
+		expect(app.plan.window(MON, almoco)).toEqual(LUNCH);
+		expect(app.plan.window(TUE, almoco)).toEqual(OWN);
+	});
+
+	it('adds the default to the windows of planned meals in a range (feed and API)', () => {
+		const { jantar } = types();
+		addDinner(TUE);
+		addDinner(THU);
+		apply({ op: 'setWindow', date: THU, mealTypeId: jantar, window: OWN });
+		apply({ op: 'setMealTypeWindow', id: jantar, window: LUNCH });
+		expect(app.plan.range(MON, '2026-11-15').windows).toEqual(
+			expect.arrayContaining([
+				{ date: TUE, mealTypeId: jantar, window: LUNCH, inherited: true },
+				{ date: THU, mealTypeId: jantar, window: OWN }
+			])
+		);
+		expect(app.plan.range(MON, '2026-11-15').windows).toHaveLength(2);
+		expect(app.plan.since(MON).windows).toHaveLength(2);
+	});
+});
+
 describe('PlanStore: Redom', () => {
 	it('plans the leftovers for the next lunch, moves them along and removes them with the meal', () => {
 		const { almoco } = types();
@@ -416,6 +479,22 @@ describe('database upgrade', () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+
+	it('gives existing meal types no default window (11)', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dishdown-mig-'));
+		try {
+			const db = new DatabaseSync(join(dir, 'v10.db'));
+			migrate(db, 10);
+			db.prepare("INSERT INTO meal_type (name, position, created_at) VALUES ('Almoço', 0, 'x')").run();
+			migrate(db);
+			expect(db.prepare('SELECT name, default_start, default_end FROM meal_type').all()).toEqual([
+				{ name: 'Almoço', default_start: null, default_end: null }
+			]);
+			db.close();
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe('parsePlanOp', () => {
@@ -437,6 +516,15 @@ describe('parsePlanOp', () => {
 			takesLeftovers: false
 		});
 		expect(parsePlanOp({ op: 'setTakesLeftovers', id: 2 })).toMatch(/takesLeftovers/);
+		expect(parsePlanOp({ op: 'setMealTypeWindow', id: 2, window: { kind: 'home', start: 750, end: 840 } })).toEqual({
+			op: 'setMealTypeWindow',
+			id: 2,
+			window: { kind: 'home', start: 750, end: 840 }
+		});
+		expect(parsePlanOp({ op: 'setMealTypeWindow', id: 2, window: null })).toEqual({ op: 'setMealTypeWindow', id: 2, window: null });
+		expect(parsePlanOp({ op: 'setMealTypeWindow', id: 2, window: { kind: 'away' } })).toMatch(/window/);
+		expect(parsePlanOp({ op: 'setMealTypeWindow', id: 2, window: { kind: 'home', start: 900, end: 810 } })).toMatch(/window/);
+		expect(parsePlanOp({ op: 'setMealTypeWindow', id: 0, window: null })).toMatch(/id/);
 	});
 
 	it('refuses bad input with a message', () => {

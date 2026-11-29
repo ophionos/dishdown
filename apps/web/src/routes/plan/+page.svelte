@@ -132,6 +132,36 @@
 		return day.windows.find((w) => w.mealTypeId === mealTypeId)?.window ?? null;
 	}
 
+	/** True when the day has no window of its own and shows the meal type's default (#64). */
+	function isInherited(day: PlanDay, mealTypeId: number): boolean {
+		return day.windows.find((w) => w.mealTypeId === mealTypeId)?.inherited === true;
+	}
+
+	// The default window editor of one meal type (#64).
+	let defaultType = $state<number | null>(null);
+	let defaultStart = $state<number | null>(null);
+	let defaultEnd = $state<number | null>(null);
+
+	function openDefault(id: number, current: TimeWindow | null): void {
+		defaultType = id;
+		defaultStart = current?.kind === 'home' ? current.start : null;
+		defaultEnd = current?.kind === 'home' ? current.end : null;
+	}
+
+	async function saveDefault(event: SubmitEvent, id: number): Promise<void> {
+		event.preventDefault();
+		const window = defaultStart === null || defaultEnd === null ? null : makeTimeWindow(defaultStart, defaultEnd);
+		if (window === null) {
+			errorMessage = t().plan.windowInvalid;
+			return;
+		}
+		if (await run({ op: 'setMealTypeWindow', id, window })) defaultType = null;
+	}
+
+	async function removeDefault(id: number): Promise<void> {
+		if (await run({ op: 'setMealTypeWindow', id, window: null })) defaultType = null;
+	}
+
 	function entriesOf(day: PlanDay, mealTypeId: number): PlanEntryView[] {
 		return day.entries.filter((e) => e.mealTypeId === mealTypeId);
 	}
@@ -571,8 +601,9 @@
 						type="button"
 						class="window"
 						class:set={window !== null}
+						class:inherited={isInherited(day, mt.id)}
 						aria-expanded={windowSlot === key}
-						title={t().plan.windowHint}
+						title={isInherited(day, mt.id) ? t().plan.defaultTimeFor(mt.name) : t().plan.windowHint}
 						onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, mt.id, window))}
 					>
 						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window, clockFormat)}{:else}{t().plan.setTime}{/if}
@@ -614,7 +645,7 @@
 							{t().plan.applyWeek}
 						</button>
 						<button type="button" class="btn small" disabled={busy} onclick={copyWindow}>{t().plan.copyWindow}</button>
-						{#if window}
+						{#if window && !isInherited(day, mt.id)}
 							<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, mt.id)}>
 								{t().plan.clear}
 							</button>
@@ -768,6 +799,16 @@
 					</label>
 					<button
 						type="button"
+						class="window"
+						class:set={mt.defaultWindow !== null}
+						aria-expanded={defaultType === mt.id}
+						aria-label={`${t().plan.defaultTimeFor(mt.name)}: ${mt.defaultWindow ? formatTimeWindow(mt.defaultWindow, clockFormat) : '–'}`}
+						onclick={() => (defaultType === mt.id ? (defaultType = null) : openDefault(mt.id, mt.defaultWindow))}
+					>
+						{t().plan.defaultTime}{#if mt.defaultWindow}: {formatTimeWindow(mt.defaultWindow, clockFormat)}{/if}
+					</button>
+					<button
+						type="button"
 						class="icon-btn remove"
 						aria-label={t().plan.removeType(mt.name)}
 						title={t().common.remove}
@@ -776,9 +817,22 @@
 					>
 						<Icon name="trash" />
 					</button>
+					{#if defaultType === mt.id}
+						<form class="window-form default-form" onsubmit={(event) => saveDefault(event, mt.id)}>
+							<div class="clock-field">{t().plan.from} <ClockInput bind:value={defaultStart} format={clockFormat} label={t().plan.from} /></div>
+							<div class="clock-field">{t().plan.to} <ClockInput bind:value={defaultEnd} format={clockFormat} label={t().plan.to} /></div>
+							<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
+							{#if mt.defaultWindow}
+								<button type="button" class="btn small" disabled={busy} onclick={() => removeDefault(mt.id)}>
+									{t().plan.removeDefaultTime}
+								</button>
+							{/if}
+						</form>
+					{/if}
 				</li>
 			{/each}
 		</ul>
+		<p class="muted">{t().plan.defaultTimeHelp}</p>
 		<p class="muted">{t().plan.leftoversTypeHelp}</p>
 		<form class="field-row" onsubmit={addMealType}>
 			<label class="visually-hidden" for="new-type">{t().plan.newMealType}</label>
@@ -982,6 +1036,16 @@
 	.window.set {
 		border-style: solid;
 		color: var(--text);
+	}
+
+	/* The meal type's default (#64): set, but lighter than a day's own time. */
+	.window.set.inherited {
+		border-style: dotted;
+		color: var(--text-muted);
+	}
+
+	.default-form {
+		flex-basis: 100%;
 	}
 
 	.add-wrap {

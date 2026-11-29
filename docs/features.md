@@ -131,6 +131,11 @@ The README has the short list. This page describes each part as it works today.
   window (or "not at home") on all seven days of that meal type. "Copy" keeps the window
   in the page; a "Paste" button then shows on every meal slot, in any meal type or week,
   until "Done" or Escape clears the copy.
+- Each meal type can have a default time, set in "Meal types" at the bottom of `/plan`.
+  A day without its own time for that meal uses the default, shown with a dotted border.
+  The default also counts for the "too long" warning, the suggestions, the calendar feed
+  and the API. A day can set its own time or "not at home"; "Clear" on that day goes
+  back to the default. A default is always a time, never "not at home".
 - A "Redom" meal makes extra portions. Its leftovers entry goes to the first free meal
   after it, up to the end of the next day (a lunch feeds the same day's dinner). A free
   meal has nothing planned, is not "not at home", and is of a meal type marked "Takes

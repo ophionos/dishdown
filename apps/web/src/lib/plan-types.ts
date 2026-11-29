@@ -14,6 +14,8 @@ export interface PlanMealType {
 	name: string;
 	/** True when Redom leftovers may be placed in this meal type. */
 	takesLeftovers: boolean;
+	/** The window of every day that has none of its own (#64); always a home window. */
+	defaultWindow: TimeWindow | null;
 }
 
 export interface PlanRecipeRef {
@@ -50,6 +52,8 @@ export interface PlanEntryView {
 export interface PlanWindowView {
 	mealTypeId: number;
 	window: TimeWindow;
+	/** Set when the day has no window of its own and this is the meal type's default (#64). */
+	inherited?: true;
 }
 
 export interface PlanDay {
@@ -102,6 +106,8 @@ export type PlanOp =
 	| { op: 'renameMealType'; id: number; name: string }
 	| { op: 'moveMealType'; id: number; offset: -1 | 1 }
 	| { op: 'removeMealType'; id: number }
+	/** A meal type's default window (#64): a home window, or null for none. */
+	| { op: 'setMealTypeWindow'; id: number; window: TimeWindow | null }
 	| { op: 'setTakesLeftovers'; id: number; takesLeftovers: boolean };
 
 /** A planned meal that "Add to list" left out, because its recipe note is missing. */
@@ -262,6 +268,14 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 		case 'removeMealType':
 			if (!isId(o.id)) return '"id" must be an id.';
 			return { op: 'removeMealType', id: o.id };
+		case 'setMealTypeWindow': {
+			if (!isId(o.id)) return '"id" must be an id.';
+			const window = parseWindow(o.window);
+			if (window === undefined || window?.kind === 'away') {
+				return '"window" must be null or {"kind":"home","start":minutes,"end":minutes} with the end after the start.';
+			}
+			return { op: 'setMealTypeWindow', id: o.id, window };
+		}
 		case 'setTakesLeftovers':
 			if (!isId(o.id)) return '"id" must be an id.';
 			if (typeof o.takesLeftovers !== 'boolean') return '"takesLeftovers" must be true or false.';
