@@ -68,6 +68,11 @@ The README has the short list. This page describes each part as it works today.
   to check first. A Mealie full backup is refused. Its image is uploaded into
   `images/imported/` when the form opens. If the form is left without saving, the server
   deletes that image after a day, unless a note (also one in the trash) names it.
+- Every import converts US measures to metric once, so the new note holds metric: cups
+  and fl oz to ml, oz and lb to g, with the original amount after the line
+  ("240 ml flour (1 cup)"). A metric amount that the line already gives is used.
+  Tablespoons and teaspoons stay. Volume stays volume: there is no density table.
+  Steps and notes get °C for °F ("175 °C (350 °F)"), unless they already give °C.
 
 ## Meal plan
 

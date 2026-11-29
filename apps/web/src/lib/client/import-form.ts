@@ -2,7 +2,7 @@
  * The New recipe form's text fields, and the mapping from an imported recipe
  * into them and from them into a CreateRequest.
  */
-import { groupsToTextarea, textareaToGroups, type ExtractedRecipe } from '@dishdown/core';
+import { convertUsRecipe, groupsToTextarea, textareaToGroups, type ExtractedRecipe } from '@dishdown/core';
 import { messagesFor, type Messages } from '#lib/i18n/index.ts';
 import { minutesFromText, type CreateRequest } from '#lib/recipe-edit-types.ts';
 
@@ -62,7 +62,10 @@ export function hasContent(form: NewRecipeForm): boolean {
 const numText = (n: number | null): string => (n === null ? '' : String(n));
 
 /** The form after an import. The folder and the format stay as the user set them. */
-export function formFromImport(form: NewRecipeForm, recipe: ExtractedRecipe): NewRecipeForm {
+export function formFromImport(form: NewRecipeForm, imported: ExtractedRecipe): NewRecipeForm {
+	// Every import (web address, text, file) passes here: US measures become
+	// metric once, so the note holds metric (#37).
+	const recipe = convertUsRecipe(imported);
 	return {
 		...form,
 		title: recipe.title,
