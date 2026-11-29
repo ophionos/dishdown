@@ -25,6 +25,7 @@ const messages: Messages = {
 		list: 'Lista',
 		settings: 'Definições'
 	},
+	clockInput: { hour: 'Hora', minute: 'Minutos', meridiem: 'AM/PM' },
 	common: {
 		chooseFile: 'Escolher um ficheiro',
 		chooseFiles: 'Escolher ficheiros',
@@ -131,6 +132,9 @@ const messages: Messages = {
 		language: 'Idioma',
 		languageIntro:
 			'Guardado neste dispositivo. O texto das receitas e as categorias da lista de compras seguem o idioma do servidor, não esta definição.',
+		clock: 'Relógio',
+		clockIntro: 'Aplica-se a toda a casa, em todos os dispositivos.',
+		clockFormats: { '24h': '24 horas (13h30)', '12h': '12 horas (1:30 PM)' },
 		modes: 'Modos de sugestão',
 		modesIntro:
 			'"Sugerir", no plano de refeições, ordena as receitas com um modo. Os filtros restringem as receitas; as regras de pontuação ordenam as restantes, e a primeira regra é a mais importante. Os modos incorporados podem ser alterados e repostos, mas não eliminados.',

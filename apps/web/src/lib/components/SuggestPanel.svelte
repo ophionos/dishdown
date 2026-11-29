@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { formatTimeWindow } from '@dishdown/core';
+	import { page } from '$app/state';
 	import { SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT, type SuggestData } from '#lib/suggest-types.ts';
 	import { parseErrorBody } from '#lib/error-codes.ts';
 	import { errorText } from '#lib/client/error-text.ts';
@@ -161,7 +162,7 @@
 			</ol>
 		{/if}
 		{#if data.hiddenByWindow > 0 && data.window}
-			<p class="muted hidden-note">{t().suggest.hidden(data.hiddenByWindow, formatTimeWindow(data.window))}</p>
+			<p class="muted hidden-note">{t().suggest.hidden(data.hiddenByWindow, formatTimeWindow(data.window, page.data.clockFormat))}</p>
 		{/if}
 		{#if data.results.length === limit && limit < SUGGEST_MAX_LIMIT}
 			<button type="button" class="btn small" disabled={loading} onclick={more}>{t().suggest.more}</button>

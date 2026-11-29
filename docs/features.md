@@ -123,7 +123,11 @@ The README has the short list. This page describes each part as it works today.
 - `/plan` shows one week at a time. Each day has the configured meal types (Lunch and
   Dinner; Almoço and Jantar for `pt-PT`), each with an optional time window
   (`13h30~15h`) or "not at home". A recipe that takes longer than its window gets a
-  warning.
+  warning. The window is chosen with hour and minute selects (minutes in steps of 5).
+  `/settings`, "Appearance", sets a clock for the whole household: 24-hour (`13h30~15h`,
+  the default) or 12-hour (`1:30 PM–3 PM`, with an AM/PM select). It changes the picker
+  and the window labels, not the calendar feed or the API. A typed window also reads
+  `1:30 pm`.
 - A "Redom" meal makes extra portions. Its leftovers entry goes to the first free meal
   after it, up to the end of the next day (a lunch feeds the same day's dinner). A free
   meal has nothing planned, is not "not at home", and is of a meal type marked "Takes

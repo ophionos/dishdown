@@ -1,19 +1,28 @@
 import { getApp } from '#lib/server/app-state.ts';
 import { LANGUAGE_COOKIE, parseLanguage, type Language } from '#lib/i18n/languages.ts';
 import { THEME_COOKIE, parseTheme, type Theme } from '#lib/theme.ts';
+import type { ClockFormat } from '@dishdown/core';
 import type { LayoutServerLoad } from './$types';
 
 /**
  * The signed-in user. The layout compares it with the
  * user that the device saw last and clears the old user's offline data.
  * Also the device's theme and UI language, from their cookies; the
- * language falls back to `DISHDOWN_LANGUAGE`.
+ * language falls back to `DISHDOWN_LANGUAGE`. And the household's clock format
+ * (#65, `display.clockFormat`), so the server renders the plan windows with it;
+ * the settings page invalidates `dishdown:display` after a change.
  */
 export const load: LayoutServerLoad = async ({
 	locals,
-	cookies
-}): Promise<{ userId: string | null; theme: Theme; language: Language }> => ({
-	userId: locals.userId,
-	theme: parseTheme(cookies.get(THEME_COOKIE)),
-	language: parseLanguage(cookies.get(LANGUAGE_COOKIE)) ?? (await getApp()).config.language
-});
+	cookies,
+	depends
+}): Promise<{ userId: string | null; theme: Theme; language: Language; clockFormat: ClockFormat }> => {
+	depends('dishdown:display');
+	const app = await getApp();
+	return {
+		userId: locals.userId,
+		theme: parseTheme(cookies.get(THEME_COOKIE)),
+		language: parseLanguage(cookies.get(LANGUAGE_COOKIE)) ?? app.config.language,
+		clockFormat: app.display.clockFormat()
+	};
+};

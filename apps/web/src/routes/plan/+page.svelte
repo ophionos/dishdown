@@ -7,9 +7,7 @@
 		formatPlanDate,
 		formatTimeWindow,
 		makeTimeWindow,
-		parseClock,
 		todayPlanDate,
-		toTimeInput,
 		type TimeWindow
 	} from '@dishdown/core';
 	import type { PlanAnswer, PlanData, PlanDay, PlanEntryView, PlanOp, PlanSkippedMeal } from '#lib/plan-types.ts';
@@ -24,6 +22,8 @@
 	import SuggestPanel from '#lib/components/SuggestPanel.svelte';
 	import RecipeCombobox from '#lib/components/RecipeCombobox.svelte';
 	import { findByTitle } from '#lib/client/recipe-match.ts';
+	import ClockInput from '#lib/components/ClockInput.svelte';
+	import { page } from '$app/state';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -44,8 +44,9 @@
 
 	// Open editors. One of each at a time; the key names the slot or the entry.
 	let windowSlot = $state<string | null>(null);
-	let windowStart = $state('');
-	let windowEnd = $state('');
+	let windowStart = $state<number | null>(null);
+	let windowEnd = $state<number | null>(null);
+	const clockFormat = $derived(page.data.clockFormat);
 	let windowAway = $state(false);
 
 	let addSlot = $state<string | null>(null);
@@ -164,8 +165,8 @@
 	function openWindow(date: string, mealTypeId: number, current: TimeWindow | null): void {
 		windowSlot = slotKey(date, mealTypeId);
 		windowAway = current?.kind === 'away';
-		windowStart = current?.kind === 'home' ? toTimeInput(current.start) : '';
-		windowEnd = current?.kind === 'home' ? toTimeInput(current.end) : '';
+		windowStart = current?.kind === 'home' ? current.start : null;
+		windowEnd = current?.kind === 'home' ? current.end : null;
 	}
 
 	async function saveWindow(event: SubmitEvent, date: string, mealTypeId: number): Promise<void> {
@@ -174,9 +175,7 @@
 		if (windowAway) {
 			window = { kind: 'away' };
 		} else {
-			const start = parseClock(windowStart);
-			const end = parseClock(windowEnd);
-			window = start === null || end === null ? null : makeTimeWindow(start, end);
+			window = windowStart === null || windowEnd === null ? null : makeTimeWindow(windowStart, windowEnd);
 			if (window === null) {
 				errorMessage = t().plan.windowInvalid;
 				return;
@@ -548,7 +547,7 @@
 						title={t().plan.windowHint}
 						onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, mt.id, window))}
 					>
-						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window)}{:else}{t().plan.setTime}{/if}
+						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window, clockFormat)}{:else}{t().plan.setTime}{/if}
 					</button>
 					<button
 						type="button"
@@ -567,8 +566,8 @@
 							{t().plan.notAtHome}
 						</label>
 						{#if !windowAway}
-							<label>{t().plan.from} <input type="time" bind:value={windowStart} required /></label>
-							<label>{t().plan.to} <input type="time" bind:value={windowEnd} required /></label>
+							<div class="clock-field">{t().plan.from} <ClockInput bind:value={windowStart} format={clockFormat} label={t().plan.from} /></div>
+							<div class="clock-field">{t().plan.to} <ClockInput bind:value={windowEnd} format={clockFormat} label={t().plan.to} /></div>
 						{/if}
 						<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
 						{#if window}
@@ -949,6 +948,12 @@
 		margin: 0.5rem 0 0;
 	}
 
+	.clock-field {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
 	.add :global(.combo) {
 		flex: 1;
 		min-width: 12rem;
@@ -962,7 +967,6 @@
 
 	input[type='text'],
 	input[type='date'],
-	input[type='time'],
 	input[type='number'],
 	select {
 		min-height: var(--control-h-s);

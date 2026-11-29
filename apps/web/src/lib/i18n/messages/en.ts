@@ -43,6 +43,8 @@ const en = {
 		list: 'List',
 		settings: 'Settings'
 	},
+	/** The time picker of the plan windows (lib/components/ClockInput.svelte). */
+	clockInput: { hour: 'Hour', minute: 'Minutes', meridiem: 'AM/PM' },
 	common: {
 		/** The file picker (lib/components/FilePicker.svelte), in place of the browser's own text. */
 		chooseFile: 'Choose a file',
@@ -151,6 +153,9 @@ const en = {
 		language: 'Language',
 		languageIntro:
 			'Kept on this device. The recipe text and the shopping list categories follow the language of the server, not this setting.',
+		clock: 'Clock',
+		clockIntro: 'Applies to everyone in the household, on every device.',
+		clockFormats: { '24h': '24-hour (13h30)', '12h': '12-hour (1:30 PM)' },
 		modes: 'Suggester modes',
 		modesIntro:
 			'"Suggest" on the meal plan ranks recipes with a mode. Filters narrow the recipes; scoring rules rank what is left, and the top rule matters most. Built-in modes can be changed and reset, but not deleted.',

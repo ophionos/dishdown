@@ -6,6 +6,7 @@ import {
 	eachDay,
 	fitTimeWindow,
 	formatPlanDate,
+	formatClock,
 	formatTimeWindow,
 	isPlanDate,
 	makeTimeWindow,
@@ -103,6 +104,36 @@ describe("time windows", () => {
 		expect(formatTimeWindow({ kind: "home", start: 545, end: 600 })).toBe("9h05~10h");
 		expect(formatTimeWindow({ kind: "away" })).toBe("N/A");
 		expect(toTimeInput(545)).toBe("09:05");
+	});
+
+	it("formats clocks and windows in 12 hours", () => {
+		expect(formatClock(810, "24h")).toBe("13h30");
+		expect(formatClock(810, "12h")).toBe("1:30 PM");
+		expect(formatClock(900, "12h")).toBe("3 PM");
+		expect(formatClock(545, "12h")).toBe("9:05 AM");
+		expect(formatClock(0, "12h")).toBe("12 AM");
+		expect(formatClock(720, "12h")).toBe("12 PM");
+		expect(formatClock(1440, "12h")).toBe("12 AM");
+		expect(formatTimeWindow({ kind: "home", start: 810, end: 900 }, "12h")).toBe("1:30 PM–3 PM");
+		expect(formatTimeWindow({ kind: "away" }, "12h")).toBe("N/A");
+	});
+
+	it("reads clocks and windows with am and pm", () => {
+		expect(parseClock("1:30 pm")).toBe(810);
+		expect(parseClock("1:30PM")).toBe(810);
+		expect(parseClock("1pm")).toBe(780);
+		expect(parseClock("1h30pm")).toBe(810);
+		expect(parseClock("12 am")).toBe(0);
+		expect(parseClock("12 pm")).toBe(720);
+		expect(parseClock("12:30 am")).toBe(30);
+		expect(parseClock("9 AM")).toBe(540);
+		expect(parseClock("13 pm")).toBeNull();
+		expect(parseClock("0 am")).toBeNull();
+		expect(parseClock("1:75 pm")).toBeNull();
+		expect(parseTimeWindow("1:30 PM-3 PM")).toEqual({ kind: "home", start: 810, end: 900 });
+		expect(parseTimeWindow("1:30 pm – 3 pm")).toEqual({ kind: "home", start: 810, end: 900 });
+		expect(parseTimeWindow("1 pm to 3 pm")).toEqual({ kind: "home", start: 780, end: 900 });
+		expect(parseTimeWindow("1:30 PM–3 PM")).toEqual({ kind: "home", start: 810, end: 900 });
 	});
 
 	it("validates a window built from two times", () => {
