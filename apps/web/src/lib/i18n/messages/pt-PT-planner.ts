@@ -65,6 +65,9 @@ const area: typeof en = {
 		redomCheck: 'Redom: fazer a mais para sobras',
 		redomHelp:
 			'As sobras vão para a próxima refeição livre, até ao fim do dia seguinte, num tipo de refeição que aceita sobras. Se nenhuma refeição estiver livre, vão para a fila.',
+		redomSplit: (eaten: string, extra: string, total: string) =>
+			`Doses nesta refeição: ${eaten} · Sobras: ${extra} · Total a cozinhar: ${total}.`,
+		redomNoServings: 'A receita não indica as doses, por isso o Redom duplica a refeição.',
 		extraPortions: 'Doses extra',
 		extraPortionsRange: 'As doses extra têm de ser superiores a 0 e no máximo 100.',
 		save: 'Guardar',

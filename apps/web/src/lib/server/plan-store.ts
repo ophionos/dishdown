@@ -21,7 +21,7 @@
  *   meal's factor already includes them.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { addDays, eachDay, mondayOf, redomFactor, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
+import { addDays, eachDay, mealFactor, mondayOf, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type {
 	PlanData,
@@ -381,10 +381,9 @@ export class PlanStore {
 			.run(slot.date, slot.mealTypeId, this.nextPosition(slot.date, slot.mealTypeId), leftovers.id);
 	}
 
-	/** The factor of a meal's rows: the note's multiplier, the reader's scale and the Redom factor. */
+	/** The factor of a meal's rows: the note's multiplier and the reader's scale, plus the Redom's extra portions, which stay absolute. */
 	private factor(row: EntryRow, recipe: IndexedRecipe): number {
-		const multiplier = recipe.multiplier > 0 ? recipe.multiplier : 1;
-		return multiplier * row.scale * redomFactor(recipe.servings, row.redom_portions);
+		return mealFactor(recipe.multiplier, row.scale, recipe.servings, row.redom_portions);
 	}
 
 	/** Rewrites a meal's rows when it is on the list. Returns true when the list changed. */

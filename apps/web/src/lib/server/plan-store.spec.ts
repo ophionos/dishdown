@@ -331,8 +331,8 @@ describe('PlanStore: the shopping list', () => {
 		expect(quantity(CEBOLA)).toBe(1);
 		apply({ op: 'setScale', id: dinner, scale: 2 });
 		expect(quantity(CEBOLA)).toBe(2);
-		apply({ op: 'setRedom', id: dinner, portions: 3 }); // (6 + 3) / 6 = 1.5
-		expect(quantity(CEBOLA)).toBe(3);
+		apply({ op: 'setRedom', id: dinner, portions: 3 }); // the extra portions are absolute: 2 + 3 / 6 = 2.5
+		expect(quantity(CEBOLA)).toBe(2.5);
 
 		app.grocery.apply({ op: 'check', key: CEBOLA, checked: true }, null);
 		const before = app.grocery.revision;
@@ -343,6 +343,18 @@ describe('PlanStore: the shopping list', () => {
 		// The check row of a key that left the list is gone too.
 		app.grocery.apply({ op: 'add', text: '1 cebola' }, null);
 		expect(app.grocery.list().items.find((i) => i.key === CEBOLA)?.checked).toBe(false);
+	});
+
+	it('keeps the Redom portions absolute at a scale above 1', () => {
+		const dinner = addDinner(MON); // 1 cebola, servings 6
+		apply({ op: 'setScale', id: dinner, scale: 2 });
+		apply({ op: 'setRedom', id: dinner, portions: 3 });
+		apply({ op: 'addToList', from: MON, to: MON });
+		expect(quantity(CEBOLA)).toBe(2.5); // 2 + 3 / 6
+		apply({ op: 'setScale', id: dinner, scale: 3 });
+		expect(quantity(CEBOLA)).toBe(3.5); // 3 + 3 / 6
+		apply({ op: 'setScale', id: dinner, scale: 1 });
+		expect(quantity(CEBOLA)).toBe(1.5); // the old value at scale 1
 	});
 
 	it('keeps planned rows when the same recipe is added or removed from its page', () => {

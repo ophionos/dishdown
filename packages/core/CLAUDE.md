@@ -19,7 +19,7 @@ change its behaviour. The plugin repository is read-only.
 | `src/grocery/` | `consolidateGrocery`, `categorize`, `staples.ts`, `pantry.ts` (#33), `recipe-refs.ts` (`expandRecipeRefs`, #36) | pt-PT names and keywords in `category-dictionary-pt.ts` |
 | `src/timer/`, `src/gallery/` | Duration and gallery maths for the client | |
 | `src/nutrition/` | Food tables, the converter's readers, `grams.ts`, `match.ts`, `estimate.ts` (#44) | See "Nutrition" below |
-| `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `redomFactor`) | |
+| `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `mealFactor`, `mealPortions`) | |
 | `src/note-write/` | `setFrontmatterKeys` | |
 | `src/cook-history/` | Cook history entries in frontmatter | |
 | `src/suggester/`, `src/discovery/` | `suggestRecipes`, `buildInfoFacts`, `discoverFieldTypes` | |
