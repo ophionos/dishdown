@@ -129,6 +129,8 @@ export * from './importer/text-recipe-parse.ts';
 export * from './importer/social-meta-extract.ts';
 export * from './importer/social-platform-detect.ts';
 export * from './importer/schema-recipe.ts';
+// US measures to metric, once at import (#37).
+export * from './importer/us-units.ts';
 // Per-site import rules (web server) read their numbers and times with these.
 export * from './importer/nutrient-parse.ts';
 export * from './importer/parse-import-duration.ts';

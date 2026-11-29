@@ -34,6 +34,16 @@ describe('formFromImport', () => {
 		expect(form.image).toBe('https://example.pt/bras.jpg');
 	});
 
+	it('converts US measures to metric (#37)', () => {
+		const form = formFromImport(emptyNewRecipeForm(), {
+			...IMPORTED,
+			ingredientGroups: [{ name: null, items: ['1 cup flour', '1 tbsp sugar'] }],
+			instructionGroups: [{ name: null, items: ['Bake at 350°F.'] }]
+		});
+		expect(form.ingredients).toBe('240 ml flour (1 cup)\n1 tbsp sugar');
+		expect(form.steps).toBe('Bake at 175 °C (350 °F).');
+	});
+
 	it('gives back the groups and the numbers in the request', () => {
 		const req = createRequestFromForm(formFromImport(emptyNewRecipeForm(), IMPORTED));
 		if (typeof req === 'string') throw new Error(req);
