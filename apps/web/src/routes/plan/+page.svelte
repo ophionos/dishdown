@@ -441,6 +441,8 @@
 							</span>
 						{/if}
 					</div>
+				{/if}
+				{#if e.leftoversOf === null}
 					<div class="field-row">
 						<label class="check">
 							<input type="checkbox" bind:checked={editRedom} />

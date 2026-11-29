@@ -103,6 +103,15 @@ describe('buildPlanFeed', () => {
 		expect(all[0]).toContain('DTEND:20270101T010000');
 	});
 
+	it('names the leftovers of a custom meal by its label, with no link', () => {
+		const ics = feed({
+			entries: [entry({ id: 5, label: 'Bacalhau da avó', leftoversOf: { id: 8, date: '2026-11-29', title: 'Bacalhau da avó' } })]
+		});
+		const [event] = events(ics);
+		expect(event).toContain('SUMMARY:Almoço: Sobras: Bacalhau da avó');
+		expect(event!.some((l) => l.startsWith('URL:'))).toBe(false);
+	});
+
 	it('has no link for a recipe that is no longer in the index', () => {
 		const ics = feed({ entries: [entry({ id: 4, recipe: { ...RECIPE, slug: null } })] });
 		expect(events(ics)[0]!.some((l) => l.startsWith('URL:'))).toBe(false);

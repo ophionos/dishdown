@@ -194,7 +194,7 @@ describe('PlanStore: Redom', () => {
 		expect(week.queue.map((e) => e.leftoversOf?.id ?? e.id)).toEqual([dinner, dinner]);
 	});
 
-	it('ends a Redom, and refuses one on leftovers or on a custom meal', () => {
+	it('ends a Redom, and refuses one on leftovers', () => {
 		const dinner = addDinner(MON);
 		let week = apply({ op: 'setRedom', id: dinner, portions: 3 });
 		const leftovers = week.days[1]!.entries[0]!.id;
@@ -202,9 +202,57 @@ describe('PlanStore: Redom', () => {
 		week = apply({ op: 'setRedom', id: dinner, portions: null });
 		expect(entries(week).map((e) => e.id)).toEqual([dinner]);
 		expect(week.days[0]!.entries[0]!.redomPortions).toBeNull();
-		week = apply({ op: 'addEntry', date: MON, mealTypeId: null, slug: null, label: 'Fora', scale: 1 });
-		const custom = entries(week).find((e) => e.label === 'Fora')!.id;
-		expect(() => app.plan.apply({ op: 'setRedom', id: custom, portions: 1 }, null)).toThrow(/Only a recipe meal/);
+	});
+
+	it('makes leftovers of a custom meal, with its label, and adds nothing to the list', () => {
+		const { almoco, jantar } = types();
+		let week = apply({ op: 'addEntry', date: MON, mealTypeId: jantar, slug: null, label: 'Bacalhau da avó', scale: 1 });
+		const custom = entries(week)[0]!.id;
+		week = apply({ op: 'setRedom', id: custom, portions: 2 });
+		const leftovers = week.days[1]!.entries[0]!;
+		expect(leftovers).toMatchObject({
+			mealTypeId: almoco,
+			recipe: null,
+			label: 'Bacalhau da avó',
+			leftoversOf: { id: custom, date: MON, title: 'Bacalhau da avó' }
+		});
+		expect(week.days[0]!.entries[0]!.redomPortions).toBe(2);
+
+		apply({ op: 'addToList', from: MON, to: TUE });
+		expect(app.grocery.list().items).toEqual([]);
+
+		week = apply({ op: 'moveEntry', id: custom, date: WED, mealTypeId: jantar });
+		expect(week.days[3]!.entries.map((e) => [e.id, e.label])).toEqual([[leftovers.id, 'Bacalhau da avó']]);
+
+		week = apply({ op: 'setRedom', id: custom, portions: null });
+		expect(entries(week).map((e) => e.id)).toEqual([custom]);
+	});
+
+	it('shows the current label of a custom meal on its leftovers', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dishdown-plan-'));
+		try {
+			app.close();
+			app = await start(join(dir, 'p.db'));
+			const { jantar } = types();
+			let week = apply({ op: 'addEntry', date: MON, mealTypeId: jantar, slug: null, label: 'Bacalhau', scale: 1 });
+			const custom = entries(week)[0]!.id;
+			apply({ op: 'setRedom', id: custom, portions: 2 });
+			const db = new DatabaseSync(join(dir, 'p.db'));
+			try {
+				db.prepare('UPDATE plan_entry SET label = ? WHERE id = ?').run('Bacalhau com natas', custom);
+			} finally {
+				db.close();
+			}
+			week = app.plan.week(MON);
+			expect(week.days[1]!.entries[0]).toMatchObject({
+				label: 'Bacalhau com natas',
+				leftoversOf: { id: custom, title: 'Bacalhau com natas' }
+			});
+		} finally {
+			app.close();
+			await rm(dir, { recursive: true, force: true });
+			app = await start();
+		}
 	});
 });
 
