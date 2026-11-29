@@ -166,6 +166,9 @@ The README has the short list. This page describes each part as it works today.
   the name after a typed amount, so "2 kg bat" offers "batatas", and a pick adds
   "2 kg batatas" at once. The history is shared by the household and stays when the
   list is cleared. Items from recipes and the plan are not counted.
+- Recipe names on the list open the recipe in a new tab: in the "from" line under an item,
+  in the "By recipe" group headings, and in "Recipes on this list" (which keeps the scale).
+  A recipe whose note is gone stays plain text.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
 - A recipe reference adds the linked recipe's ingredients, at the batches times the

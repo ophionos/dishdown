@@ -149,14 +149,17 @@ export class GroceryStore {
 		const checks = new Map<string, GroceryCheck>(checkRows.map((c) => [c.key, { checked: true, by: c.checked_by }]));
 
 		const recipes = new Map<string, ListRecipe>();
+		const recipeSlugs: Record<string, string> = {};
 		const contributions: GroceryContribution[] = rows.map((r) => {
 			let source: GroceryContribution['source'] = { kind: 'manual' };
 			if (r.source_kind === 'plan' && r.recipe_path !== null) {
 				// A planned meal shows as its recipe; the plan summary counts the meals.
 				const current = this.index.byFilePath(r.recipe_path);
+				if (current) recipeSlugs[r.recipe_path] = current.slug;
 				source = { kind: 'recipe', path: r.recipe_path, title: current?.title ?? r.recipe_title ?? r.recipe_path };
 			} else if (r.source_kind === 'recipe' && r.recipe_path !== null) {
 				const current = this.index.byFilePath(r.recipe_path);
+				if (current) recipeSlugs[r.recipe_path] = current.slug;
 				const title = current?.title ?? r.recipe_title ?? r.recipe_path;
 				source = { kind: 'recipe', path: r.recipe_path, title };
 				const entry = recipes.get(r.recipe_path);
@@ -192,6 +195,7 @@ export class GroceryStore {
 			items: applyPantry(consolidateGrocery(contributions, checks, { locale: this.locale }), this.pantry?.lines() ?? [], buyAnyway),
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
+			recipeSlugs,
 			revision: this.revision
 		};
 	}
