@@ -141,6 +141,17 @@ The README has the short list. This page describes each part as it works today.
   way into the rest of the app, and it serves only that recipe's images.
 - Anyone who has the address can read the recipe, so treat it like a password.
 
+## API and MCP
+
+- `/settings` makes API tokens for other programs. A token is shown once and can be
+  revoked there.
+- With a token, a program reads the shopping list, adds an item, checks an item off or
+  unchecks it, and reads the meal plan of a date range (`/api/v1/...`). A change records
+  the token's name as the user.
+- An AI assistant uses the same operations as MCP tools at `/mcp`.
+- There is no Home Assistant integration in the project; its REST integrations can call
+  the API. See [`api.md`](api.md).
+
 ## Interface
 
 - English and European Portuguese. The server sets the default; each device can pick

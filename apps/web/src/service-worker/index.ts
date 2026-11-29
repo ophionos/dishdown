@@ -107,6 +107,8 @@ self.addEventListener('fetch', (event) => {
 	if (url.pathname.startsWith('/s/')) return;
 	// The calendar feed (#34) neither: a revoked address must stop at once.
 	if (url.pathname.startsWith('/feed/')) return;
+	// The token API and MCP (#40) are for other programs, never for this worker.
+	if (url.pathname.startsWith('/api/v1/') || url.pathname === '/mcp') return;
 
 	if (isEditorPage(url.pathname)) {
 		event.respondWith(fetch(request).catch(() => offlineResponse(request, url)));

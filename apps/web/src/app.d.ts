@@ -25,6 +25,11 @@ declare global {
 			 * whose token is a valid `plan:feed` token. The feed route needs it.
 			 */
 			feedToken?: import('#lib/access-token-types.ts').AccessTokenView;
+			/**
+			 * Set by `handle` only on an API or MCP request (`isApiPath`) whose
+			 * Bearer token is a valid `api` token. The API routes need it.
+			 */
+			apiToken?: import('#lib/access-token-types.ts').AccessTokenView;
 		}
 		// interface PageData {}
 		// interface PageState {}

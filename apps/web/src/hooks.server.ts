@@ -6,7 +6,15 @@ import { peerAddress } from '#lib/server/auth.ts';
 import { authAnswer } from '#lib/server/auth-answer.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
-import { feedToken, isFeedPath } from '#lib/access-token-types.ts';
+import { bearerToken, feedToken, isApiPath, isFeedPath } from '#lib/access-token-types.ts';
+
+/** A missing, unknown, revoked or wrong-scope API token: the same answer for each. */
+function apiUnauthorized(): Response {
+	return new Response(JSON.stringify({ message: 'This needs an API token: "Authorization: Bearer <token>".' }), {
+		status: 401,
+		headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer', 'cache-control': 'no-store' }
+	});
+}
 
 /** The feed's token is in its address: no Referer, no search engine, no shared cache. */
 const FEED_HEADERS: Readonly<Record<string, string>> = {
@@ -46,6 +54,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!view) return new Response('Not found', { status: 404, headers: FEED_HEADERS });
 		event.locals.userId = null;
 		event.locals.feedToken = view;
+	} else if (isApiPath(event.url.pathname)) {
+		// The API and MCP (#40): only an `api` token in `Authorization: Bearer`, in every
+		// auth mode. A login or a proxy header does not open them, so a browser session
+		// cannot be used against them from another site. A change records the token name.
+		const token = bearerToken(event.request.headers.get('authorization'));
+		const view = token === null ? null : tokens.verify(token, 'api');
+		if (!view) return apiUnauthorized();
+		event.locals.userId = view.name;
+		event.locals.apiToken = view;
 	} else {
 		const result = await auth.check(event.url.pathname, event.request.headers, peerAddress(event));
 		if (result.kind !== 'user') return authAnswer(result, language);

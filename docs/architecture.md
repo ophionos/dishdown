@@ -214,10 +214,20 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   modes, also in `header` mode without a trusted proxy: the token is the credential. The
   check is in the one `handle`. A token opens only its own scope: `plan:feed` opens only
   `/feed/<token>.ics` (the token is in the path, stored plain so `/settings` can show the
-  address again), and `api` (#40) only the API (`Authorization: Bearer`, stored as a
-  SHA-256, shown once). Every token is found by its SHA-256. An unknown, revoked or
-  wrong-scope token on `/feed/` gets a 404. Revoke deletes the row. The service worker
-  never handles `/feed/`.
+  address again), and `api` only `/api/v1/` and `/mcp` (`Authorization: Bearer`, stored
+  as a SHA-256, shown once). Every token is found by its SHA-256. An unknown, revoked or
+  wrong-scope token on `/feed/` gets a 404, and on an API path a 401. Revoke deletes the
+  row. The service worker never handles `/feed/`, `/api/v1/` or `/mcp`.
+- **`/api/v1/` and `/mcp` take only an `api` token,** in every mode, also in `none`. A
+  login or a proxy header does not open them, so a page on another site cannot use a
+  browser's session against them. A change made with a token records the token name as
+  the user id. The internal `/api/...` routes stay for the app's own pages.
+- **The API is a contract** (`docs/api.md`). The REST routes and the MCP tools call the
+  same functions (`lib/server/api-v1.ts`), never each other over HTTP. A breaking change
+  needs a new version path.
+- **MCP is hand-written** (`lib/server/mcp.ts`): stateless Streamable HTTP, JSON answers,
+  tools only. The MCP SDK with zod added about 25 MB of resident memory in a measurement
+  (#40), a quarter of the idle target.
 - **Check-offs and cook history keep a user id** when the mode has one.
 - **One household.** Multiple households and `oidc` are not built.
 

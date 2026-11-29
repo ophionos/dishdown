@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ingredientKey } from '@dishdown/core';
+import { bearerToken, isApiPath } from '#lib/access-token-types.ts';
+import { startApp, type AppState } from './app-state.ts';
+import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, MAX_PLAN_DAYS } from './api-v1.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+
+let app: AppState;
+
+beforeEach(async () => {
+	app = await startApp({
+		env: { DISHDOWN_DATA_DIR: EXAMPLES_DATA_DIR, DISHDOWN_LOCALE: 'pt-PT' },
+		watch: false,
+		log: capturingLogger(),
+		database: ':memory:'
+	});
+});
+
+afterEach(() => app.close());
+
+const SOPA = 'sopa-de-legumes'; // CRLF on disk
+const ORIGIN = 'https://food.example';
+
+function refusal(run: () => unknown): { status: number; message: string } {
+	try {
+		run();
+	} catch (e) {
+		if (e instanceof ApiError) return { status: e.status, message: e.message };
+		throw e;
+	}
+	throw new Error('not refused');
+}
+
+describe('isApiPath and bearerToken', () => {
+	it('covers /api/v1/ and /mcp only', () => {
+		expect(isApiPath('/api/v1')).toBe(true);
+		expect(isApiPath('/api/v1/list')).toBe(true);
+		expect(isApiPath('/mcp')).toBe(true);
+		expect(isApiPath('/api/list')).toBe(false);
+		expect(isApiPath('/api/v10/list')).toBe(false);
+		expect(isApiPath('/mcpx')).toBe(false);
+		expect(isApiPath('/mcp/')).toBe(false);
+	});
+
+	it('reads a Bearer token of the token shape only', () => {
+		const token = 'abcdefghijklmnopqrstuv';
+		expect(bearerToken(`Bearer ${token}`)).toBe(token);
+		expect(bearerToken(`bearer ${token}`)).toBe(token);
+		expect(bearerToken(null)).toBeNull();
+		expect(bearerToken(`Basic ${token}`)).toBeNull();
+		expect(bearerToken('Bearer short')).toBeNull();
+		expect(bearerToken(`Bearer ${token}x`)).toBeNull();
+	});
+});
+
+describe('list', () => {
+	it('adds a manual item, counts it as typed, and lists it with its text', () => {
+		const list = apiAddItem(app.grocery, { text: '2 kg batatas' }, 'Home Assistant');
+		const item = list.items.find((i) => i.name === 'Batatas');
+		expect(item).toMatchObject({ amount: '2 kg', text: '2 kg batatas', quantity: 2, unit: 'kg', checked: false, recipes: [] });
+		expect(app.grocery.frequentItems()).toEqual(['batatas']);
+	});
+
+	it('adds once per requestId', () => {
+		apiAddItem(app.grocery, { text: 'leite', requestId: 'abcdefghijklmnop' }, null);
+		const list = apiAddItem(app.grocery, { text: 'leite', requestId: 'abcdefghijklmnop' }, null);
+		expect(list.items.filter((i) => i.name === 'Leite')).toHaveLength(1);
+		expect(list.items[0]!.quantity).toBeNull();
+	});
+
+	it('refuses a bad add', () => {
+		expect(refusal(() => apiAddItem(app.grocery, [], null)).status).toBe(400);
+		expect(refusal(() => apiAddItem(app.grocery, { text: '  ' }, null)).status).toBe(400);
+		expect(refusal(() => apiAddItem(app.grocery, { text: 'x'.repeat(201) }, null)).status).toBe(400);
+		expect(refusal(() => apiAddItem(app.grocery, { text: 'leite', requestId: 'short' }, null)).status).toBe(400);
+	});
+
+	it('checks off and unchecks by key, and names who checked it', () => {
+		const key = apiAddItem(app.grocery, { text: 'leite' }, null).items[0]!.key;
+		let item = apiCheckItem(app.grocery, { key, checked: true }, 'Voice').items[0]!;
+		expect(item).toMatchObject({ checked: true, checkedBy: 'Voice' });
+		item = apiCheckItem(app.grocery, { key, checked: false }, 'Voice').items[0]!;
+		expect(item).toMatchObject({ checked: false, checkedBy: null });
+	});
+
+	it('refuses a check of an unknown key, or without a boolean', () => {
+		expect(refusal(() => apiCheckItem(app.grocery, { key: 'nada', checked: true }, null)).status).toBe(404);
+		const key = apiAddItem(app.grocery, { text: 'leite' }, null).items[0]!.key;
+		expect(refusal(() => apiCheckItem(app.grocery, { key, checked: 'yes' }, null)).status).toBe(400);
+	});
+
+	it('names the recipes of an item from a CRLF recipe', () => {
+		const r = app.index.bySlug(SOPA)!;
+		const keys = r.ingredientGroups.flatMap((g) => g.lines.flatMap((l) => (l.parsed ? [ingredientKey(l.parsed.name, l.parsed.unit)] : [])));
+		app.grocery.apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys }, null);
+		const list = apiList(app.grocery);
+		expect(list.items.length).toBeGreaterThan(0);
+		for (const i of list.items) expect(i.recipes).toEqual(['Sopa de legumes']);
+	});
+});
+
+describe('plan', () => {
+	function addMeal(date: string, mealTypeId: number, slug: string | null, label: string | null = null): void {
+		app.plan.apply({ op: 'addEntry', date, mealTypeId, slug, label, scale: 1 }, null);
+	}
+
+	it('answers today and the next 6 days by default, with windows and links', () => {
+		const [lunch, dinner] = app.plan.mealTypes();
+		addMeal('2026-11-29', lunch!.id, SOPA);
+		addMeal('2026-12-05', dinner!.id, null, 'Pizza');
+		addMeal('2026-12-06', dinner!.id, null, 'Too late');
+		app.plan.apply({ op: 'setWindow', date: '2026-11-29', mealTypeId: lunch!.id, window: { kind: 'home', start: 13 * 60, end: 14 * 60 + 30 } }, null);
+		app.plan.apply({ op: 'setWindow', date: '2026-12-05', mealTypeId: dinner!.id, window: { kind: 'away' } }, null);
+
+		const plan = apiPlan(app.plan, {}, ORIGIN, '2026-11-29');
+		expect(plan).toMatchObject({ locale: 'pt-PT', from: '2026-11-29', to: '2026-12-05' });
+		expect(plan.meals).toEqual([
+			expect.objectContaining({
+				date: '2026-11-29',
+				mealType: lunch!.name,
+				title: 'Sopa de legumes',
+				recipe: { title: 'Sopa de legumes', slug: SOPA, url: `${ORIGIN}/recipes/${SOPA}` },
+				time: { start: '13:00', end: '14:30' },
+				away: false,
+				leftovers: false
+			}),
+			expect.objectContaining({ date: '2026-12-05', title: 'Pizza', recipe: null, time: null, away: true })
+		]);
+	});
+
+	it('leaves out the unscheduled queue', () => {
+		app.plan.apply({ op: 'addEntry', date: null, mealTypeId: null, slug: SOPA, label: null, scale: 1 }, null);
+		expect(apiPlan(app.plan, {}, ORIGIN, '2026-11-29').meals).toEqual([]);
+	});
+
+	it('refuses a bad range', () => {
+		expect(refusal(() => apiPlan(app.plan, { from: '2026-13-01' }, ORIGIN)).status).toBe(400);
+		expect(refusal(() => apiPlan(app.plan, { from: '2026-11-29', to: '2026-11-28' }, ORIGIN)).status).toBe(400);
+		expect(refusal(() => apiPlan(app.plan, { from: '2026-01-01', to: '2026-12-31' }, ORIGIN)).message).toContain(String(MAX_PLAN_DAYS));
+		expect(apiPlan(app.plan, { from: '2026-01-01', to: '2026-04-02' }, ORIGIN).to).toBe('2026-04-02');
+	});
+});

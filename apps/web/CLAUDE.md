@@ -115,6 +115,11 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `/feed/` path itself with `tokens.verify(token, 'plan:feed')` before `auth.check`, and
   sets `locals.feedToken`; the feed route (`routes/feed/[file]`) needs it. Any failure is
   a 404. The `.ics` is built by `ical.ts` (floating local times, CRLF, folded lines).
+- API (#40): `handle` checks `isApiPath` (`/api/v1/...`, `/mcp`) with
+  `tokens.verify(bearerToken(...), 'api')` before `auth.check`, sets `locals.apiToken`
+  and the token name as `locals.userId`; a failure is a JSON 401. The routes use
+  `apiRoute` (`api-v1-http.ts`) and the shared operations in `api-v1.ts`; `mcp.ts` is the
+  JSON-RPC handler. A shape change in `api-v1.ts` is a change of `docs/api.md`.
 - Public paths: `isPublicPath` (`/s/...`, `/health`). Build assets and `static/` are
   served before `handle`, and in vite dev they never reach the hook.
 - A change of the signed-in user clears the `dishdown-pages-*` caches and the check-off

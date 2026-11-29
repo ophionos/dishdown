@@ -174,7 +174,23 @@ const en = {
 		feedNone: 'No calendar addresses yet.',
 		feedSubscribe: 'Subscribe',
 		feedAddress: (name: string) => `Calendar address: ${name}`,
-		feedRevoke: (name: string) => `Revoke ${name}`
+		feedRevoke: (name: string) => `Revoke ${name}`,
+		api: 'API tokens',
+		apiIntro:
+			'A token lets another program, such as Home Assistant or an AI assistant through MCP, read and change the shopping list and read the meal plan. Revoke a token you no longer use.',
+		apiName: 'Name of the token',
+		apiNameDefault: 'API token',
+		apiCreate: 'Create token',
+		apiNone: 'No API tokens yet.',
+		apiNewTitle: 'New token',
+		apiShownOnce: 'Copy this token now. It is not shown again.',
+		apiTokenLabel: 'The new token',
+		apiUsage: 'API address',
+		apiHeader: 'Header',
+		apiMcp: 'MCP address',
+		apiDone: 'Done',
+		apiCreated: (date: string) => `Created ${date}`,
+		apiRevoke: (name: string) => `Revoke ${name}`
 	},
 	modes: {
 		name: 'Name',
