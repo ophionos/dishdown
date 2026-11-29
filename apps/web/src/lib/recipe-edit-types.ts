@@ -3,7 +3,7 @@
  * page data, the operations the API takes, and their validation. Shared by
  * the server and the client.
  */
-import { minutesFromText, type EditableRecipe, type FieldEdits, type ImportedGroup, type SectionEdit, type SectionStyle } from '@dishdown/core';
+import { minutesFromText, normaliseTag, type EditableRecipe, type FieldEdits, type ImportedGroup, type SectionEdit, type SectionStyle } from '@dishdown/core';
 
 /** The "New recipe" time fields and the message for text that is not a duration. */
 export const TIME_ERRORS = {
@@ -31,9 +31,19 @@ export interface EditData {
 	edit: EditableRecipe;
 }
 
+/** The edit page's data: the note, and the tags of all recipes for the suggestions. */
+export interface EditPageData extends EditData {
+	knownTags: string[];
+}
+
 export interface NewRecipeData {
 	/** Folders that hold recipes now, "" first. */
 	folders: string[];
+}
+
+/** The New recipe page's data: the folders, and the tags of all recipes for the suggestions. */
+export interface NewRecipePageData extends NewRecipeData {
+	knownTags: string[];
 }
 
 export type EditOp =
@@ -65,6 +75,8 @@ export interface CreateRequest {
 	protein: number | null;
 	fat: number | null;
 	carbs: number | null;
+	/** The tags, without `#`, in order. Empty for none. */
+	tags: string[];
 	/**
 	 * File import: what to do when the name is taken. 'refuse' (the default) answers 409;
 	 * 'number' takes the first free `Title (2)`, `Title (3)`, ...
@@ -100,6 +112,11 @@ export const MAX_TITLE = 150;
 export const MAX_ITEM = 2000;
 export const MAX_ITEMS = 500;
 export const MAX_NOTE_BYTES = 1_000_000;
+export const MAX_TAGS = 50;
+export const MAX_TAG = 100;
+
+/** The message for a tag that is empty or holds a space or a comma. */
+export const TAG_ERROR = 'A tag cannot be empty or hold a space or a comma.';
 
 type Check<T> = T | string;
 
@@ -161,6 +178,19 @@ function nutrientValue(v: unknown): number | null | Bad {
 	return v;
 }
 
+/** A list of at most MAX_TAGS tags, each normalised; an error text for a bad list. */
+function parseTags(v: unknown): Check<string[]> {
+	if (!Array.isArray(v) || v.length > MAX_TAGS) return 'The tags must be a list of at most 50 tags.';
+	const out: string[] = [];
+	for (const item of v) {
+		if (typeof item !== 'string' || item.length > MAX_TAG) return 'A tag is not valid.';
+		const tag = normaliseTag(item);
+		if (tag === null) return TAG_ERROR;
+		out.push(tag);
+	}
+	return out;
+}
+
 function parseStyle(v: unknown): Check<SectionStyle> {
 	if (!isRecord(v) || !['-', '*', '+'].includes(v['bullet'] as string) || typeof v['ordered'] !== 'boolean') return 'The list style is not valid.';
 	return { bullet: v['bullet'] as string, ordered: v['ordered'] };
@@ -215,6 +245,11 @@ function parseFields(v: unknown): Check<FieldEdits> {
 			nutrition[key] = value;
 		}
 		out.nutrition = nutrition;
+	}
+	if (v['tags'] !== undefined) {
+		const tags = parseTags(v['tags']);
+		if (typeof tags === 'string') return tags;
+		out.tags = tags;
 	}
 	return out;
 }
@@ -285,6 +320,8 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 	const rawImage = body['image'];
 	const image = typeof rawImage === 'string' && UPLOAD_PATH.test(rawImage) ? rawImage : webUrl(rawImage, 'The image');
 	if (image instanceof Bad) return image.message;
+	const tags = parseTags(body['tags'] ?? []);
+	if (typeof tags === 'string') return tags;
 	const ifTaken = body['ifTaken'] ?? 'refuse';
 	if (ifTaken !== 'refuse' && ifTaken !== 'number') return 'The name option is not valid.';
 	const nutrition: Record<string, number | null> = {};
@@ -311,6 +348,7 @@ export function parseCreateRequest(body: unknown): Check<CreateRequest> {
 		protein: nutrition['protein'] ?? null,
 		fat: nutrition['fat'] ?? null,
 		carbs: nutrition['carbs'] ?? null,
+		tags,
 		ifTaken
 	};
 }

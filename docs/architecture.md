@@ -90,13 +90,12 @@ One volume (`/data`) is the full backup.
 
 ### Recipe note shape
 
-The household's notes have this shape. New notes and imports produce it:
+The household's notes have this shape. New notes and imports produce it, except the tags:
 
 ```
 ---
 tags:
-  - Food
-  - Meat          # exactly one of Meat / Fish / Vegan / Pasta / Sides / Dessert
+  - Meat          # usually one of Meat / Fish / Vegan / Pasta / Sides / Dessert
 source: <url>
 image: <url>
 servings: "4"     # quoted string, bare integer
@@ -119,6 +118,11 @@ optional description
 ## Notas
 ```
 
+- Tags are a block list under `tags:`. The app gives no tag by default and does not
+  check the categories: they are normal tags (#45). The `Food` tag came from the Obsidian
+  vault and was removed from the Pi's notes on 2026-11-29. The edit form writes the whole
+  list through `FieldEdits.tags`: a tag that was stored keeps its form (`"#Food"`), new
+  tags have no `#`, a `tag:` key merges into `tags:`, and an empty list removes the key.
 - `*amount*` emphasis is part of RecipeMD. A writer splits the leading amount span and
   keeps both halves byte-identical. It never rebuilds the line from the parser output,
   because the parser canonicalises units.

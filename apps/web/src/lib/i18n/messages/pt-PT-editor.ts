@@ -34,7 +34,13 @@ const area: typeof en = {
 		},
 		unsavedChanges: 'Tem alterações por guardar.',
 		leaveWithoutSaving: 'Sair sem guardar',
-		stay: 'Ficar'
+		stay: 'Ficar',
+		tags: 'Etiquetas',
+		tagPlaceholder: 'Adicionar etiqueta',
+		removeTag: (name: string) => `Remover etiqueta ${name}`,
+		tagInvalid: 'Uma etiqueta não pode estar vazia nem ter espaços ou vírgulas.',
+		tagHint: 'Enter ou vírgula adiciona a etiqueta',
+		tagSuggestions: 'Sugestões de etiquetas'
 	},
 	editor: {
 		deleteHeading: 'Eliminar esta receita',

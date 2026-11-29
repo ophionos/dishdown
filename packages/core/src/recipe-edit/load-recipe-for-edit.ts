@@ -12,6 +12,7 @@ import type { ImportedGroup } from "../importer/recipe-extract-types";
 import type { RecipeBoxSettings } from "../settings/settings-types";
 import { splitFrontmatter } from "../parser/recipe-frontmatter-strip";
 import { findValue } from "../parser/frontmatter-lookup";
+import { frontmatterTags } from "../frontmatter";
 import { getRecipeMetaAliases } from "../parser/recipe-meta-aliases";
 import { resolveHeroImageValue } from "../parser/resolve-hero-image";
 import { NUTRITION_FIELDS, fmNutrient, type NutritionKey } from "../parser/nutrition-fields";
@@ -48,6 +49,8 @@ export interface EditableRecipe {
 	servings: string;
 	/** Raw stored values keyed by settingsKey (e.g. "caloriesProperty"). */
 	nutrition: Record<NutritionKey, string>;
+	/** Dishdown (#45): the tags of `tags` and `tag`, without `#`, as the recipe page shows them. */
+	tags: string[];
 }
 
 const ORDERED_RE = /^\d+\.\s/;
@@ -161,5 +164,6 @@ export function loadRecipeForEdit(raw: string, frontmatter: Record<string, unkno
 		totalTime: rawString(frontmatter, aliases.totalTime),
 		servings: rawString(frontmatter, aliases.servings),
 		nutrition,
+		tags: frontmatterTags(frontmatter),
 	};
 }

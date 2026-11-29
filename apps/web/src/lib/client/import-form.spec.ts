@@ -76,4 +76,21 @@ describe('hasContent', () => {
 		expect(hasContent({ ...emptyNewRecipeForm(), folder: 'Peixe', recipeMd: false })).toBe(false);
 		expect(hasContent({ ...emptyNewRecipeForm(), sourceUrl: 'https://x.pt' })).toBe(true);
 	});
+
+	it('counts a tag as content', () => {
+		expect(hasContent({ ...emptyNewRecipeForm(), tags: ['Vegan'] })).toBe(true);
+	});
+});
+
+describe('tags in the create request', () => {
+	it('starts with no tags, and an import does not change the tags', () => {
+		expect(emptyNewRecipeForm().tags).toEqual([]);
+		const form = formFromImport({ ...emptyNewRecipeForm(), tags: ['Vegan'] }, IMPORTED);
+		expect(form.tags).toEqual(['Vegan']);
+	});
+
+	it('sends the tags of the form', () => {
+		const req = createRequestFromForm({ ...emptyNewRecipeForm(), title: 'X', tags: ['Vegan', 'Pasta'] });
+		expect(typeof req === 'string' ? req : req.tags).toEqual(['Vegan', 'Pasta']);
+	});
 });

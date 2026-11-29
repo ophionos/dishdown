@@ -55,6 +55,59 @@ export interface FieldEdits {
 	totalTime?: string;
 	servings?: string;
 	nutrition?: NutritionEditValues;
+	/** Dishdown (#45): the whole new tag list, in order. */
+	tags?: string[];
+}
+
+/**
+ * A tag as the form and the writer take it: no leading `#`, trimmed. Null for
+ * an empty tag or one with whitespace or a comma (Obsidian ends a tag there,
+ * and `frontmatterTags` splits a tags string there).
+ */
+export function normaliseTag(text: string): string | null {
+	const tag = text.trim().replace(/^#+/, "");
+	return tag === "" || /[\s,]/.test(tag) ? null : tag;
+}
+
+/** The stored items of `tags` and `tag`, keyed by the tag without `#`, so an unchanged tag keeps its spelling. */
+function storedTagItems(fm: Record<string, unknown>): Map<string, string | number> {
+	const items = new Map<string, string | number>();
+	for (const key of ["tags", "tag"]) {
+		const value = fm[key];
+		const list: unknown[] = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,\s]+/) : [];
+		for (const item of list) {
+			if (typeof item !== "string" && typeof item !== "number") continue;
+			const tag = normaliseTag(String(item));
+			if (tag !== null && !items.has(tag)) items.set(tag, typeof item === "string" ? item.trim() : item);
+		}
+	}
+	return items;
+}
+
+/**
+ * Writes the tag list to `tags` as a block list and removes a `tag` key. A tag
+ * that was already stored keeps its stored form ("#Food" stays "#Food"); new
+ * tags have no `#`. Repeats are dropped without regard to case. No tag left
+ * removes the key.
+ */
+function applyTagEdits(fm: Record<string, unknown>, tags: readonly string[]): void {
+	const stored = storedTagItems(fm);
+	const seen = new Set<string>();
+	const out: (string | number)[] = [];
+	for (const text of tags) {
+		const tag = normaliseTag(text);
+		if (tag === null || seen.has(tag.toLowerCase())) continue;
+		seen.add(tag.toLowerCase());
+		out.push(stored.get(tag) ?? tag);
+	}
+	const unchanged = Array.isArray(fm["tags"]) && !("tag" in fm) && JSON.stringify(fm["tags"]) === JSON.stringify(out);
+	if (unchanged) return;
+	// Same tags in the same order, only written another way (a string, or a `tag` key): leave the note alone.
+	const before = [...stored.keys()];
+	if (before.length === out.length && before.every((t, i) => normaliseTag(String(out[i])) === t)) return;
+	delete fm["tag"];
+	if (out.length === 0) delete fm["tags"];
+	else fm["tags"] = out;
 }
 
 const PLAIN_NUMBER_RE = /^\d+(?:\.\d+)?$/;
@@ -92,6 +145,7 @@ export function applyFrontmatterEdits(
 	if (edits.totalTime !== undefined) writeKey(fm, settings.totalTimeProperty, aliases.totalTime, edits.totalTime);
 	if (edits.servings !== undefined) writeKey(fm, settings.servingsProperty, aliases.servings, edits.servings);
 	if (edits.nutrition) applyNutritionEdits(fm, settings, edits.nutrition);
+	if (edits.tags !== undefined) applyTagEdits(fm, edits.tags);
 }
 
 export function hasFieldEdits(edits: FieldEdits): boolean {
