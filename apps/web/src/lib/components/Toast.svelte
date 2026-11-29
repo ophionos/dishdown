@@ -63,4 +63,10 @@
 	.action:hover {
 		text-decoration: underline;
 	}
+
+	@media print {
+		.toast {
+			display: none;
+		}
+	}
 </style>

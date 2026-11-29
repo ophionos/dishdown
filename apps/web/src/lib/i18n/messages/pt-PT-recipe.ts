@@ -35,6 +35,7 @@ const area: typeof en = {
 		servingsUnit: ' doses',
 		scalePreset: 'Escala ',
 		cookMode: 'Modo de cozinha',
+		print: 'Imprimir',
 		startTimerFor: 'Iniciar um temporizador de',
 		wakeOn: 'O ecrã fica ligado.',
 		wakePending: 'A manter o ecrã ligado…',

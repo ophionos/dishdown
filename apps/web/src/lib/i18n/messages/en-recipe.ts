@@ -34,6 +34,7 @@ const area = {
 		servingsUnit: ' servings',
 		scalePreset: 'Scale ',
 		cookMode: 'Cook mode',
+		print: 'Print',
 		/** Hidden text before a step's duration button: "Start a timer for 5 minutes". */
 		startTimerFor: 'Start a timer for',
 		wakeOn: 'The screen stays on.',

@@ -380,3 +380,34 @@ textarea {
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/* Print (a recipe on paper, or "Save as PDF"). Ink is dark on white paper in every
+   theme: a dark or AMOLED theme would print light text, and browsers leave out
+   backgrounds. The components hide their own controls. */
+@media print {
+	:root,
+	:root[data-theme] {
+		color-scheme: light;
+		--bg: #ffffff;
+		--surface: #ffffff;
+		--surface-2: #ffffff;
+		--surface-3: #ffffff;
+		--shadow-s: none;
+		--shadow: none;
+		--shadow-l: none;
+		--tray-space: 0px;
+		--nav-space: 0px;
+	}
+
+	html {
+		font-size: 11pt;
+	}
+
+	body {
+		background: #ffffff;
+	}
+
+	@page {
+		margin: 15mm;
+	}
+}
