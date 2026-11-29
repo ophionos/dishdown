@@ -4,6 +4,7 @@ import { getApp } from '#lib/server/app-state.ts';
 import { isSharePath } from '#lib/share-types.ts';
 import { peerAddress } from '#lib/server/auth.ts';
 import { authAnswer } from '#lib/server/auth-answer.ts';
+import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
 import { bearerToken, feedToken, isApiPath, isFeedPath } from '#lib/access-token-types.ts';
@@ -40,7 +41,7 @@ export const init: ServerInit = async () => {
  * `lib/server/auth.ts` decides, so a new mode is one branch there. Build
  * assets and `static/` files are served by adapter-node before this hook.
  */
-export const handle: Handle = async ({ event, resolve }) => {
+const answer: Handle = async ({ event, resolve }) => {
 	const { auth, config, tokens } = await getApp();
 	// The language is the layout load's: cookie, else config. The 401 and 403 answers use it too.
 	const language = parseLanguage(event.cookies.get(LANGUAGE_COOKIE)) ?? config.language;
@@ -87,3 +88,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	return response;
 };
+
+/** Every answer, also a refusal, gets the anti-framing and no-sniff headers (#81). */
+export const handle: Handle = async (input) => withSecurityHeaders(await answer(input));

@@ -44,6 +44,7 @@ for (const [net, prefix] of [
 	['172.16.0.0', 12],
 	['192.0.0.0', 24],
 	['192.0.2.0', 24], // documentation
+	['192.88.99.0', 24], // 6to4 relay anycast
 	['192.168.0.0', 16],
 	['198.18.0.0', 15], // benchmarking
 	['198.51.100.0', 24],
@@ -57,7 +58,9 @@ for (const [net, prefix] of [
 	['::', 128],
 	['::1', 128],
 	['64:ff9b::', 96], // NAT64
+	['64:ff9b:1::', 48], // local-use NAT64 (RFC 8215)
 	['2001:db8::', 32], // documentation
+	['2002::', 16], // 6to4: embeds an IPv4 address, private ones too
 	['fc00::', 7], // unique local
 	['fe80::', 10], // link-local
 	['ff00::', 8], // multicast

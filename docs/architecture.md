@@ -299,6 +299,11 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 - **MCP is hand-written** (`lib/server/mcp.ts`): stateless Streamable HTTP, JSON answers,
   tools only. The MCP SDK with zod added about 25 MB of resident memory in a measurement
   (#40), a quarter of the idle target.
+- **No framing by another site.** `handle` adds `X-Frame-Options: SAMEORIGIN`,
+  `frame-ancestors 'self'` and `nosniff` to every answer (#81): in `basic` mode the browser
+  keeps the login, so a framed page would be signed in. A route's own CSP is kept.
+- **Images are `private` in caches,** never `public`: under `basic` auth, `public` lets a
+  shared cache keep a response to a request with `Authorization`.
 - **Check-offs and cook history keep a user id** when the mode has one.
 - **One household.** Multiple households and `oidc` are not built.
 
@@ -337,7 +342,8 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   rules for Portuguese sites, then a plain-text fallback. `recipe-scrapers` resolved 1 of
   6 Portuguese domains in the corpus.
 - **The import fetch is guarded:** `http` and `https` only, no loopback, private or
-  link-local address (also after a redirect), 15 s and 5 MB.
+  link-local address (also after a redirect, and no 6to4 or NAT64 address that can embed
+  one), 15 s and 5 MB.
 - **Dishdown does not write the plugin's `## Cook History` body section.** When a note
   has frontmatter history, the page hides that section. The file keeps it.
 

@@ -68,6 +68,8 @@ describe('serveImage', () => {
 		expect(res.status).toBe(200);
 		expect(res.headers.get('content-type')).toBe('image/png');
 		expect(res.headers.get('cache-control')).toContain('max-age=3600');
+		// Behind basic auth, `public` would let a shared cache keep a household image.
+		expect(res.headers.get('cache-control')).toMatch(/^private\b/);
 		expect(res.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(res.headers.get('etag')).toMatch(/^W\/"/);
 		expect(await res.text()).toBe('png-bytes');
