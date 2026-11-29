@@ -7,7 +7,9 @@
  * inside the root and check with path.relative that it stays inside; resolve
  * symlinks with realpath and check again; require a regular file.
  */
-import { realpath, readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { realpath, stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { IMAGE_TYPES, imageExtension } from './attachments.ts';
 
@@ -70,7 +72,8 @@ export async function serveImage(roots: ImageRoots, path: string, request: Reque
 
 	const headers = new Headers({
 		'content-type': IMAGE_TYPES[ext]!,
-		'cache-control': 'public, max-age=3600, stale-while-revalidate=86400',
+		// Not `public`: behind basic auth, that would let a shared cache keep a household image (#81).
+		'cache-control': 'private, max-age=3600, stale-while-revalidate=86400',
 		etag,
 		'last-modified': new Date(info.mtimeMs).toUTCString(),
 		'x-content-type-options': 'nosniff'
@@ -81,6 +84,7 @@ export async function serveImage(roots: ImageRoots, path: string, request: Reque
 	if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
 
 	headers.set('content-length', String(info.size));
-	const body = request.method === 'HEAD' ? null : await readFile(file);
+	// A stream, not the whole file: an attachment next to a note can be several MB (#81).
+	const body = request.method === 'HEAD' ? null : (Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>);
 	return new Response(body, { status: 200, headers });
 }
