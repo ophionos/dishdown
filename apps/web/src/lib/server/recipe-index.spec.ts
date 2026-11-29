@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, formatScaledIngredient } from '@dishdown/core';
@@ -196,5 +197,25 @@ describe('recipe references (#36): resolveRecipeRef', () => {
 		expect(ctx.app.index.resolveWikilink(HOL)?.path).toBe('Molhos/Molho holandês.md');
 		// Ambiguous: the page link keeps the title fallback (the shortest path), a reference does not expand.
 		expect(ctx.app.index.resolveWikilink('Doce')?.path).toBe('Sopas/Doce.md');
+	});
+});
+
+describe('the sorted recipe list', () => {
+	it('is the same array until the index changes, then a new sorted one', async () => {
+		const { app, dir, cleanup } = await startNotesApp({ 'Zebra.md': note(['- *1* ovo']), 'Maçã.md': note(['- *1* ovo']) });
+		try {
+			const first = app.index.all();
+			expect(app.index.all()).toBe(first);
+			expect(first.map((r) => r.path)).toEqual(['Maçã.md', 'Zebra.md']);
+
+			await writeFile(join(dir, 'recipes', 'Bolo.md'), note(['- *2* ovos']));
+			await app.index.sync();
+			const second = app.index.all();
+			expect(second).not.toBe(first);
+			expect(second.map((r) => r.path)).toEqual(['Bolo.md', 'Maçã.md', 'Zebra.md']);
+			expect(app.index.all()).toBe(second);
+		} finally {
+			await cleanup();
+		}
 	});
 });

@@ -51,6 +51,8 @@ function linkKey(target: string): string {
 
 export class RecipeIndex {
 	private byPath = new Map<string, IndexedRecipe>();
+	/** `all()` result; set to null wherever `byPath` changes. */
+	private sorted: readonly IndexedRecipe[] | null = null;
 	private bySlugMap = new Map<string, IndexedRecipe>();
 	/** Lower-cased NFC title -> recipes, for wikilinks by name. */
 	private byTitle = new Map<string, IndexedRecipe[]>();
@@ -78,9 +80,13 @@ export class RecipeIndex {
 		return this.byPath.size;
 	}
 
-	/** Every recipe, sorted by title. */
-	all(): IndexedRecipe[] {
-		return [...this.byPath.values()].sort((a, b) => a.title.localeCompare(b.title) || (a.path < b.path ? -1 : 1));
+	/**
+	 * Every recipe, sorted by title. The same array comes back until the
+	 * recipes change; callers must not change it.
+	 */
+	all(): readonly IndexedRecipe[] {
+		this.sorted ??= [...this.byPath.values()].sort((a, b) => a.title.localeCompare(b.title) || (a.path < b.path ? -1 : 1));
+		return this.sorted;
 	}
 
 	bySlug(slug: string): IndexedRecipe | undefined {
@@ -170,6 +176,7 @@ export class RecipeIndex {
 				for (const warning of parsed.warnings) this.log.warn(`${file.path}: ${warning.message}`);
 				const hash = createHash('sha256').update(text, 'utf8').digest('hex');
 				this.byPath.set(file.path, { ...parsed, slug: known?.slug ?? '', mtimeMs: file.mtimeMs, size: file.size, hash });
+				this.sorted = null;
 				this.failedStamp.delete(file.path);
 				(known ? result.changed : result.added).push(file.path);
 			} catch (e) {
@@ -187,6 +194,7 @@ export class RecipeIndex {
 			if (!seen.has(path)) {
 				result.removedHashes.set(path, this.byPath.get(path)!.hash);
 				this.byPath.delete(path);
+				this.sorted = null;
 				result.removed.push(path);
 			}
 		}
@@ -197,7 +205,10 @@ export class RecipeIndex {
 		if (this.attachments) result.attachmentsChanged = await this.attachments.scan();
 
 		const recipesChanged = result.added.length + result.changed.length + result.removed.length > 0;
-		if (recipesChanged) this.rebuildLookups();
+		if (recipesChanged) {
+			this.sorted = null;
+			this.rebuildLookups();
+		}
 		if (recipesChanged || result.attachmentsChanged) this.generation++;
 		if (recipesChanged) {
 			for (const listener of this.syncListeners) {

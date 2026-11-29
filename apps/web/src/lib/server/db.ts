@@ -8,7 +8,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 const MIGRATIONS: readonly string[] = [
 	// 1: the shopping list. One row per contribution; the list is
@@ -242,6 +242,26 @@ export function migrate(db: DatabaseSync, target: number = SCHEMA_VERSION): void
 			db.exec(MIGRATIONS[v]!);
 			db.exec(`PRAGMA user_version = ${v + 1}`);
 		});
+	}
+}
+
+/**
+ * Prepared statements by SQL text, for one database. A `StatementSync` can be
+ * run again and again, also inside a transaction. Use it for a fixed set of
+ * SQL strings, never for text built from user input.
+ */
+export class StatementCache {
+	private readonly statements = new Map<string, StatementSync>();
+
+	constructor(private readonly db: DatabaseSync) {}
+
+	prepare(sql: string): StatementSync {
+		let statement = this.statements.get(sql);
+		if (!statement) {
+			statement = this.db.prepare(sql);
+			this.statements.set(sql, statement);
+		}
+		return statement;
 	}
 }
 

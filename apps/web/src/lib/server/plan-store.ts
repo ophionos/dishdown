@@ -20,7 +20,7 @@
  *   removal changes them at once. A leftovers entry never adds rows: the Redom
  *   meal's factor already includes them.
  */
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { addDays, eachDay, mealFactor, mondayOf, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type {
@@ -35,7 +35,7 @@ import type {
 } from '#lib/plan-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
-import { transaction } from './db.ts';
+import { StatementCache, transaction } from './db.ts';
 import { claimRequest } from './op-request.ts';
 
 interface EntryRow {
@@ -89,12 +89,19 @@ export class PlanStore {
 	/** Starts at the clock, like the GroceryStore's, so it survives a restart. */
 	revision = Date.now();
 
+	private readonly statements: StatementCache;
+
+	private stmt(sql: string): StatementSync {
+		return this.statements.prepare(sql);
+	}
+
 	constructor(
 		private readonly db: DatabaseSync,
 		private readonly settings: RecipeBoxSettings,
 		private readonly index: RecipeIndex,
 		private readonly grocery: GroceryStore
 	) {
+		this.statements = new StatementCache(db);
 		this.seedMealTypes();
 		// A list change can change a meal's "on the list" state (Remove, Clear, or
 		// removing an item from the list page). Plan pages must reload then too.
@@ -126,10 +133,10 @@ export class PlanStore {
 	private seedMealTypes(): void {
 		if (this.getSetting(SETTING_SEEDED) !== null) return;
 		transaction(this.db, () => {
-			const count = (this.db.prepare('SELECT COUNT(*) AS n FROM meal_type').get() as { n: number }).n;
+			const count = (this.stmt('SELECT COUNT(*) AS n FROM meal_type').get() as { n: number }).n;
 			if (count === 0) {
 				const names = DEFAULT_MEAL_TYPES[this.locale] ?? DEFAULT_MEAL_TYPES.en!;
-				const insert = this.db.prepare('INSERT INTO meal_type (name, position, created_at) VALUES (?, ?, ?)');
+				const insert = this.stmt('INSERT INTO meal_type (name, position, created_at) VALUES (?, ?, ?)');
 				names.forEach((name, i) => insert.run(name, i, new Date().toISOString()));
 			}
 			this.setSetting(SETTING_SEEDED, '1');
@@ -137,18 +144,17 @@ export class PlanStore {
 	}
 
 	private getSetting(key: string): string | null {
-		const row = this.db.prepare('SELECT value FROM app_setting WHERE key = ?').get(key) as { value: string } | undefined;
+		const row = this.stmt('SELECT value FROM app_setting WHERE key = ?').get(key) as { value: string } | undefined;
 		return row?.value ?? null;
 	}
 
 	private setSetting(key: string, value: string | null): void {
-		if (value === null) this.db.prepare('DELETE FROM app_setting WHERE key = ?').run(key);
-		else this.db.prepare('INSERT INTO app_setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
+		if (value === null) this.stmt('DELETE FROM app_setting WHERE key = ?').run(key);
+		else this.stmt('INSERT INTO app_setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
 	}
 
 	mealTypes(): PlanMealType[] {
-		const rows = this.db
-			.prepare('SELECT id, name, takes_leftovers, default_start, default_end FROM meal_type ORDER BY position, id')
+		const rows = this.stmt('SELECT id, name, takes_leftovers, default_start, default_end FROM meal_type ORDER BY position, id')
 			.all() as unknown as {
 			id: number;
 			name: string;
@@ -197,11 +203,9 @@ export class PlanStore {
 	week(date: string): PlanData {
 		const from = mondayOf(date);
 		const to = addDays(from, 6);
-		const rows = this.db
-			.prepare('SELECT * FROM plan_entry WHERE (date BETWEEN ? AND ?) OR date IS NULL ORDER BY date, position, id')
+		const rows = this.stmt('SELECT * FROM plan_entry WHERE (date BETWEEN ? AND ?) OR date IS NULL ORDER BY date, position, id')
 			.all(from, to) as unknown as EntryRow[];
-		const windows = this.db
-			.prepare('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?')
+		const windows = this.stmt('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?')
 			.all(from, to) as unknown as WindowRow[];
 		const views = this.entryViews(rows);
 		const mealTypes = this.mealTypes();
@@ -231,10 +235,9 @@ export class PlanStore {
 
 	/** The dated meals from `from` to `to` (both included), with the windows of those days, for the API (#40). */
 	range(from: string, to: string): { mealTypes: PlanMealType[]; entries: PlanEntryView[]; windows: (PlanWindowView & { date: string })[] } {
-		const rows = this.db
-			.prepare('SELECT * FROM plan_entry WHERE date BETWEEN ? AND ? ORDER BY date, position, id')
+		const rows = this.stmt('SELECT * FROM plan_entry WHERE date BETWEEN ? AND ? ORDER BY date, position, id')
 			.all(from, to) as unknown as EntryRow[];
-		const windows = this.db.prepare('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?').all(from, to) as unknown as WindowRow[];
+		const windows = this.stmt('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?').all(from, to) as unknown as WindowRow[];
 		const mealTypes = this.mealTypes();
 		// The range can be open-ended (the feed): defaults only for the slots that have meals.
 		const slots = new Set(rows.filter((r) => r.meal_type_id !== null).map((r) => `${r.date}|${r.meal_type_id}`));
@@ -249,12 +252,11 @@ export class PlanStore {
 	private entryViews(rows: EntryRow[]): PlanEntryView[] {
 		const onList = new Set(
 			(
-				this.db
-					.prepare("SELECT DISTINCT plan_entry_id AS id FROM grocery_contribution WHERE source_kind = 'plan'")
+				this.stmt("SELECT DISTINCT plan_entry_id AS id FROM grocery_contribution WHERE source_kind = 'plan'")
 					.all() as unknown as { id: number }[]
 			).map((r) => r.id)
 		);
-		const sourceOf = (id: number) => this.db.prepare('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
+		const sourceOf = (id: number) => this.stmt('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
 		return rows.map((r) => {
 			const recipe = r.recipe_path === null ? null : this.index.byFilePath(r.recipe_path);
 			let leftoversOf: PlanEntryView['leftoversOf'] = null;
@@ -297,24 +299,23 @@ export class PlanStore {
 	}
 
 	private entry(id: number): EntryRow {
-		const row = this.db.prepare('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
+		const row = this.stmt('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
 		if (!row) throw new PlanOpError('mealGone', 'That meal is no longer on the plan.', 404);
 		return row;
 	}
 
 	/** True when a meal type with this id exists. */
 	hasMealType(id: number): boolean {
-		return this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id) !== undefined;
+		return this.stmt('SELECT 1 FROM meal_type WHERE id = ?').get(id) !== undefined;
 	}
 
 	/** Writes or clears one window. Opens no transaction: the caller's op transaction covers it. */
 	private writeWindow(date: string, mealTypeId: number, w: TimeWindow | null, now: string): void {
 		if (w === null) {
-			this.db.prepare('DELETE FROM plan_window WHERE date = ? AND meal_type_id = ?').run(date, mealTypeId);
+			this.stmt('DELETE FROM plan_window WHERE date = ? AND meal_type_id = ?').run(date, mealTypeId);
 			return;
 		}
-		this.db
-			.prepare(
+		this.stmt(
 				`INSERT INTO plan_window (date, meal_type_id, away, start_min, end_min, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 				 ON CONFLICT (date, meal_type_id) DO UPDATE SET away = excluded.away, start_min = excluded.start_min,
 				 end_min = excluded.end_min, updated_at = excluded.updated_at`
@@ -322,8 +323,7 @@ export class PlanStore {
 			.run(date, mealTypeId, w.kind === 'away' ? 1 : 0, w.kind === 'home' ? w.start : null, w.kind === 'home' ? w.end : null, now);
 		// Leftovers in a slot that is now "not at home" are placed again.
 		if (w.kind === 'away') {
-			const meals = this.db
-				.prepare('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
+			const meals = this.stmt('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
 				.all(date, mealTypeId) as unknown as { id: number }[];
 			for (const m of meals) this.placeLeftovers(m.id);
 		}
@@ -331,12 +331,12 @@ export class PlanStore {
 
 	private requireMealType(id: number | null): void {
 		if (id === null) return;
-		if (!this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
+		if (!this.stmt('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 	}
 
 	/** The time window of one slot: its own, else the meal type's default, else null. */
 	window(date: string, mealTypeId: number): TimeWindow | null {
-		const row = this.db.prepare('SELECT * FROM plan_window WHERE date = ? AND meal_type_id = ?').get(date, mealTypeId) as
+		const row = this.stmt('SELECT * FROM plan_window WHERE date = ? AND meal_type_id = ?').get(date, mealTypeId) as
 			| WindowRow
 			| undefined;
 		if (row) return toWindow(row);
@@ -344,8 +344,7 @@ export class PlanStore {
 	}
 
 	private nextPosition(date: string | null, mealTypeId: number | null): number {
-		const row = this.db
-			.prepare('SELECT MAX(position) AS p FROM plan_entry WHERE date IS ? AND meal_type_id IS ?')
+		const row = this.stmt('SELECT MAX(position) AS p FROM plan_entry WHERE date IS ? AND meal_type_id IS ?')
 			.get(date, mealTypeId) as { p: number | null };
 		return (row.p ?? -1) + 1;
 	}
@@ -366,7 +365,7 @@ export class PlanStore {
 			...(own < 0 ? [] : types.slice(own + 1)).map((t) => ({ date: meal.date!, type: t })),
 			...types.map((t) => ({ date: next, type: t }))
 		];
-		const taken = this.db.prepare('SELECT 1 FROM plan_entry WHERE date = ? AND meal_type_id = ? AND id IS NOT ? LIMIT 1');
+		const taken = this.stmt('SELECT 1 FROM plan_entry WHERE date = ? AND meal_type_id = ? AND id IS NOT ? LIMIT 1');
 		for (const { date, type } of candidates) {
 			if (!type.takesLeftovers) continue;
 			if (this.window(date, type.id)?.kind === 'away') continue;
@@ -378,11 +377,10 @@ export class PlanStore {
 
 	/** Places a meal's leftovers entry again with `leftoversSlot`. */
 	private placeLeftovers(mealId: number): void {
-		const leftovers = this.db.prepare('SELECT id FROM plan_entry WHERE leftovers_of = ?').get(mealId) as { id: number } | undefined;
+		const leftovers = this.stmt('SELECT id FROM plan_entry WHERE leftovers_of = ?').get(mealId) as { id: number } | undefined;
 		if (!leftovers) return;
 		const slot = this.leftoversSlot(this.entry(mealId), leftovers.id);
-		this.db
-			.prepare('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
+		this.stmt('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
 			.run(slot.date, slot.mealTypeId, this.nextPosition(slot.date, slot.mealTypeId), leftovers.id);
 	}
 
@@ -427,8 +425,7 @@ export class PlanStore {
 						path = recipe.path;
 						title = recipe.title;
 					}
-					this.db
-						.prepare(
+					this.stmt(
 							`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, position, created_at, created_by)
 							 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 						)
@@ -438,8 +435,7 @@ export class PlanStore {
 				case 'moveEntry': {
 					const row = this.entry(op.id);
 					this.requireMealType(op.mealTypeId);
-					this.db
-						.prepare('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
+					this.stmt('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
 						.run(op.date, op.mealTypeId, this.nextPosition(op.date, op.mealTypeId), op.id);
 					// A Redom meal takes its leftovers along.
 					if (row.redom_portions !== null) this.placeLeftovers(op.id);
@@ -448,31 +444,30 @@ export class PlanStore {
 				case 'setScale': {
 					const row = this.entry(op.id);
 					if (row.recipe_path === null) throw new PlanOpError('badRequest', 'Only a recipe meal has a scale.');
-					this.db.prepare('UPDATE plan_entry SET scale = ? WHERE id = ?').run(op.scale, op.id);
+					this.stmt('UPDATE plan_entry SET scale = ? WHERE id = ?').run(op.scale, op.id);
 					listChanged = this.syncRows(op.id, userId, now);
 					break;
 				}
 				case 'removeEntry': {
 					this.entry(op.id);
 					const leftovers = (
-						this.db.prepare('SELECT id FROM plan_entry WHERE leftovers_of = ?').all(op.id) as unknown as { id: number }[]
+						this.stmt('SELECT id FROM plan_entry WHERE leftovers_of = ?').all(op.id) as unknown as { id: number }[]
 					).map((r) => r.id);
 					// Explicit, not by cascade: the list must notice.
 					listChanged = this.grocery.deleteEntryRows([op.id, ...leftovers]);
-					this.db.prepare('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
-					this.db.prepare('DELETE FROM plan_entry WHERE id = ?').run(op.id);
+					this.stmt('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
+					this.stmt('DELETE FROM plan_entry WHERE id = ?').run(op.id);
 					break;
 				}
 				case 'setRedom': {
 					const row = this.entry(op.id);
 					if (row.leftovers_of !== null) throw new PlanOpError('badRequest', 'Leftovers cannot make leftovers.');
-					this.db.prepare('UPDATE plan_entry SET redom_portions = ? WHERE id = ?').run(op.portions, op.id);
+					this.stmt('UPDATE plan_entry SET redom_portions = ? WHERE id = ?').run(op.portions, op.id);
 					if (op.portions === null) {
-						this.db.prepare('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
-					} else if (!this.db.prepare('SELECT 1 FROM plan_entry WHERE leftovers_of = ?').get(op.id)) {
+						this.stmt('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
+					} else if (!this.stmt('SELECT 1 FROM plan_entry WHERE leftovers_of = ?').get(op.id)) {
 						const slot = this.leftoversSlot(row, null);
-						this.db
-							.prepare(
+						this.stmt(
 								`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, leftovers_of, position, created_at, created_by)
 								 VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
 							)
@@ -492,8 +487,7 @@ export class PlanStore {
 					break;
 				}
 				case 'addToList': {
-					const rows = this.db
-						.prepare(
+					const rows = this.stmt(
 							'SELECT * FROM plan_entry WHERE date BETWEEN ? AND ? AND recipe_path IS NOT NULL AND leftovers_of IS NULL ORDER BY date, id'
 						)
 						.all(op.from, op.to) as unknown as EntryRow[];
@@ -509,12 +503,12 @@ export class PlanStore {
 				}
 				case 'addMealType': {
 					if (!claimRequest(this.db, op.requestId)) break;
-					const p = (this.db.prepare('SELECT MAX(position) AS p FROM meal_type').get() as { p: number | null }).p ?? -1;
-					this.db.prepare('INSERT INTO meal_type (name, position, created_at) VALUES (?, ?, ?)').run(op.name, p + 1, now);
+					const p = (this.stmt('SELECT MAX(position) AS p FROM meal_type').get() as { p: number | null }).p ?? -1;
+					this.stmt('INSERT INTO meal_type (name, position, created_at) VALUES (?, ?, ?)').run(op.name, p + 1, now);
 					break;
 				}
 				case 'renameMealType': {
-					const r = this.db.prepare('UPDATE meal_type SET name = ? WHERE id = ?').run(op.name, op.id);
+					const r = this.stmt('UPDATE meal_type SET name = ? WHERE id = ?').run(op.name, op.id);
 					if (Number(r.changes) === 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					break;
 				}
@@ -525,13 +519,13 @@ export class PlanStore {
 					const j = i + op.offset;
 					if (j < 0 || j >= types.length) break;
 					[types[i], types[j]] = [types[j]!, types[i]!];
-					const set = this.db.prepare('UPDATE meal_type SET position = ? WHERE id = ?');
+					const set = this.stmt('UPDATE meal_type SET position = ? WHERE id = ?');
 					types.forEach((t, p) => set.run(p, t.id));
 					break;
 				}
 				case 'removeMealType': {
 					this.requireMealType(op.id);
-					const used = this.db.prepare('SELECT COUNT(*) AS n FROM plan_entry WHERE meal_type_id = ?').get(op.id) as { n: number };
+					const used = this.stmt('SELECT COUNT(*) AS n FROM plan_entry WHERE meal_type_id = ?').get(op.id) as { n: number };
 					if (used.n > 0) {
 						throw new PlanOpError(
 							'mealTypeInUse',
@@ -540,21 +534,20 @@ export class PlanStore {
 							{ count: Number(used.n) }
 						);
 					}
-					this.db.prepare('DELETE FROM meal_type WHERE id = ?').run(op.id);
+					this.stmt('DELETE FROM meal_type WHERE id = ?').run(op.id);
 					break;
 				}
 				case 'setMealTypeWindow': {
 					// A default is never "away": the parser refuses it.
 					const w = op.window?.kind === 'home' ? op.window : null;
-					const r = this.db
-						.prepare('UPDATE meal_type SET default_start = ?, default_end = ? WHERE id = ?')
+					const r = this.stmt('UPDATE meal_type SET default_start = ?, default_end = ? WHERE id = ?')
 						.run(w?.start ?? null, w?.end ?? null, op.id);
 					if (Number(r.changes) === 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					break;
 				}
 				case 'setTakesLeftovers': {
 					// Applies to leftovers placed from now on; planned ones stay.
-					const r = this.db.prepare('UPDATE meal_type SET takes_leftovers = ? WHERE id = ?').run(op.takesLeftovers ? 1 : 0, op.id);
+					const r = this.stmt('UPDATE meal_type SET takes_leftovers = ? WHERE id = ?').run(op.takesLeftovers ? 1 : 0, op.id);
 					if (Number(r.changes) === 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					break;
 				}

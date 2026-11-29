@@ -16,7 +16,7 @@
  * plan entry, written by the PlanStore through the helpers at the end).
  */
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import {
 	applyPantry,
 	consolidateGrocery,
@@ -32,7 +32,7 @@ import {
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { GroceryListData, GroceryOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
-import { transaction } from './db.ts';
+import { StatementCache, transaction } from './db.ts';
 import { claimRequest } from './op-request.ts';
 import { expandedLinesOf } from './recipe-refs.ts';
 
@@ -113,7 +113,15 @@ export class GroceryStore {
 		private readonly clock: () => Date = () => new Date(),
 		/** pantry.md (#33), applied when the list is read. None: an empty pantry. */
 		private readonly pantry?: PantrySource
-	) {}
+	) {
+		this.statements = new StatementCache(db);
+	}
+
+	private readonly statements: StatementCache;
+
+	private stmt(sql: string): StatementSync {
+		return this.statements.prepare(sql);
+	}
 
 	private get locale(): string {
 		return this.settings.recipeLocale;
@@ -142,10 +150,9 @@ export class GroceryStore {
 	}
 
 	list(): GroceryListData {
-		const rows = this.db
-			.prepare('SELECT * FROM grocery_contribution ORDER BY id')
+		const rows = this.stmt('SELECT * FROM grocery_contribution ORDER BY id')
 			.all() as unknown as ContributionRow[];
-		const checkRows = this.db.prepare('SELECT key, checked_by FROM grocery_check').all() as unknown as CheckRow[];
+		const checkRows = this.stmt('SELECT key, checked_by FROM grocery_check').all() as unknown as CheckRow[];
 		const checks = new Map<string, GroceryCheck>(checkRows.map((c) => [c.key, { checked: true, by: c.checked_by }]));
 
 		const recipes = new Map<string, ListRecipe>();
@@ -188,7 +195,7 @@ export class GroceryStore {
 
 		// The pantry is applied here, at read time: nothing about it is stored on the list.
 		const buyAnyway = new Set(
-			(this.db.prepare('SELECT key FROM grocery_buy_anyway').all() as unknown as { key: string }[]).map((r) => r.key)
+			(this.stmt('SELECT key FROM grocery_buy_anyway').all() as unknown as { key: string }[]).map((r) => r.key)
 		);
 		return {
 			locale: this.locale,
@@ -207,15 +214,13 @@ export class GroceryStore {
 	 */
 	frequentItems(limit = FREQUENT_LIMIT): string[] {
 		return (
-			this.db
-				.prepare('SELECT name FROM grocery_history ORDER BY count DESC, last_added DESC, key LIMIT ?')
+			this.stmt('SELECT name FROM grocery_history ORDER BY count DESC, last_added DESC, key LIMIT ?')
 				.all(limit) as unknown as { name: string }[]
 		).map((r) => r.name);
 	}
 
 	private planSummary(): ListPlanSummary {
-		const row = this.db
-			.prepare(
+		const row = this.stmt(
 				`SELECT COUNT(DISTINCT c.plan_entry_id) AS meals, MIN(p.date) AS first, MAX(p.date) AS last
 				 FROM grocery_contribution c JOIN plan_entry p ON p.id = c.plan_entry_id
 				 WHERE c.source_kind = 'plan'`
@@ -239,36 +244,33 @@ export class GroceryStore {
 				case 'check': {
 					// A check on an item another device removed meanwhile is a no-op, not
 					// an error: the answer is the current list, which shows it gone.
-					const exists = this.db.prepare('SELECT 1 FROM grocery_contribution WHERE key = ? LIMIT 1').get(op.key);
+					const exists = this.stmt('SELECT 1 FROM grocery_contribution WHERE key = ? LIMIT 1').get(op.key);
 					if (!exists) return;
 					const r = op.checked
-						? this.db
-								.prepare('INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) VALUES (?, ?, ?)')
+						? this.stmt('INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) VALUES (?, ?, ?)')
 								.run(op.key, userId, now)
-						: this.db.prepare('DELETE FROM grocery_check WHERE key = ?').run(op.key);
+						: this.stmt('DELETE FROM grocery_check WHERE key = ?').run(op.key);
 					changed = Number(r.changes) > 0;
 					return;
 				}
 				case 'buyAnyway': {
 					// Sets a state, as `check`. A key that is not on the list (any more) is a no-op.
-					const exists = this.db.prepare('SELECT 1 FROM grocery_contribution WHERE key = ? LIMIT 1').get(op.key);
+					const exists = this.stmt('SELECT 1 FROM grocery_contribution WHERE key = ? LIMIT 1').get(op.key);
 					if (op.on && !exists) return;
 					const r = op.on
-						? this.db
-								.prepare('INSERT OR IGNORE INTO grocery_buy_anyway (key, set_at, set_by) VALUES (?, ?, ?)')
+						? this.stmt('INSERT OR IGNORE INTO grocery_buy_anyway (key, set_at, set_by) VALUES (?, ?, ?)')
 								.run(op.key, now, userId)
-						: this.db.prepare('DELETE FROM grocery_buy_anyway WHERE key = ?').run(op.key);
+						: this.stmt('DELETE FROM grocery_buy_anyway WHERE key = ?').run(op.key);
 					changed = Number(r.changes) > 0;
 					return;
 				}
 				case 'checkAll': {
 					const r = op.checked
-						? this.db
-								.prepare(
+						? this.stmt(
 									'INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) SELECT DISTINCT key, ?, ? FROM grocery_contribution'
 								)
 								.run(userId, now)
-						: this.db.prepare('DELETE FROM grocery_check').run();
+						: this.stmt('DELETE FROM grocery_check').run();
 					changed = Number(r.changes) > 0;
 					return;
 				}
@@ -277,17 +279,15 @@ export class GroceryStore {
 					if (!claimRequest(this.db, op.requestId)) return;
 					const parsed = parseIngredientLine(op.text, ingredientParserOptions(this.settings));
 					if (!parsed?.name) throw new ListOpError('itemNameMissing', 'Write an item name, for example "2 kg potatoes".');
-					this.db
-						.prepare(
+					this.stmt(
 							`INSERT INTO grocery_contribution (source_kind, key, name, unit, quantity, created_at, created_by)
 							 VALUES ('manual', ?, ?, ?, ?, ?, ?)`
 						)
 						.run(ingredientKey(parsed.name, parsed.unit), parsed.name, parsed.unit, parsed.quantity, now, userId);
 					// An item added again after it was checked starts unchecked.
-					this.db.prepare('DELETE FROM grocery_check WHERE key = ?').run(ingredientKey(parsed.name, parsed.unit));
+					this.stmt('DELETE FROM grocery_check WHERE key = ?').run(ingredientKey(parsed.name, parsed.unit));
 					// The history counts names, not amounts: "2 kg batatas" and "batatas" are one item.
-					this.db
-						.prepare(
+					this.stmt(
 							`INSERT INTO grocery_history (key, name, count, last_added) VALUES (?, ?, 1, ?)
 							 ON CONFLICT (key) DO UPDATE SET name = excluded.name, count = count + 1, last_added = excluded.last_added`
 						)
@@ -345,20 +345,18 @@ export class GroceryStore {
 					const lines = recipeLines(this.index, recipe, factor, this.locale).filter((l) => selected.has(l.key));
 					const previous = new Set(
 						(
-							this.db
-								.prepare("SELECT key FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
+							this.stmt("SELECT key FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
 								.all(recipe.path) as unknown as { key: string }[]
 						).map((r) => r.key)
 					);
-					const before = this.db
-						.prepare("DELETE FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
+					const before = this.stmt("DELETE FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'")
 						.run(recipe.path);
-					const insert = this.db.prepare(
+					const insert = this.stmt(
 						`INSERT INTO grocery_contribution
 						 (source_kind, recipe_path, recipe_title, key, name, unit, quantity, scale, created_at, created_by)
 						 VALUES ('recipe', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 					);
-					const uncheck = this.db.prepare('DELETE FROM grocery_check WHERE key = ?');
+					const uncheck = this.stmt('DELETE FROM grocery_check WHERE key = ?');
 					for (const l of lines) {
 						insert.run(recipe.path, recipe.title, l.key, l.name, l.unit, l.quantity, factor, now, userId);
 						// A checked item that this recipe now needs too is not done any more.
@@ -373,7 +371,7 @@ export class GroceryStore {
 				// Only the checks that the prune just dropped: a key that other rows
 				// keep on the list keeps its check.
 				const left = new Set(
-					(this.db.prepare('SELECT key FROM grocery_check').all() as unknown as { key: string }[]).map((c) => c.key)
+					(this.stmt('SELECT key FROM grocery_check').all() as unknown as { key: string }[]).map((c) => c.key)
 				);
 				undoId = this.keepUndo({ rows: snapshot.rows, checks: snapshot.checks.filter((c) => !left.has(c.key)) });
 			}
@@ -390,16 +388,15 @@ export class GroceryStore {
 		where: string,
 		params: string[]
 	): { changed: boolean; snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } } {
-		const rows = this.db
-			.prepare(`SELECT * FROM grocery_contribution WHERE ${where} ORDER BY id`)
-			.all(...params) as unknown as ContributionRow[];
-		const checks = this.db
-			.prepare(
-				`SELECT key, checked_by, checked_at FROM grocery_check
+		// `where` is one of five fixed strings, so the statement cache stays small.
+		const rows = this.stmt(`SELECT * FROM grocery_contribution WHERE ${where} ORDER BY id`).all(
+			...params
+		) as unknown as ContributionRow[];
+		const checks = this.stmt(
+			`SELECT key, checked_by, checked_at FROM grocery_check
 				 WHERE key IN (SELECT key FROM grocery_contribution WHERE ${where})`
-			)
-			.all(...params) as unknown as UndoCheck[];
-		const r = this.db.prepare(`DELETE FROM grocery_contribution WHERE ${where}`).run(...params);
+		).all(...params) as unknown as UndoCheck[];
+		const r = this.stmt(`DELETE FROM grocery_contribution WHERE ${where}`).run(...params);
 		return { changed: Number(r.changes) > 0, snapshot: { rows, checks } };
 	}
 
@@ -418,13 +415,13 @@ export class GroceryStore {
 
 	/** Puts a removal's rows back as they were. A plan row whose entry is gone stays out. */
 	private restore(entry: UndoEntry): boolean {
-		const insert = this.db.prepare(
+		const insert = this.stmt(
 			`INSERT INTO grocery_contribution
 			 (id, source_kind, recipe_path, plan_entry_id, recipe_title, key, name, unit, quantity, scale, category_override, created_at, created_by)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		);
-		const idTaken = this.db.prepare('SELECT 1 FROM grocery_contribution WHERE id = ?');
-		const entryExists = this.db.prepare('SELECT 1 FROM plan_entry WHERE id = ?');
+		const idTaken = this.stmt('SELECT 1 FROM grocery_contribution WHERE id = ?');
+		const entryExists = this.stmt('SELECT 1 FROM plan_entry WHERE id = ?');
 		let restored = 0;
 		for (const r of entry.rows) {
 			if (r.source_kind === 'plan' && (r.plan_entry_id === null || entryExists.get(r.plan_entry_id) === undefined)) continue;
@@ -448,7 +445,7 @@ export class GroceryStore {
 			restored++;
 		}
 		// A check comes back only for a key that is on the list again.
-		const putCheck = this.db.prepare(
+		const putCheck = this.stmt(
 			'INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM grocery_contribution WHERE key = ?)'
 		);
 		for (const c of entry.checks) putCheck.run(c.key, c.checked_by, c.checked_at, c.key);
@@ -461,13 +458,13 @@ export class GroceryStore {
 
 	/** Deletes check rows and "buy anyway" rows (#33) of keys that left the list. */
 	pruneChecks(): void {
-		this.db.prepare('DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
-		this.db.prepare('DELETE FROM grocery_buy_anyway WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
+		this.stmt('DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
+		this.stmt('DELETE FROM grocery_buy_anyway WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
 	}
 
 	/** Does this plan entry have rows on the list? */
 	hasEntryRows(entryId: number): boolean {
-		return this.db.prepare('SELECT 1 FROM grocery_contribution WHERE plan_entry_id = ? LIMIT 1').get(entryId) !== undefined;
+		return this.stmt('SELECT 1 FROM grocery_contribution WHERE plan_entry_id = ? LIMIT 1').get(entryId) !== undefined;
 	}
 
 	/**
@@ -478,18 +475,18 @@ export class GroceryStore {
 	writeEntryRows(entryId: number, recipe: IndexedRecipe, factor: number, userId: string | null, now: string): boolean {
 		const previous = new Set(
 			(
-				this.db.prepare('SELECT key FROM grocery_contribution WHERE plan_entry_id = ?').all(entryId) as unknown as {
+				this.stmt('SELECT key FROM grocery_contribution WHERE plan_entry_id = ?').all(entryId) as unknown as {
 					key: string;
 				}[]
 			).map((r) => r.key)
 		);
-		const before = this.db.prepare('DELETE FROM grocery_contribution WHERE plan_entry_id = ?').run(entryId);
-		const insert = this.db.prepare(
+		const before = this.stmt('DELETE FROM grocery_contribution WHERE plan_entry_id = ?').run(entryId);
+		const insert = this.stmt(
 			`INSERT INTO grocery_contribution
 			 (source_kind, plan_entry_id, recipe_path, recipe_title, key, name, unit, quantity, scale, created_at, created_by)
 			 VALUES ('plan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		);
-		const uncheck = this.db.prepare('DELETE FROM grocery_check WHERE key = ?');
+		const uncheck = this.stmt('DELETE FROM grocery_check WHERE key = ?');
 		const lines = recipeLines(this.index, recipe, factor, this.locale);
 		for (const l of lines) {
 			insert.run(entryId, recipe.path, recipe.title, l.key, l.name, l.unit, l.quantity, factor, now, userId);
@@ -500,7 +497,7 @@ export class GroceryStore {
 
 	/** Deletes the rows of these plan entries. Returns true when a row went. */
 	deleteEntryRows(entryIds: readonly number[]): boolean {
-		const del = this.db.prepare('DELETE FROM grocery_contribution WHERE plan_entry_id = ?');
+		const del = this.stmt('DELETE FROM grocery_contribution WHERE plan_entry_id = ?');
 		let changes = 0;
 		for (const id of entryIds) changes += Number(del.run(id).changes);
 		return changes > 0;
