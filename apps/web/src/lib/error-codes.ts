@@ -67,10 +67,16 @@ export const ERROR_CODES = [
 	'fetchTooLarge',
 	'fetchTimeout',
 	'fetchFailed',
+	// AI import (#43). `host` is the configured endpoint's host; never the key.
+	'aiOff',
+	'aiUnavailable',
+	'aiTimeout',
+	'aiInvalid',
 	// Import warnings (the `warning` of an ImportResponse, not an error).
 	'importEmpty',
 	'importTiktokShort',
 	'importTextFallback',
+	'aiCheck',
 	// Made on the client or by the service worker.
 	'offline',
 	'noAnswer',

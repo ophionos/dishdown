@@ -3,7 +3,7 @@ import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseImportRequest } from '#lib/import-types.ts';
+import { MAX_AI_IMAGE_BYTES, parseImportRequest } from '#lib/import-types.ts';
 import { parseCreateRequest, type CreateRequest } from '#lib/recipe-edit-types.ts';
 import { startApp, type AppState } from '../app-state.ts';
 import { recipePageView } from '../recipe-view.ts';
@@ -167,6 +167,38 @@ describe('parseImportRequest', () => {
 		expect(parseImportRequest({ kind: 'text', text: 'x', title: 'a\nb' })).toBe('The title is not valid.');
 		expect(parseImportRequest({ kind: 'file' })).toBe('Unknown import kind.');
 		expect(parseImportRequest(null)).toBe('The body must be an object.');
+	});
+
+	it('takes the "Read with AI" choice on a text import (#43)', () => {
+		expect(parseImportRequest({ kind: 'text', text: 'x', title: 'T', ai: true })).toEqual({ kind: 'text', text: 'x', title: 'T', ai: true });
+		expect(parseImportRequest({ kind: 'text', text: 'x', ai: false })).toEqual({ kind: 'text', text: 'x', title: '' });
+		expect(parseImportRequest({ kind: 'text', text: 'x', ai: 'yes' })).toBe('The AI choice is not valid.');
+	});
+
+	it('checks the data URI of a photo (#43)', () => {
+		const png = `data:image/png;base64,${Buffer.from('a photo').toString('base64')}`;
+		expect(parseImportRequest({ kind: 'photo', image: png })).toEqual({ kind: 'photo', image: png });
+		const jpeg = `data:image/jpeg;base64,${Buffer.alloc(MAX_AI_IMAGE_BYTES, 1).toString('base64')}`;
+		expect(parseImportRequest({ kind: 'photo', image: jpeg })).toEqual({ kind: 'photo', image: jpeg });
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/webp;base64,AAAA' })).toEqual({ kind: 'photo', image: 'data:image/webp;base64,AAAA' });
+
+		const bad = 'The photo is not valid.';
+		expect(parseImportRequest({ kind: 'photo' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 42 })).toBe(bad);
+		// The type prefix: only JPEG, PNG and WebP, only base64.
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/gif;base64,AAAA' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/svg+xml;base64,AAAA' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/png,AAAA' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'https://a.pt/x.png' })).toBe(bad);
+		// Base64: the alphabet, the padding, the length.
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/png;base64,' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/png;base64,AA A' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/png;base64,AAA' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/png;base64,A===' })).toBe(bad);
+		expect(parseImportRequest({ kind: 'photo', image: 'data:image/png;base64,AA=A' })).toBe(bad);
+		// The decoded size.
+		const large = `data:image/jpeg;base64,${Buffer.alloc(MAX_AI_IMAGE_BYTES + 1, 1).toString('base64')}`;
+		expect(parseImportRequest({ kind: 'photo', image: large })).toBe('The photo is too large.');
 	});
 });
 

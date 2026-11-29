@@ -44,6 +44,8 @@ export interface NewRecipeData {
 /** The New recipe page's data: the folders, and the tags of all recipes for the suggestions. */
 export interface NewRecipePageData extends NewRecipeData {
 	knownTags: string[];
+	/** True when the server has AI import set up (#43): the page shows the photo and "Read with AI". */
+	aiImport: boolean;
 }
 
 export type EditOp =

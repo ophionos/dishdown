@@ -31,7 +31,8 @@ import { GroceryStore } from './grocery-store.ts';
 import { PantryStore, watchPantry } from './pantry-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
-import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
+import { importFromText, importFromUrl, ImportError, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
+import { importWithAi, type AiFetch, type AiInput } from './import/ai-import.ts';
 import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
@@ -60,6 +61,10 @@ export interface AppState {
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
 		fromText(text: string, title: string): ImportResult;
+		/** True when DISHDOWN_AI_URL is set (#43). The only AI setting that page data may carry. */
+		aiAvailable: boolean;
+		/** Reads a photo or a text with the configured AI endpoint; `aiOff` (404) when none is set. */
+		withAi(input: AiInput): Promise<ImportResult>;
 	};
 	/** Stops the watcher and closes the database. */
 	close(): void;
@@ -74,6 +79,8 @@ export interface StartOptions {
 	database?: string;
 	/** Replaces the public-host fetch for import; specs serve pages from loopback with it. */
 	fetcher?: Fetcher;
+	/** Replaces the fetch of AI import (#43); specs never reach a model server. */
+	aiFetch?: AiFetch;
 	/** The clock of the share links and of the list's undo; specs move it to pass an expiry. */
 	now?: () => Date;
 }
@@ -171,7 +178,12 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		auth,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
-			fromText: (text, title) => importFromText(text, title, config.locale)
+			fromText: (text, title) => importFromText(text, title, config.locale),
+			aiAvailable: config.ai !== null,
+			withAi: async (input) => {
+				if (!config.ai) throw new ImportError('aiOff', 'AI import is not set up on this server.', 404);
+				return importWithAi(input, config.ai, options.aiFetch);
+			}
 		},
 		close() {
 			watcher?.close();

@@ -178,6 +178,9 @@ half-written page. For a backup without a stop, use
 | `DISHDOWN_BASIC_PASSWORD_HASH_FILE` | | `basic`: a file that holds the hash (Docker secrets). Set this or the variable above, not both |
 | `DISHDOWN_TRUSTED_PROXIES` | | `header`: required. The proxy addresses or CIDRs, comma-separated |
 | `DISHDOWN_AUTH_HEADER` | `Tailscale-User-Login` | `header`: the header that holds the user |
+| `DISHDOWN_AI_URL` | | AI import (off when unset): the base URL of an OpenAI-compatible API, ending in `/v1`, for example `http://192.168.1.20:1234/v1` (LM Studio) or `http://192.168.1.20:11434/v1` (Ollama). From a container, `localhost` is the container itself: use the machine's LAN address, and let the model server listen on the network. The provider receives the photo or the text. A value that is not http or https stops the server at startup |
+| `DISHDOWN_AI_MODEL` | | AI import: the model name, for example a vision model. Required when `DISHDOWN_AI_URL` is set |
+| `DISHDOWN_AI_KEY` | | AI import: an API key, sent as `Authorization: Bearer`. Optional (local servers need none). Never sent to the browser or written to the log |
 
 ## Authentication
 

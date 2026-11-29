@@ -129,8 +129,14 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 ## Import
 
 - `lib/server/import/safe-fetch.ts` (`fetchPublic`) is the only way import reaches the
-  network. It checks every address of a name, IP-literal hosts (Node skips `lookup` for
-  them) and each redirect.
+  network for a user-supplied address. It checks every address of a name, IP-literal hosts
+  (Node skips `lookup` for them) and each redirect.
+- The decided exception (#43): AI import (`ai-import.ts`) uses plain `fetch` to the
+  endpoint in `DISHDOWN_AI_URL`, which is often on the local network. That URL comes only
+  from the environment. The key (`DISHDOWN_AI_KEY`) goes only into the `Authorization`
+  header: never to the client, a log or an error; errors name the host. Page data carries
+  only `aiImport: boolean`. The answer is validated every time (`aiInvalid`), and specs
+  pass `startApp({ aiFetch })`. The page waits 150 s for an AI import.
 - `html-recipe.ts` reads JSON-LD, then microdata, with `cheerio/slim`. `site-rules.ts`: one
   rule per host or subdomain, never a substring. Only pescanova runs before the schema.org
   reader; all run before the text fallback.

@@ -6,7 +6,33 @@
 import type { ExtractedRecipe } from '@dishdown/core';
 import type { ErrorBody } from './error-codes.ts';
 
-export type ImportRequest = { kind: 'url'; url: string } | { kind: 'text'; text: string; title: string };
+/**
+ * `ai: true` on a text, and a `photo`, are read by the configured AI endpoint
+ * (#43); the server refuses them when AI import is off. `image` is a
+ * `data:image/(jpeg|png|webp);base64,...` URI, resized in the browser.
+ */
+export type ImportRequest =
+	| { kind: 'url'; url: string }
+	| { kind: 'text'; text: string; title: string; ai?: true }
+	| { kind: 'photo'; image: string };
+
+/**
+ * The largest photo for AI import, decoded. Base64 in JSON grows it by 4/3, so
+ * the request stays under adapter-node's 512 KB BODY_SIZE_LIMIT. The page
+ * resizes to a little less (`AI_PHOTO_RESIZE_LIMIT`).
+ */
+export const MAX_AI_IMAGE_BYTES = 368 * 1024;
+export const AI_PHOTO_RESIZE_LIMIT = 360 * 1024;
+
+const PHOTO_URI = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]*={0,2})$/;
+
+/** The decoded size of a photo data URI, or null when it is not a JPEG, PNG or WebP in base64. */
+function photoBytes(image: string): number | null {
+	const data = PHOTO_URI.exec(image)?.[1];
+	if (!data || data.length % 4 !== 0) return null;
+	const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+	return (data.length / 4) * 3 - padding;
+}
 
 /**
  * Something to check in the form before saving: an English `message` and a
@@ -35,7 +61,18 @@ export function parseImportRequest(body: unknown): ImportRequest | string {
 		const title = b['title'] ?? '';
 		if (typeof text !== 'string' || text.length > MAX_FIELD) return 'The text is not valid.';
 		if (typeof title !== 'string' || title.length > 300 || /[\r\n]/.test(title)) return 'The title is not valid.';
-		return { kind: 'text', text, title };
+		const ai = b['ai'] ?? false;
+		if (typeof ai !== 'boolean') return 'The AI choice is not valid.';
+		return ai ? { kind: 'text', text, title, ai } : { kind: 'text', text, title };
+	}
+	if (b['kind'] === 'photo') {
+		const image = b['image'];
+		// The length check first: the pattern never runs on a huge string.
+		if (typeof image !== 'string' || image.length > MAX_FIELD * 4) return 'The photo is not valid.';
+		const bytes = photoBytes(image);
+		if (bytes === null) return 'The photo is not valid.';
+		if (bytes > MAX_AI_IMAGE_BYTES) return 'The photo is too large.';
+		return { kind: 'photo', image };
 	}
 	return 'Unknown import kind.';
 }

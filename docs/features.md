@@ -75,6 +75,14 @@ The README has the short list. This page describes each part as it works today.
   to check first. A Mealie full backup is refused. Its image is uploaded into
   `images/imported/` when the form opens. If the form is left without saving, the server
   deletes that image after a day, unless a note (also one in the trash) names it.
+- With AI (optional, off by default): when the server has an OpenAI-compatible endpoint
+  set up (`DISHDOWN_AI_URL`, `DISHDOWN_AI_MODEL`, and `DISHDOWN_AI_KEY` if the provider
+  needs one), New recipe shows "Read a photo of a recipe with AI" and a "Read with AI"
+  button next to "Read text". The photo is resized in the browser first. **The configured
+  provider receives the photo or the text.** A local server (LM Studio, Ollama) keeps
+  them on your network; a cloud provider does not. The answer must be valid recipe JSON,
+  or nothing is filled in. The result always comes with a warning to check every field.
+  The server waits up to 120 s for the model. Without `DISHDOWN_AI_URL`, nothing changes.
 - Every import converts US measures to metric once, so the new note holds metric: cups
   and fl oz to ml, oz and lb to g, with the original amount after the line
   ("240 ml flour (1 cup)"). A metric amount that the line already gives is used.

@@ -3,20 +3,25 @@
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { takeHandoff } from '#lib/client/import-handoff.ts';
+	import FilePicker from '#lib/components/FilePicker.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import TagInput from '#lib/components/TagInput.svelte';
+	import { resizePhoto } from '#lib/client/photo-resize.ts';
+	import { CodedError } from '#lib/error-codes.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import { MAX_TITLE, minutesFromText, type EditResult } from '#lib/recipe-edit-types.ts';
-	import type { ImportRequest, ImportResponse } from '#lib/import-types.ts';
+	import { AI_PHOTO_RESIZE_LIMIT, type ImportRequest, type ImportResponse } from '#lib/import-types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	/** An import or a create with an image download can take the server's 15 s fetch limit and more. */
 	const SLOW_REQUEST_MS = 45_000;
+	/** AI import (#43): the server waits up to 120 s for the model, this page a little longer. */
+	const AI_REQUEST_MS = 150_000;
 	const nutrientLabel = (key: (typeof NUTRIENTS)[number]): string =>
 		({
 			calories: t().recipeForm.caloriesKcal,
@@ -35,6 +40,9 @@
 	let importText = $state('');
 	let importTitle = $state('');
 	let importing = $state(false);
+	/** An AI import runs: the page says that it can take two minutes. */
+	let readingWithAi = $state(false);
+	let importPhoto = $state<File | null>(null);
 	let importError = $state('');
 	let importWarning = $state('');
 	/** An import that waits for "Replace", because the form has content. */
@@ -77,29 +85,60 @@
 		pending = null;
 	}
 
-	async function runImport(req: ImportRequest): Promise<void> {
+	async function runImport(makeRequest: () => ImportRequest | Promise<ImportRequest>, ai = false): Promise<void> {
 		importing = true;
+		readingWithAi = ai;
 		importError = '';
 		importWarning = '';
 		pending = null;
 		try {
-			const result = await postOp<ImportResponse>('/api/import', req, fetch, SLOW_REQUEST_MS);
+			const req = await makeRequest();
+			const result = await postOp<ImportResponse>('/api/import', req, fetch, ai ? AI_REQUEST_MS : SLOW_REQUEST_MS);
 			if (dirty) pending = result;
 			else applyImport(result);
 		} catch (e) {
 			importError = offlineOr(e, t().newRecipe.offlineImport);
 		} finally {
 			importing = false;
+			readingWithAi = false;
 		}
+	}
+
+	/** The photo as a JPEG data URI that keeps the JSON body under the server's 512 KB limit. */
+	async function photoDataUri(file: File): Promise<string> {
+		let blob: Blob;
+		try {
+			blob = await resizePhoto(file, AI_PHOTO_RESIZE_LIMIT);
+		} catch (e) {
+			// A coded error has its own text; any other means the browser cannot read the file.
+			if (e instanceof CodedError) throw e;
+			throw new Error(t().history.unreadableImage);
+		}
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result));
+			reader.onerror = () => reject(new Error(t().history.unreadableImage));
+			reader.readAsDataURL(blob);
+		});
+	}
+
+	function importPhotoWithAi(): void {
+		const file = importPhoto;
+		if (file) void runImport(async () => ({ kind: 'photo', image: await photoDataUri(file) }), true);
+	}
+
+	function importTextWithAi(): void {
+		if (importText.trim()) void runImport(() => ({ kind: 'text', text: importText, title: importTitle, ai: true }), true);
 	}
 
 	function importFromUrl(event: SubmitEvent): void {
 		event.preventDefault();
-		if (importUrl.trim()) void runImport({ kind: 'url', url: importUrl.trim() });
+		const url = importUrl.trim();
+		if (url) void runImport(() => ({ kind: 'url', url }));
 	}
 
 	function importFromText(): void {
-		if (importText.trim()) void runImport({ kind: 'text', text: importText, title: importTitle });
+		if (importText.trim()) void runImport(() => ({ kind: 'text', text: importText, title: importTitle }));
 	}
 
 	async function create(event: SubmitEvent): Promise<void> {
@@ -180,8 +219,25 @@
 				<span class="field-label">{t().newRecipe.titleOptional}</span>
 				<input type="text" maxlength={MAX_TITLE} bind:value={importTitle} />
 			</label>
-			<button type="button" class="btn" disabled={importing || importText.trim() === ''} onclick={importFromText}>{t().newRecipe.readText}</button>
+			<div class="import-actions">
+				<button type="button" class="btn" disabled={importing || importText.trim() === ''} onclick={importFromText}>{t().newRecipe.readText}</button>
+				{#if data.aiImport}
+					<button type="button" class="btn" disabled={importing || importText.trim() === ''} onclick={importTextWithAi}>{t().newRecipe.readWithAi}</button>
+				{/if}
+			</div>
+			{#if data.aiImport}<p class="hint">{t().newRecipe.aiTextHint}</p>{/if}
 		</details>
+		{#if data.aiImport}
+			<details>
+				<summary>{t().newRecipe.photoInstead}</summary>
+				<div class="field">
+					<FilePicker accept="image/*" label={t().newRecipe.photoLabel} disabled={importing} onfiles={(files) => (importPhoto = files[0] ?? null)} />
+					<p class="hint">{t().newRecipe.photoHint}</p>
+				</div>
+				<button type="button" class="btn" disabled={importing || !importPhoto} onclick={importPhotoWithAi}>{t().newRecipe.readWithAi}</button>
+			</details>
+		{/if}
+		{#if readingWithAi}<p class="notice" role="status">{t().newRecipe.readingWithAi}</p>{/if}
 		{#if importError}<p class="error" role="alert">{importError}</p>{/if}
 		{#if pending}
 			<p class="notice" role="alert">
@@ -318,6 +374,12 @@
 
 	.import details {
 		margin: 0.9rem 0 0;
+	}
+
+	.import-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 
 	.import .error,
