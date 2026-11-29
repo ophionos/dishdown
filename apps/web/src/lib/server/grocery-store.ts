@@ -69,6 +69,8 @@ interface UndoEntry {
 /** How long the server keeps an undo. The page shows its button for 10 s; this allows a slow answer. */
 export const UNDO_TTL_MS = 30_000;
 const UNDO_MAX_ENTRIES = 50;
+/** How many typed names the list page gets for its suggestions. */
+export const FREQUENT_LIMIT = 200;
 
 /** A request the store refuses, with a message for the client (HTTP 400 or 404). */
 export class ListOpError extends Error {
@@ -180,6 +182,19 @@ export class GroceryStore {
 		};
 	}
 
+	/**
+	 * The names typed on the list before, most often first (then the most recent),
+	 * for the suggestions of the add field. Not part of `list()`, so the answer of
+	 * every check-off stays small.
+	 */
+	frequentItems(limit = FREQUENT_LIMIT): string[] {
+		return (
+			this.db
+				.prepare('SELECT name FROM grocery_history ORDER BY count DESC, last_added DESC, key LIMIT ?')
+				.all(limit) as unknown as { name: string }[]
+		).map((r) => r.name);
+	}
+
 	private planSummary(): ListPlanSummary {
 		const row = this.db
 			.prepare(
@@ -240,6 +255,13 @@ export class GroceryStore {
 						.run(ingredientKey(parsed.name, parsed.unit), parsed.name, parsed.unit, parsed.quantity, now, userId);
 					// An item added again after it was checked starts unchecked.
 					this.db.prepare('DELETE FROM grocery_check WHERE key = ?').run(ingredientKey(parsed.name, parsed.unit));
+					// The history counts names, not amounts: "2 kg batatas" and "batatas" are one item.
+					this.db
+						.prepare(
+							`INSERT INTO grocery_history (key, name, count, last_added) VALUES (?, ?, 1, ?)
+							 ON CONFLICT (key) DO UPDATE SET name = excluded.name, count = count + 1, last_added = excluded.last_added`
+						)
+						.run(ingredientKey(parsed.name, ''), parsed.name, now);
 					changed = true;
 					return;
 				}

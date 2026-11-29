@@ -164,7 +164,17 @@ const en = {
 		addMode: 'Add a mode',
 		shares: 'Share links',
 		sharesIntro:
-			'Anyone with an active link can read that recipe, without the cook history. Create a link on the recipe page.'
+			'Anyone with an active link can read that recipe, without the cook history. Create a link on the recipe page.',
+		feed: 'Calendar feed',
+		feedIntro:
+			'Subscribe to the meal plan in a calendar app. The address shows the last 4 weeks and all planned meals. Anyone with the address can read the plan, so revoke an address you no longer use.',
+		feedName: 'Name of the address',
+		feedNameDefault: 'Phone calendar',
+		feedCreate: 'Create an address',
+		feedNone: 'No calendar addresses yet.',
+		feedSubscribe: 'Subscribe',
+		feedAddress: (name: string) => `Calendar address: ${name}`,
+		feedRevoke: (name: string) => `Revoke ${name}`
 	},
 	modes: {
 		name: 'Name',

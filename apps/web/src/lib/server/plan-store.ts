@@ -20,7 +20,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { addDays, eachDay, mondayOf, redomFactor, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
-import type { PlanData, PlanDay, PlanEntryView, PlanMealType, PlanOp, PlanRecipeOption, PlanSkippedMeal } from '#lib/plan-types.ts';
+import type {
+	PlanData,
+	PlanDay,
+	PlanEntryView,
+	PlanMealType,
+	PlanOp,
+	PlanRecipeOption,
+	PlanSkippedMeal,
+	PlanWindowView
+} from '#lib/plan-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
@@ -173,6 +182,19 @@ export class PlanStore {
 			days,
 			queue: views.filter((v) => v.date === null),
 			revision: this.revision
+		};
+	}
+
+	/** The dated meals from `from` on, with the windows of those days, for the calendar feed (#34). */
+	since(from: string): { mealTypes: PlanMealType[]; entries: PlanEntryView[]; windows: (PlanWindowView & { date: string })[] } {
+		const rows = this.db
+			.prepare('SELECT * FROM plan_entry WHERE date >= ? ORDER BY date, position, id')
+			.all(from) as unknown as EntryRow[];
+		const windows = this.db.prepare('SELECT * FROM plan_window WHERE date >= ?').all(from) as unknown as WindowRow[];
+		return {
+			mealTypes: this.mealTypes(),
+			entries: this.entryViews(rows),
+			windows: windows.map((w) => ({ date: w.date, mealTypeId: w.meal_type_id, window: toWindow(w) }))
 		};
 	}
 

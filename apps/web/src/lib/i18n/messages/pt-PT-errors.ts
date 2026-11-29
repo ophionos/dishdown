@@ -46,6 +46,8 @@ const area: typeof en = {
 		tooManyShares: (p: { max: number }) =>
 			`Uma receita pode ter no máximo ${p.max} ${plural('pt-PT', p.max, { one: 'ligação de partilha', other: 'ligações de partilha' })}. Revogue uma primeiro.`,
 		shareGone: 'Esta ligação de partilha não existe ou já não está ativa.',
+		tooManyTokens: (p: { max: number }) => `Pode haver no máximo ${p.max}. Revogue um primeiro.`,
+		tokenGone: 'Este endereço já não existe.',
 		importUrlMissing: 'Introduza um endereço web.',
 		importTextMissing: 'Cole primeiro o texto da receita.',
 		importTextTooLong: 'O texto é demasiado longo.',

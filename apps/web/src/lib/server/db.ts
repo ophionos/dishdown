@@ -158,6 +158,36 @@ const MIGRATIONS: readonly string[] = [
 	`
 	ALTER TABLE meal_type ADD COLUMN takes_leftovers INTEGER NOT NULL DEFAULT 1;
 	DELETE FROM app_setting WHERE key = 'plan.leftoversMealType';
+	`,
+	// 8: the items typed on the shopping list, for the suggestions of the add
+	// field (#35). One row per name (the grocery key without a unit), one history
+	// for the household. A removal from the list keeps the row.
+	`
+	CREATE TABLE grocery_history (
+		key TEXT PRIMARY KEY,
+		-- The name as it was typed the last time.
+		name TEXT NOT NULL,
+		count INTEGER NOT NULL,
+		-- ISO timestamp in UTC.
+		last_added TEXT NOT NULL
+	);
+	`,
+	// 9: access tokens (#34, #40). One table, a scope per token: 'plan:feed'
+	// (the token is in the calendar feed's address) or 'api' (a Bearer token).
+	// Every token is found by its SHA-256; a feed token is also kept plain so
+	// the address can be shown again. Revoke deletes the row.
+	`
+	CREATE TABLE access_token (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		scope TEXT NOT NULL,
+		-- SHA-256 of the token, hex.
+		token_hash TEXT NOT NULL UNIQUE,
+		-- The token itself for 'plan:feed', NULL for 'api'.
+		token TEXT,
+		created_at TEXT NOT NULL,
+		created_by TEXT
+	);
 	`
 ];
 

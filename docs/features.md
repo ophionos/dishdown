@@ -90,6 +90,12 @@ The README has the short list. This page describes each part as it works today.
   new scale.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
+- Calendar feed: `/settings` makes a private address (`/feed/<token>.ics`) that a phone
+  or desktop calendar subscribes to. It has the meals of the last 4 weeks and all
+  future meals. A meal with a time window is a timed event; one without is an all-day
+  event named "<meal type>: <title>". Leftovers appear as "<meal type>: Leftovers:
+  <title>"; "not at home" meals do not. A recipe meal links to its page. The address
+  works without a login, in every auth mode, until it is revoked.
 - "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
   recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
   the `favorite` field. Recipes longer than that meal's time window are left out.
@@ -100,6 +106,10 @@ The README has the short list. This page describes each part as it works today.
 
 - Add a recipe from its page at the current scale, add a planned date range, or type an
   item ("2 kg batatas").
+- The add field suggests the items typed before, the most frequent first. It matches
+  the name after a typed amount, so "2 kg bat" offers "batatas", and a pick adds
+  "2 kg batatas" at once. The history is shared by the household and stays when the
+  list is cleared. Items from recipes and the plan are not counted.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
 - Items are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe.

@@ -145,7 +145,17 @@ const messages: Messages = {
 		addMode: 'Adicionar modo',
 		shares: 'Ligações de partilha',
 		sharesIntro:
-			'Qualquer pessoa com uma ligação ativa pode ler essa receita, sem o histórico de confeção. As ligações criam-se na página da receita.'
+			'Qualquer pessoa com uma ligação ativa pode ler essa receita, sem o histórico de confeção. As ligações criam-se na página da receita.',
+		feed: 'Calendário',
+		feedIntro:
+			'Subscreva o plano de refeições numa aplicação de calendário. O endereço mostra as últimas 4 semanas e todas as refeições planeadas. Quem tiver o endereço pode ler o plano: revogue um endereço que já não use.',
+		feedName: 'Nome do endereço',
+		feedNameDefault: 'Calendário do telemóvel',
+		feedCreate: 'Criar um endereço',
+		feedNone: 'Ainda não há endereços de calendário.',
+		feedSubscribe: 'Subscrever',
+		feedAddress: (name: string) => `Endereço do calendário: ${name}`,
+		feedRevoke: (name: string) => `Revogar ${name}`
 	},
 	modes: {
 		name: 'Nome',

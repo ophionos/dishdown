@@ -105,6 +105,8 @@ self.addEventListener('fetch', (event) => {
 	// A share link's page and images are never saved: a revoked link must stop
 	// working, also on a device that has this worker.
 	if (url.pathname.startsWith('/s/')) return;
+	// The calendar feed (#34) neither: a revoked address must stop at once.
+	if (url.pathname.startsWith('/feed/')) return;
 
 	if (isEditorPage(url.pathname)) {
 		event.respondWith(fetch(request).catch(() => offlineResponse(request, url)));

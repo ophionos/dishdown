@@ -6,6 +6,14 @@ import { peerAddress } from '#lib/server/auth.ts';
 import { authAnswer } from '#lib/server/auth-answer.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
+import { feedToken, isFeedPath } from '#lib/access-token-types.ts';
+
+/** The feed's token is in its address: no Referer, no search engine, no shared cache. */
+const FEED_HEADERS: Readonly<Record<string, string>> = {
+	'referrer-policy': 'no-referrer',
+	'x-robots-tag': 'noindex, nofollow',
+	'cache-control': 'private, no-store'
+};
 
 /**
  * Runs once before the first request. adapter-node awaits it at startup, so an
@@ -25,12 +33,24 @@ export const init: ServerInit = async () => {
  * assets and `static/` files are served by adapter-node before this hook.
  */
 export const handle: Handle = async ({ event, resolve }) => {
-	const { auth, config } = await getApp();
+	const { auth, config, tokens } = await getApp();
 	// The language is the layout load's: cookie, else config. The 401 and 403 answers use it too.
 	const language = parseLanguage(event.cookies.get(LANGUAGE_COOKIE)) ?? config.language;
-	const result = await auth.check(event.url.pathname, event.request.headers, peerAddress(event));
-	if (result.kind !== 'user') return authAnswer(result, language);
-	event.locals.userId = result.userId;
+	const feed = isFeedPath(event.url.pathname);
+	if (feed) {
+		// The calendar feed (#34): the token in the path is the credential, in every
+		// auth mode (a calendar app cannot log in). Only a `plan:feed` token opens it;
+		// an unknown, revoked or API token gets the same 404.
+		const token = feedToken(event.url.pathname);
+		const view = token === null ? null : tokens.verify(token, 'plan:feed');
+		if (!view) return new Response('Not found', { status: 404, headers: FEED_HEADERS });
+		event.locals.userId = null;
+		event.locals.feedToken = view;
+	} else {
+		const result = await auth.check(event.url.pathname, event.request.headers, peerAddress(event));
+		if (result.kind !== 'user') return authAnswer(result, language);
+		event.locals.userId = result.userId;
+	}
 	// The only call of `resolve`: it renders the device's theme and UI language into the
 	// page. `transformPageChunk` runs on HTML pages only, so other
 	// responses are untouched.
@@ -38,7 +58,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('%dishdown.theme%', theme).replace('%dishdown.lang%', language)
 	});
-	if (isSharePath(event.url.pathname)) {
+	if (feed) {
+		for (const [name, value] of Object.entries(FEED_HEADERS)) response.headers.set(name, value);
+	} else if (isSharePath(event.url.pathname)) {
 		// The token is in the address: it must not reach another site in a Referer
 		// header (a note can show an external image or link), and no search engine
 		// or shared cache keeps the page.

@@ -105,6 +105,7 @@ const area: typeof en = {
 		copied: 'Copiado',
 		addItem: 'Adicionar um artigo',
 		addItemPlaceholder: 'Ex.: 2 kg batatas',
+		itemSuggestions: 'Artigos adicionados antes',
 		add: 'Adicionar',
 		offlineAction:
 			'Sem ligação, ou o servidor não respondeu. Os artigos marcados ficam guardados neste dispositivo; as outras alterações precisam de ligação.',

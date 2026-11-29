@@ -22,6 +22,7 @@ import { RecipeEditStore } from './recipe-edit-store.ts';
 import { NoteLocks } from './note-locks.ts';
 import { SuggestStore } from './suggest-store.ts';
 import { ShareStore } from './share-store.ts';
+import { AccessTokenStore } from './access-token-store.ts';
 import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
@@ -48,6 +49,8 @@ export interface AppState {
 	suggest: SuggestStore;
 	/** Share links and the public view of a shared recipe. */
 	shares: ShareStore;
+	/** Access tokens: the calendar feed (and the API, #40). Checked in hooks.server.ts. */
+	tokens: AccessTokenStore;
 	/** Who may use the app. Checked in hooks.server.ts. */
 	auth: Authenticator;
 	/** Recipe import into the New recipe form (no write). */
@@ -109,6 +112,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	);
 	const suggest = new SuggestStore(db, settings, index, plan);
 	const shares = new ShareStore(db, index, config.locale, options.now);
+	const tokens = new AccessTokenStore(db, options.now);
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
 		grocery.notifyChanged(); // the plan store listens to the list too
@@ -146,6 +150,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		editor,
 		suggest,
 		shares,
+		tokens,
 		auth,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
