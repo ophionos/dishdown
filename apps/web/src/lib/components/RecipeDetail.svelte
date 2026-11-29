@@ -22,6 +22,7 @@
 	import Icon from './Icon.svelte';
 	import AddToList from './AddToList.svelte';
 	import CookHistory from './CookHistory.svelte';
+	import CookSteps from './CookSteps.svelte';
 	import ShareLinks from './ShareLinks.svelte';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import type { ShareLinkView } from '#lib/share-types.ts';
@@ -88,6 +89,50 @@
 		if (cookMode) await wakeLock.enable();
 		else await wakeLock.disable();
 	}
+
+	// All steps on the page, or one step at a time. A per-device choice, read after mount.
+	const COOK_VIEW_KEY = 'dishdown.cookView.v1';
+	let cookView = $state<'all' | 'steps'>('all');
+
+	$effect(() => {
+		try {
+			if (localStorage.getItem(COOK_VIEW_KEY) === 'steps') cookView = 'steps';
+		} catch {
+			// Storage blocked: the default stays.
+		}
+	});
+
+	function setCookView(view: 'all' | 'steps'): void {
+		cookView = view;
+		try {
+			localStorage.setItem(COOK_VIEW_KEY, view);
+		} catch {
+			// The choice then lasts only for this visit.
+		}
+	}
+
+	// Steps from every group, numbered as on the page.
+	const cookSteps = $derived(
+		recipe.instructionGroups.flatMap((g, gi) =>
+			g.steps.map((s, si) => ({ html: s.html, number: stepNumberStart(gi) + si, heading: g.heading || null }))
+		)
+	);
+	const cookIngredients = $derived(
+		recipe.ingredientGroups.flatMap((g, gi) =>
+			g.lines.map((line, li) => {
+				const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale);
+				return {
+					id: `${gi}-${li}`,
+					amount: parts?.amount ?? '',
+					rest: parts?.rest ?? '',
+					html: parts ? null : line.html,
+					name: line.parsed?.name ?? null
+				};
+			})
+		)
+	);
+	const canStepView = $derived(cookSteps.length >= 2);
+	const showSteps = $derived(cookMode && cookView === 'steps' && canStepView);
 
 	// Release the lock when the page goes away.
 	$effect(() => () => {
@@ -315,6 +360,12 @@
 				<button type="button" class="btn cook-btn" aria-pressed={cookMode} onclick={toggleCookMode}>
 					<Icon name="chef" /> {t().recipe.cookMode}
 				</button>
+				{#if cookMode && canStepView}
+					<div class="cook-view" role="group" aria-label={t().recipe.cookMode}>
+						<button type="button" class="btn" aria-pressed={cookView === 'all'} onclick={() => setCookView('all')}>{t().recipe.allSteps}</button>
+						<button type="button" class="btn" aria-pressed={cookView === 'steps'} onclick={() => setCookView('steps')}>{t().recipe.stepByStep}</button>
+					</div>
+				{/if}
 				<span class="wake-status" role="status">{wakeText}</span>
 				<!-- The print view is the stylesheet below; "Save as PDF" in the dialog gives a PDF. -->
 				<button type="button" class="btn print-btn" onclick={() => window.print()}>
@@ -324,8 +375,14 @@
 		</div>
 	{/if}
 
+	{#if showSteps}
+		<div class="step-view">
+			<CookSteps steps={cookSteps} ingredients={cookIngredients} slug={recipe.slug} locale={recipe.locale} />
+		</div>
+	{/if}
+
 	{#if showJumpBar}
-		<nav class="jump" aria-label={t().recipe.sections} lang={currentLanguage()}>
+		<nav class="jump" class:steps-hidden={showSteps} aria-label={t().recipe.sections} lang={currentLanguage()}>
 			<a href="#ingredients">{t().recipe.ingredients}</a>
 			<a href="#method">{t().recipe.method}</a>
 			{#if notesHeading}<a href="#notes" lang={noteHeadingFromNote ? recipe.locale : currentLanguage()}>{notesHeading}</a>{/if}
@@ -333,7 +390,7 @@
 		</nav>
 	{/if}
 
-	<div class="layout" class:single={!hasIngredients || !hasMethod}>
+	<div class="layout" class:steps-hidden={showSteps} class:single={!hasIngredients || !hasMethod}>
 		{#if hasIngredients}
 			<section id="ingredients" class="ingredients" aria-labelledby="ingredients-title">
 				<div class="section-head">
@@ -668,6 +725,24 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0.25rem 0.75rem;
+	}
+
+	.cook-view {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+
+	.cook-view .btn {
+		white-space: nowrap;
+	}
+
+	/* The step view replaces the page on screen only: print always shows the full recipe. */
+	@media screen {
+		.jump.steps-hidden,
+		.layout.steps-hidden {
+			display: none;
+		}
 	}
 
 	.wake-status {
@@ -1054,6 +1129,7 @@
 		}
 
 		.top-links,
+		.step-view,
 		.controls,
 		.jump,
 		.warnings,

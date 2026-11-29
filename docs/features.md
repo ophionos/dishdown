@@ -17,7 +17,12 @@ The README has the short list. This page describes each part as it works today.
 - Timers started from duration phrases in the steps ("cozer 10 minutos", "bake for
   25-30 minutes"). Several can run at once. They survive navigation and a reload.
 - Cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or
-  localhost) and enlarges the text.
+  localhost) and enlarges the text. For a recipe with two or more steps, "Step by step"
+  shows one large step at a time, with Previous and Next buttons, the arrow and
+  PageUp/PageDown keys, or a swipe. Each step lists the ingredients whose name it
+  mentions, at the current scale (a hint matched by name, so it can miss or add one), and
+  its durations are timer buttons. The step is kept for the visit; "All steps" shows the
+  whole page again. The choice is kept on the device.
 - A print view ("Print" next to Cook mode, or the browser's print command): the title,
   the image, the times and servings, the ingredients at the current scale, the steps and
   the notes, in dark ink on white in every theme. Navigation, controls, timers, checkboxes

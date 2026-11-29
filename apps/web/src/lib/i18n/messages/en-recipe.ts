@@ -35,6 +35,12 @@ const area = {
 		scalePreset: 'Scale ',
 		cookMode: 'Cook mode',
 		print: 'Print',
+		allSteps: 'All steps',
+		stepByStep: 'Step by step',
+		stepOf: (n: number, total: number) => `Step ${n} of ${total}`,
+		previousStep: 'Previous',
+		nextStep: 'Next',
+		forThisStep: 'For this step',
 		/** Hidden text before a step's duration button: "Start a timer for 5 minutes". */
 		startTimerFor: 'Start a timer for',
 		wakeOn: 'The screen stays on.',
