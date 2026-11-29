@@ -34,6 +34,12 @@ const area = {
 		dateTo: 'to',
 		clear: 'Clear',
 		windowInvalid: 'Give a start and an end time. The end must be after the start.',
+		applyWeek: 'Apply to every day this week',
+		copyWindow: 'Copy',
+		pasteWindow: 'Paste',
+		pasteWindowFor: (type: string, date: string) => `Paste the time into ${type}, ${date}`,
+		copiedWindow: (window: string) => `Copied: ${window}`,
+		copyDone: 'Done',
 		// Adding a meal
 		addMeal: 'Add a meal',
 		addMealFor: (type: string, date: string) => `Add a meal: ${type}, ${date}`,

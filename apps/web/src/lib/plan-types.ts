@@ -95,6 +95,7 @@ export type PlanOp =
 	| { op: 'setRedom'; id: number; portions: number | null }
 	/** A null window removes it. */
 	| { op: 'setWindow'; date: string; mealTypeId: number; window: TimeWindow | null }
+	| { op: 'setWindows'; mealTypeId: number; dates: string[]; window: TimeWindow | null }
 	/** Puts every planned recipe meal from `from` to `to` on the shopping list. */
 	| { op: 'addToList'; from: string; to: string }
 	| { op: 'addMealType'; name: string; requestId?: string }
@@ -214,6 +215,24 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 				return '"window" must be null, {"kind":"away"} or {"kind":"home","start":minutes,"end":minutes} with the end after the start.';
 			}
 			return { op: 'setWindow', date: o.date, mealTypeId: o.mealTypeId, window };
+		}
+		case 'setWindows': {
+			if (!isId(o.mealTypeId)) return '"mealTypeId" must be an id.';
+			const dates = o.dates;
+			if (
+				!Array.isArray(dates) ||
+				dates.length < 1 ||
+				dates.length > 7 ||
+				!dates.every((d) => typeof d === 'string' && isPlanDate(d)) ||
+				new Set(dates).size !== dates.length
+			) {
+				return '"dates" must be 1 to 7 different dates, each YYYY-MM-DD.';
+			}
+			const window = parseWindow(o.window);
+			if (window === undefined) {
+				return '"window" must be null, {"kind":"away"} or {"kind":"home","start":minutes,"end":minutes} with the end after the start.';
+			}
+			return { op: 'setWindows', mealTypeId: o.mealTypeId, dates: dates as string[], window };
 		}
 		case 'addToList': {
 			if (typeof o.from !== 'string' || !isPlanDate(o.from)) return '"from" must be YYYY-MM-DD.';

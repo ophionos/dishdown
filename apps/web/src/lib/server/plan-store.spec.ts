@@ -194,6 +194,41 @@ describe('PlanStore: Redom', () => {
 		expect(week.queue.map((e) => e.leftoversOf?.id ?? e.id)).toEqual([dinner, dinner]);
 	});
 
+	it('sets a window on several days in one op, and clears them', () => {
+		const { almoco, jantar } = types();
+		apply({ op: 'setWindow', date: MON, mealTypeId: jantar, window: { kind: 'away' } });
+		const before = app.plan.week(MON).revision;
+		let week = apply({ op: 'setWindows', mealTypeId: almoco, dates: [MON, TUE, '2026-11-11'], window: { kind: 'home', start: 780, end: 840 } });
+		expect(week.revision).toBe(before + 1);
+		for (const i of [0, 1, 2]) {
+			expect(week.days[i]!.windows).toEqual(
+				expect.arrayContaining([{ mealTypeId: almoco, window: { kind: 'home', start: 780, end: 840 } }])
+			);
+		}
+		expect(week.days[3]!.windows).toEqual([]);
+		expect(week.days[0]!.windows).toHaveLength(2);
+		week = apply({ op: 'setWindows', mealTypeId: almoco, dates: [MON, TUE, '2026-11-11'], window: null });
+		expect(week.days[0]!.windows).toEqual([{ mealTypeId: jantar, window: { kind: 'away' } }]);
+		expect(week.days[1]!.windows).toEqual([]);
+	});
+
+	it('places leftovers again on every day that becomes not at home', () => {
+		const { almoco, jantar } = types();
+		const dinner = addDinner(MON);
+		let week = apply({ op: 'setRedom', id: dinner, portions: 2 });
+		expect(week.days[1]!.entries.map((e) => e.mealTypeId)).toEqual([almoco]);
+		week = apply({ op: 'setWindows', mealTypeId: almoco, dates: [TUE, '2026-11-11'], window: { kind: 'away' } });
+		expect(week.days[1]!.entries.map((e) => [e.mealTypeId, e.leftoversOf?.id])).toEqual([[jantar, dinner]]);
+	});
+
+	it('changes nothing for an unknown meal type on several days', () => {
+		const before = app.plan.week(MON);
+		expect(() => app.plan.apply({ op: 'setWindows', mealTypeId: 999, dates: [MON, TUE], window: { kind: 'away' } }, null)).toThrow(
+			/Unknown meal type/
+		);
+		expect(app.plan.week(MON)).toEqual(before);
+	});
+
 	it('ends a Redom, and refuses one on leftovers or on a custom meal', () => {
 		const dinner = addDinner(MON);
 		let week = apply({ op: 'setRedom', id: dinner, portions: 3 });
@@ -409,6 +444,22 @@ describe('parsePlanOp', () => {
 		expect(parsePlanOp({ op: 'addEntry', date: '2026-02-30', slug: SOPA })).toMatch(/date/);
 		expect(parsePlanOp({ op: 'addEntry', date: MON })).toMatch(/recipe/);
 		expect(parsePlanOp({ op: 'setWindow', date: MON, mealTypeId: 1, window: { kind: 'home', start: 900, end: 810 } })).toMatch(/window/);
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [MON, TUE], window: { kind: 'home', start: 810, end: 900 } })).toEqual({
+			op: 'setWindows',
+			mealTypeId: 1,
+			dates: [MON, TUE],
+			window: { kind: 'home', start: 810, end: 900 }
+		});
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [MON], window: null })).toMatchObject({ window: null });
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [], window: null })).toMatch(/dates/);
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [MON, MON], window: null })).toMatch(/dates/);
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [MON, '2026-02-30'], window: null })).toMatch(/dates/);
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: 'x', window: null })).toMatch(/dates/);
+		expect(
+			parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: Array.from({ length: 8 }, (_, i) => `2026-11-${10 + i}`), window: null })
+		).toMatch(/dates/);
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 0, dates: [MON], window: null })).toMatch(/mealTypeId/);
+		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [MON], window: { kind: 'home', start: 900, end: 810 } })).toMatch(/window/);
 		expect(parsePlanOp({ op: 'addToList', from: MON, to: '2026-12-31' })).toMatch(/31 days/);
 		expect(parsePlanOp({ op: 'addToList', from: TUE, to: MON })).toMatch(/before/);
 		expect(parsePlanOp({ op: 'moveMealType', id: 1, offset: 2 })).toMatch(/offset/);

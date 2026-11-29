@@ -127,7 +127,10 @@ The README has the short list. This page describes each part as it works today.
   `/settings`, "Appearance", sets a clock for the whole household: 24-hour (`13h30~15h`,
   the default) or 12-hour (`1:30 PM–3 PM`, with an AM/PM select). It changes the picker
   and the window labels, not the calendar feed or the API. A typed window also reads
-  `1:30 pm`.
+  `1:30 pm`. The window form has "Apply to every day this week", which sets the form's
+  window (or "not at home") on all seven days of that meal type. "Copy" keeps the window
+  in the page; a "Paste" button then shows on every meal slot, in any meal type or week,
+  until "Done" or Escape clears the copy.
 - A "Redom" meal makes extra portions. Its leftovers entry goes to the first free meal
   after it, up to the end of the next day (a lunch feeds the same day's dinner). A free
   meal has nothing planned, is not "not at home", and is of a meal type marked "Takes

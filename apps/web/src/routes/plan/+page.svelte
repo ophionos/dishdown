@@ -48,6 +48,8 @@
 	let windowEnd = $state<number | null>(null);
 	const clockFormat = $derived(page.data.clockFormat);
 	let windowAway = $state(false);
+	// A copied window (client state only; it survives a change of week).
+	let copied = $state<TimeWindow | null>(null);
 
 	let addSlot = $state<string | null>(null);
 	let addText = $state('');
@@ -169,19 +171,45 @@
 		windowEnd = current?.kind === 'home' ? current.end : null;
 	}
 
+	/** The window the form describes, or null (with the error shown) when it is not valid. */
+	function formWindow(): TimeWindow | null {
+		if (windowAway) return { kind: 'away' };
+		const window = windowStart === null || windowEnd === null ? null : makeTimeWindow(windowStart, windowEnd);
+		if (window === null) errorMessage = t().plan.windowInvalid;
+		return window;
+	}
+
 	async function saveWindow(event: SubmitEvent, date: string, mealTypeId: number): Promise<void> {
 		event.preventDefault();
-		let window: TimeWindow | null;
-		if (windowAway) {
-			window = { kind: 'away' };
-		} else {
-			window = windowStart === null || windowEnd === null ? null : makeTimeWindow(windowStart, windowEnd);
-			if (window === null) {
-				errorMessage = t().plan.windowInvalid;
-				return;
-			}
-		}
+		const window = formWindow();
+		if (window === null) return;
 		if (await run({ op: 'setWindow', date, mealTypeId, window })) windowSlot = null;
+	}
+
+	async function applyWindowToWeek(mealTypeId: number): Promise<void> {
+		const window = formWindow();
+		if (window === null) return;
+		const dates = plan.days.map((d) => d.date);
+		if (await run({ op: 'setWindows', mealTypeId, dates, window })) windowSlot = null;
+	}
+
+	function copyWindow(): void {
+		const window = formWindow();
+		if (window === null) return;
+		errorMessage = '';
+		copied = window;
+		windowSlot = null;
+	}
+
+	async function pasteWindow(date: string, mealTypeId: number): Promise<void> {
+		if (copied !== null) await run({ op: 'setWindow', date, mealTypeId, window: copied });
+	}
+
+	// Escape ends a copy, unless a form or an editor is open: they take it first.
+	function pageKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape' || event.defaultPrevented || copied === null) return;
+		if (windowSlot !== null || addSlot !== null || editId !== null) return;
+		copied = null;
 	}
 
 	async function clearWindow(date: string, mealTypeId: number): Promise<void> {
@@ -549,9 +577,21 @@
 					>
 						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window, clockFormat)}{:else}{t().plan.setTime}{/if}
 					</button>
+					{#if copied !== null}
+						<button
+							type="button"
+							class="btn small paste-btn"
+							disabled={busy}
+							aria-label={t().plan.pasteWindowFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
+							onclick={() => pasteWindow(day.date, mt.id)}
+						>
+							{t().plan.pasteWindow}
+						</button>
+					{/if}
 					<button
 						type="button"
 						class="icon-btn add-btn"
+						class:after-paste={copied !== null}
 						aria-label={t().plan.addMealFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
 						title={t().plan.addMeal}
 						onclick={() => openAdd(day.date, mt.id)}
@@ -570,6 +610,10 @@
 							<div class="clock-field">{t().plan.to} <ClockInput bind:value={windowEnd} format={clockFormat} label={t().plan.to} /></div>
 						{/if}
 						<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
+						<button type="button" class="btn small" disabled={busy} onclick={() => applyWindowToWeek(mt.id)}>
+							{t().plan.applyWeek}
+						</button>
+						<button type="button" class="btn small" disabled={busy} onclick={copyWindow}>{t().plan.copyWindow}</button>
 						{#if window}
 							<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, mt.id)}>
 								{t().plan.clear}
@@ -600,7 +644,9 @@
 	</li>
 {/snippet}
 
-<div class="page">
+<svelte:window onkeydown={pageKeydown} />
+
+<div class="page" class:copying={copied !== null}>
 	<header class="head">
 		<div>
 			<h1>{t().plan.pageTitle}</h1>
@@ -742,6 +788,16 @@
 			</button>
 		</form>
 	</details>
+	<div role="status">
+		{#if copied !== null}
+			<div class="copy-bar">
+				<span>
+					{t().plan.copiedWindow(copied.kind === 'away' ? t().plan.notAtHome : formatTimeWindow(copied, clockFormat))}
+				</span>
+				<button type="button" class="btn small" onclick={() => (copied = null)}>{t().plan.copyDone}</button>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -930,6 +986,10 @@
 
 	.add-wrap {
 		display: contents;
+	}
+
+	.paste-btn {
+		margin-left: auto;
 	}
 
 	.add-btn {
@@ -1194,6 +1254,42 @@
 
 	.btn.danger:hover {
 		background: var(--done-soft);
+	}
+
+	.add-btn.after-paste {
+		margin-left: 0;
+	}
+
+	.page.copying {
+		/* Room for the copy bar, so it never covers the last slot. */
+		padding-bottom: calc(var(--nav-space, 0px) + var(--tray-space, 0px) + 5rem);
+	}
+
+	.copy-bar {
+		position: fixed;
+		z-index: 60;
+		left: 50%;
+		bottom: calc(var(--nav-space, 0px) + var(--tray-space, 0px) + 1rem);
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		box-sizing: border-box;
+		width: max-content;
+		max-width: calc(100vw - 2rem);
+		min-height: var(--control-h);
+		padding: 0.25rem 0.5rem 0.25rem 1rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--control-radius);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-l);
+	}
+
+	.copy-bar span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+		font-weight: 550;
 	}
 
 	.hint {

@@ -259,6 +259,28 @@ export class PlanStore {
 		return this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id) !== undefined;
 	}
 
+	/** Writes or clears one window. Opens no transaction: the caller's op transaction covers it. */
+	private writeWindow(date: string, mealTypeId: number, w: TimeWindow | null, now: string): void {
+		if (w === null) {
+			this.db.prepare('DELETE FROM plan_window WHERE date = ? AND meal_type_id = ?').run(date, mealTypeId);
+			return;
+		}
+		this.db
+			.prepare(
+				`INSERT INTO plan_window (date, meal_type_id, away, start_min, end_min, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (date, meal_type_id) DO UPDATE SET away = excluded.away, start_min = excluded.start_min,
+				 end_min = excluded.end_min, updated_at = excluded.updated_at`
+			)
+			.run(date, mealTypeId, w.kind === 'away' ? 1 : 0, w.kind === 'home' ? w.start : null, w.kind === 'home' ? w.end : null, now);
+		// Leftovers in a slot that is now "not at home" are placed again.
+		if (w.kind === 'away') {
+			const meals = this.db
+				.prepare('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
+				.all(date, mealTypeId) as unknown as { id: number }[];
+			for (const m of meals) this.placeLeftovers(m.id);
+		}
+	}
+
 	private requireMealType(id: number | null): void {
 		if (id === null) return;
 		if (!this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
@@ -414,25 +436,12 @@ export class PlanStore {
 				}
 				case 'setWindow': {
 					this.requireMealType(op.mealTypeId);
-					const w = op.window;
-					if (w === null) {
-						this.db.prepare('DELETE FROM plan_window WHERE date = ? AND meal_type_id = ?').run(op.date, op.mealTypeId);
-					} else {
-						this.db
-							.prepare(
-								`INSERT INTO plan_window (date, meal_type_id, away, start_min, end_min, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-								 ON CONFLICT (date, meal_type_id) DO UPDATE SET away = excluded.away, start_min = excluded.start_min,
-								 end_min = excluded.end_min, updated_at = excluded.updated_at`
-							)
-							.run(op.date, op.mealTypeId, w.kind === 'away' ? 1 : 0, w.kind === 'home' ? w.start : null, w.kind === 'home' ? w.end : null, now);
-						// Leftovers in a slot that is now "not at home" are placed again.
-						if (w.kind === 'away') {
-							const meals = this.db
-								.prepare('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
-								.all(op.date, op.mealTypeId) as unknown as { id: number }[];
-							for (const m of meals) this.placeLeftovers(m.id);
-						}
-					}
+					this.writeWindow(op.date, op.mealTypeId, op.window, now);
+					break;
+				}
+				case 'setWindows': {
+					this.requireMealType(op.mealTypeId);
+					for (const date of op.dates) this.writeWindow(date, op.mealTypeId, op.window, now);
 					break;
 				}
 				case 'addToList': {
