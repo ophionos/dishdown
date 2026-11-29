@@ -6,7 +6,7 @@
  */
 
 /** Version of the core package. The web app reports it on GET /health. */
-export const CORE_VERSION = '0.2.0';
+export const CORE_VERSION = '0.3.0';
 
 /** Normalises line endings to LF. A pure placeholder function. */
 export function toLf(text: string): string {

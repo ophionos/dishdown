@@ -42,7 +42,8 @@ with a week of plan entries. The photos are CC0 from Wikimedia Commons:
   home". Dishdown warns when a recipe does not fit, and the suggester leaves out recipes
   that take too long.
 - **Leftovers on purpose.** Mark a dinner as "Redom" to cook extra: the next day's lunch
-  becomes the leftovers, and the shopping list buys for both.
+  becomes the leftovers, and the shopping list buys for both. A meal without a recipe can
+  make leftovers too.
 - **A shopping list in your recipes' language.** A rule-based parser with per-language
   vocabularies reads the ingredient lines, merges the same ingredient from several recipes,
   and groups the list by supermarket aisle. It speaks English and European Portuguese
@@ -68,12 +69,14 @@ the Markdown files to stay the source of truth.
   text, schema.org JSON files and Mealie exports. Optional AI import reads a photo or text
   with an OpenAI-compatible model, such as a local LM Studio or Ollama. US measures become
   metric at import.
-- **Planning:** a weekly view of dated meals, time windows, leftovers, a suggester with
+- **Planning:** a weekly view of dated meals, time windows (a default per meal type, a copy
+  to other days or the whole week, a 12h or 24h clock), leftovers, a suggester with
   editable modes ("Find new recipes", "Rediscover favorites"), and a calendar feed
   (`.ics`) for your phone.
-- **Shopping list:** merged and grouped by aisle, recipe references expanded into their
-  ingredients, a `pantry.md` that covers what you already have, suggestions from earlier
-  items, live check-offs across devices, offline check-offs.
+- **Shopping list:** merged and grouped by aisle, recipe names that link to their recipes,
+  recipe references expanded into their ingredients, a `pantry.md` that covers what you
+  already have, suggestions from earlier items, live check-offs across devices, offline
+  check-offs.
 - **Sharing:** read-only links to one recipe, with an expiry and revoke.
 - **API and MCP:** token access to the list and the plan for other programs
   ([`docs/api.md`](docs/api.md)), and the same operations as MCP tools for an AI assistant.
