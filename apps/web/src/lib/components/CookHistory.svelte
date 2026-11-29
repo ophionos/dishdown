@@ -365,4 +365,10 @@
 			justify-content: flex-end;
 		}
 	}
+
+	@media print {
+		.history {
+			display: none;
+		}
+	}
 </style>

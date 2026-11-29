@@ -421,4 +421,10 @@
 			box-shadow: inset 6px 0 0 var(--done);
 		}
 	}
+
+	@media print {
+		.tray {
+			display: none;
+		}
+	}
 </style>

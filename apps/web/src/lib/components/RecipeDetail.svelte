@@ -22,6 +22,7 @@
 	import Icon from './Icon.svelte';
 	import AddToList from './AddToList.svelte';
 	import CookHistory from './CookHistory.svelte';
+	import CookSteps from './CookSteps.svelte';
 	import ShareLinks from './ShareLinks.svelte';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import type { ShareLinkView } from '#lib/share-types.ts';
@@ -88,6 +89,50 @@
 		if (cookMode) await wakeLock.enable();
 		else await wakeLock.disable();
 	}
+
+	// All steps on the page, or one step at a time. A per-device choice, read after mount.
+	const COOK_VIEW_KEY = 'dishdown.cookView.v1';
+	let cookView = $state<'all' | 'steps'>('all');
+
+	$effect(() => {
+		try {
+			if (localStorage.getItem(COOK_VIEW_KEY) === 'steps') cookView = 'steps';
+		} catch {
+			// Storage blocked: the default stays.
+		}
+	});
+
+	function setCookView(view: 'all' | 'steps'): void {
+		cookView = view;
+		try {
+			localStorage.setItem(COOK_VIEW_KEY, view);
+		} catch {
+			// The choice then lasts only for this visit.
+		}
+	}
+
+	// Steps from every group, numbered as on the page.
+	const cookSteps = $derived(
+		recipe.instructionGroups.flatMap((g, gi) =>
+			g.steps.map((s, si) => ({ html: s.html, number: stepNumberStart(gi) + si, heading: g.heading || null }))
+		)
+	);
+	const cookIngredients = $derived(
+		recipe.ingredientGroups.flatMap((g, gi) =>
+			g.lines.map((line, li) => {
+				const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale);
+				return {
+					id: `${gi}-${li}`,
+					amount: parts?.amount ?? '',
+					rest: parts?.rest ?? '',
+					html: parts ? null : line.html,
+					name: line.parsed?.name ?? null
+				};
+			})
+		)
+	);
+	const canStepView = $derived(cookSteps.length >= 2);
+	const showSteps = $derived(cookMode && cookView === 'steps' && canStepView);
 
 	// Release the lock when the page goes away.
 	$effect(() => () => {
@@ -235,11 +280,15 @@
 				{#if rating > 0}
 					<div class="badge"><dt><Icon name="star" filled /> {t().recipe.rating}</dt><dd>{rating}/5</dd></div>
 				{/if}
+				{#if scalable && !recipe.servings && scale !== 1}
+					<!-- On screen the scaler shows this; on paper the scaler is hidden. -->
+					<div class="badge print-only"><dt>{t().recipe.scale}</dt><dd>{formatScaleLabel(scale, recipe.locale)}</dd></div>
+				{/if}
 				{#if recipe.meta.cookedCount > 0}
-					<div class="badge"><dt>{t().recipe.cooked}</dt><dd>{recipe.meta.cookedCount}×</dd></div>
+					<div class="badge from-history"><dt>{t().recipe.cooked}</dt><dd>{recipe.meta.cookedCount}×</dd></div>
 				{/if}
 				{#if recipe.meta.lastMade}
-					<div class="badge"><dt>{t().recipe.lastMade}</dt><dd>{recipe.meta.lastMade}</dd></div>
+					<div class="badge from-history"><dt>{t().recipe.lastMade}</dt><dd>{recipe.meta.lastMade}</dd></div>
 				{/if}
 				{#each recipe.meta.diet as diet (diet)}
 					<div class="badge herb"><dt class="visually-hidden">{t().recipe.diet}</dt><dd>{diet}</dd></div>
@@ -311,13 +360,29 @@
 				<button type="button" class="btn cook-btn" aria-pressed={cookMode} onclick={toggleCookMode}>
 					<Icon name="chef" /> {t().recipe.cookMode}
 				</button>
+				{#if cookMode && canStepView}
+					<div class="cook-view" role="group" aria-label={t().recipe.cookMode}>
+						<button type="button" class="btn" aria-pressed={cookView === 'all'} onclick={() => setCookView('all')}>{t().recipe.allSteps}</button>
+						<button type="button" class="btn" aria-pressed={cookView === 'steps'} onclick={() => setCookView('steps')}>{t().recipe.stepByStep}</button>
+					</div>
+				{/if}
 				<span class="wake-status" role="status">{wakeText}</span>
+				<!-- The print view is the stylesheet below; "Save as PDF" in the dialog gives a PDF. -->
+				<button type="button" class="btn print-btn" onclick={() => window.print()}>
+					<Icon name="printer" /> {t().recipe.print}
+				</button>
 			</div>
 		</div>
 	{/if}
 
+	{#if showSteps}
+		<div class="step-view">
+			<CookSteps steps={cookSteps} ingredients={cookIngredients} slug={recipe.slug} locale={recipe.locale} />
+		</div>
+	{/if}
+
 	{#if showJumpBar}
-		<nav class="jump" aria-label={t().recipe.sections} lang={currentLanguage()}>
+		<nav class="jump" class:steps-hidden={showSteps} aria-label={t().recipe.sections} lang={currentLanguage()}>
 			<a href="#ingredients">{t().recipe.ingredients}</a>
 			<a href="#method">{t().recipe.method}</a>
 			{#if notesHeading}<a href="#notes" lang={noteHeadingFromNote ? recipe.locale : currentLanguage()}>{notesHeading}</a>{/if}
@@ -325,7 +390,7 @@
 		</nav>
 	{/if}
 
-	<div class="layout" class:single={!hasIngredients || !hasMethod}>
+	<div class="layout" class:steps-hidden={showSteps} class:single={!hasIngredients || !hasMethod}>
 		{#if hasIngredients}
 			<section id="ingredients" class="ingredients" aria-labelledby="ingredients-title">
 				<div class="section-head">
@@ -660,6 +725,24 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0.25rem 0.75rem;
+	}
+
+	.cook-view {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+
+	.cook-view .btn {
+		white-space: nowrap;
+	}
+
+	/* The step view replaces the page on screen only: print always shows the full recipe. */
+	@media screen {
+		.jump.steps-hidden,
+		.layout.steps-hidden {
+			display: none;
+		}
 	}
 
 	.wake-status {
@@ -1030,5 +1113,141 @@
 	.cook-mode .ingredient-list input {
 		width: 1.45rem;
 		height: 1.45rem;
+	}
+
+	.print-only {
+		display: none;
+	}
+
+	/* Print (#39): the title, the image, the facts, the ingredients at the current
+	   scale, the steps and the notes. No navigation, controls, timers, checkboxes or
+	   cook history. Cook mode does not change the print. */
+	@media print {
+		.recipe {
+			max-width: none;
+			padding: 0;
+		}
+
+		.top-links,
+		.step-view,
+		.controls,
+		.jump,
+		.warnings,
+		.tags,
+		.list-action,
+		.link-btn,
+		.from-history,
+		.ingredient-list input {
+			display: none;
+		}
+
+		.badge.print-only {
+			display: inline-flex;
+		}
+
+		.hero,
+		.hero.has-image {
+			display: flex;
+			flex-direction: row-reverse;
+			align-items: flex-start;
+			gap: 1.5rem;
+			margin-bottom: 1.25rem;
+		}
+
+		.hero-text {
+			flex: 1;
+		}
+
+		.hero-image {
+			order: 0;
+			flex: 0 0 38%;
+			margin: 0;
+			aspect-ratio: 4 / 3;
+			border-radius: var(--radius);
+			box-shadow: none;
+			break-inside: avoid;
+		}
+
+		h1 {
+			font-size: 1.9rem;
+		}
+
+		.badges {
+			gap: 0.35rem;
+		}
+
+		.badge {
+			padding: 0.15rem 0.6rem;
+		}
+
+		/* Paper shows the link's address, not the host name alone. */
+		.source a::after {
+			content: ' (' attr(href) ')';
+			font-size: 0.85em;
+			word-break: break-all;
+		}
+
+		/* Landscape paper can be wider than 48rem: keep the screen's two columns, but
+		   without the sticky, scrolling ingredients box that would cut the list. */
+		.layout:not(.single) .ingredients,
+		.ingredients {
+			position: static;
+			max-height: none;
+			overflow: visible;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+		}
+
+		.cook-mode .method,
+		.cook-mode .extra,
+		.cook-mode .ingredient-list {
+			font-size: inherit;
+			line-height: inherit;
+		}
+
+		.cook-mode .steps li {
+			padding: 0 0 1.1rem 2.75rem;
+		}
+
+		.checked .line {
+			color: inherit;
+			text-decoration: none;
+		}
+
+		.ingredient-list label {
+			padding: 0.3rem 0;
+		}
+
+		.ingredient-list li,
+		.steps li {
+			break-inside: avoid;
+		}
+
+		h2,
+		h3 {
+			break-after: avoid;
+		}
+
+		/* A step number keeps a ring, because paper leaves out the filled circle. */
+		.steps li::before {
+			border: 1.5px solid currentColor;
+		}
+
+		/* A duration reads as plain text. */
+		.recipe :global(button.dd-duration) {
+			display: inline;
+			padding: 0;
+			margin: 0;
+			border: 0;
+			background: none;
+			color: inherit;
+			font: inherit;
+			white-space: normal;
+		}
+
+		.recipe :global(button.dd-duration::before) {
+			display: none;
+		}
 	}
 </style>

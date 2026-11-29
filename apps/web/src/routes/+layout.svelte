@@ -241,6 +241,18 @@
 		outline: none;
 	}
 
+	/* Paper has no menu. */
+	@media print {
+		.skip-link,
+		.site-header {
+			display: none;
+		}
+
+		main {
+			padding-bottom: 0;
+		}
+	}
+
 	/* Between a phone and a laptop the menu shares the header with the name. On a
 	   phone the menu is at the bottom, so the full name fits again. */
 	@media (min-width: 34.01rem) and (max-width: 40rem) {
