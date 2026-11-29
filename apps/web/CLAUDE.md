@@ -64,6 +64,8 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   answers it as `undo`). The `undo` op takes the entry out of the map, so a second undo
   throws `undoExpired` (410). Entries last 30 s, at most 50, and are lost on a restart.
   Plan rows whose entry is gone are not restored.
+  A manual `add` also counts its name (key without a unit) in `grocery_history`. The list
+  page load (not `list()`) carries `frequentItems()` for the add field's suggestions.
 - **Plan** (`plan-store.ts`): applies a `PlanOp` in one transaction, then calls
   `grocery.notifyChanged()`. Meal types are seeded once (`plan.mealTypesSeeded`). Plan
   changes need a connection; nothing is queued offline.

@@ -110,6 +110,7 @@ const area = {
 		copied: 'Copied',
 		addItem: 'Add an item',
 		addItemPlaceholder: 'E.g. 2 kg potatoes',
+		itemSuggestions: 'Items added before',
 		add: 'Add',
 		offlineAction:
 			'You are offline, or the server did not answer. Check-offs are saved on this device; other changes need a connection.',

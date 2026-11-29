@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ingredientKey } from '@dishdown/core';
 import { parseListOp, type ListOp } from '#lib/grocery-types.ts';
 import { startApp, type AppState } from './app-state.ts';
@@ -262,5 +262,52 @@ describe('GroceryStore: request ids', () => {
 		expect(parseListOp({ op: 'add', text: 'ovos', requestId: ID })).toEqual({ op: 'add', text: 'ovos', requestId: ID });
 		expect(parseListOp({ op: 'add', text: 'ovos', requestId: 'short' })).toMatch(/requestId/);
 		expect(parseListOp({ op: 'add', text: 'ovos', requestId: 12 })).toMatch(/requestId/);
+	});
+});
+
+describe('GroceryStore: frequent items (#35)', () => {
+	const ID = 'f1e2d3c4b5a60718293a4b5c6d7e8f90';
+
+	it('counts typed names, not amounts, most often first', () => {
+		apply({ op: 'add', text: 'leite' });
+		apply({ op: 'add', text: '2 kg batatas' });
+		apply({ op: 'add', text: 'batatas' });
+		apply({ op: 'add', text: '500 g Batatas' });
+		expect(app.grocery.frequentItems()).toEqual(['batatas', 'leite']);
+	});
+
+	it('puts the most recent first when the counts are equal', () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			vi.setSystemTime(new Date('2026-11-29T10:00:00Z'));
+			apply({ op: 'add', text: 'pão' });
+			apply({ op: 'add', text: 'leite' });
+			vi.setSystemTime(new Date('2026-11-29T10:05:00Z'));
+			apply({ op: 'add', text: 'pão' });
+			vi.setSystemTime(new Date('2026-11-29T10:06:00Z'));
+			apply({ op: 'add', text: 'leite' });
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(app.grocery.frequentItems()).toEqual(['leite', 'pão']);
+		apply({ op: 'add', text: 'pão' });
+		expect(app.grocery.frequentItems(1)).toEqual(['pão']);
+	});
+
+	it('counts a retried add once, and not recipe lines or refused adds', () => {
+		apply({ op: 'add', text: 'leite', requestId: ID });
+		apply({ op: 'add', text: 'leite', requestId: ID });
+		apply({ op: 'add', text: 'ovos' });
+		apply({ op: 'add', text: 'ovos' });
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) });
+		expect(() => app.grocery.apply({ op: 'add', text: '2 kg' }, null)).toThrow(/item name/);
+		expect(app.grocery.frequentItems()).toEqual(['ovos', 'leite']);
+	});
+
+	it('keeps the history after the list is cleared', () => {
+		apply({ op: 'add', text: 'leite' });
+		apply({ op: 'clear' });
+		expect(app.grocery.list().items).toEqual([]);
+		expect(app.grocery.frequentItems()).toEqual(['leite']);
 	});
 });

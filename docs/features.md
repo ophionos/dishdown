@@ -95,6 +95,10 @@ The README has the short list. This page describes each part as it works today.
 
 - Add a recipe from its page at the current scale, add a planned date range, or type an
   item ("2 kg batatas").
+- The add field suggests the items typed before, the most frequent first. It matches
+  the name after a typed amount, so "2 kg bat" offers "batatas", and a pick adds
+  "2 kg batatas" at once. The history is shared by the household and stays when the
+  list is cleared. Items from recipes and the plan are not counted.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
 - Items are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe.

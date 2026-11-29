@@ -158,6 +158,19 @@ const MIGRATIONS: readonly string[] = [
 	`
 	ALTER TABLE meal_type ADD COLUMN takes_leftovers INTEGER NOT NULL DEFAULT 1;
 	DELETE FROM app_setting WHERE key = 'plan.leftoversMealType';
+	`,
+	// 8: the items typed on the shopping list, for the suggestions of the add
+	// field (#35). One row per name (the grocery key without a unit), one history
+	// for the household. A removal from the list keeps the row.
+	`
+	CREATE TABLE grocery_history (
+		key TEXT PRIMARY KEY,
+		-- The name as it was typed the last time.
+		name TEXT NOT NULL,
+		count INTEGER NOT NULL,
+		-- ISO timestamp in UTC.
+		last_added TEXT NOT NULL
+	);
 	`
 ];
 
