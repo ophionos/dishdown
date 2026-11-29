@@ -10,16 +10,26 @@ export type TimeWindow = { kind: "home"; start: number; end: number } | { kind: 
 
 const MINUTES_PER_DAY = 24 * 60;
 
-/** "13h30", "15h", "9h05". */
-export function formatClock(minutes: number): string {
+/** The household's clock: `13h30` (24h) or `1:30 PM` (12h). One setting for the household (#65). */
+export type ClockFormat = "24h" | "12h";
+
+/** 24h: "13h30", "15h", "9h05". 12h: "1:30 PM", "3 PM", "9:05 AM", "12 AM" for 0 and 1440. */
+export function formatClock(minutes: number, format: ClockFormat = "24h"): string {
 	const h = Math.floor(minutes / 60);
 	const m = minutes % 60;
+	if (format === "12h") {
+		const h12 = h % 12 === 0 ? 12 : h % 12;
+		const suffix = h % 24 < 12 ? "AM" : "PM";
+		return m === 0 ? `${h12} ${suffix}` : `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+	}
 	return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
 }
 
-/** "13h30~15h", or "N/A" when away. */
-export function formatTimeWindow(window: TimeWindow): string {
-	return window.kind === "away" ? "N/A" : `${formatClock(window.start)}~${formatClock(window.end)}`;
+/** 24h: "13h30~15h". 12h: "1:30 PM–3 PM" (en dash). "N/A" when away. */
+export function formatTimeWindow(window: TimeWindow, format: ClockFormat = "24h"): string {
+	if (window.kind === "away") return "N/A";
+	const sep = format === "12h" ? "–" : "~";
+	return `${formatClock(window.start, format)}${sep}${formatClock(window.end, format)}`;
 }
 
 /** "13:30" for an `<input type="time">`. */
@@ -27,15 +37,23 @@ export function toTimeInput(minutes: number): string {
 	return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-const CLOCK = /^(\d{1,2})\s*(?:[h:.]\s*(\d{2})?)?$/i;
+const CLOCK = /^(\d{1,2})\s*(?:[h:.]\s*(\d{2})?)?\s*(am|pm)?$/i;
 
-/** "13h30", "13:30", "13h", "13" → minutes after midnight, or null. */
+/**
+ * "13h30", "13:30", "13h", "13" → minutes after midnight, or null. An "am" or "pm"
+ * suffix ("1:30 pm", "1pm", "1h30pm") makes it a 12-hour clock: the hour is 1-12.
+ */
 export function parseClock(text: string): number | null {
 	const m = CLOCK.exec(text.trim());
 	if (!m) return null;
 	const h = Number(m[1]);
 	const min = m[2] === undefined ? 0 : Number(m[2]);
-	if (h > 23 || min > 59) return null;
+	if (min > 59) return null;
+	if (m[3] !== undefined) {
+		if (h < 1 || h > 12) return null;
+		return ((h % 12) + (m[3].toLowerCase() === "pm" ? 12 : 0)) * 60 + min;
+	}
+	if (h > 23) return null;
 	return h * 60 + min;
 }
 

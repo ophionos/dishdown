@@ -3,7 +3,10 @@
  *
  * - Meal types are an ordered, editable list. Two defaults are created once,
  *   named for the locale.
- * - Any meal type can carry a time window per day (`plan_window`).
+ * - Any meal type can carry a time window per day (`plan_window`), and a
+ *   default window (#64) for every day without its own. Every read that
+ *   answers windows (week, range, window) applies the default, marked
+ *   `inherited`, so the plan, suggestions, the feed and the API agree.
  * - An entry is a recipe or a custom label on a date and meal type, or in the
  *   queue (no date).
  * - Redom: an entry with extra portions gets a leftovers entry in the first
@@ -144,12 +147,45 @@ export class PlanStore {
 	}
 
 	mealTypes(): PlanMealType[] {
-		const rows = this.db.prepare('SELECT id, name, takes_leftovers FROM meal_type ORDER BY position, id').all() as unknown as {
+		const rows = this.db
+			.prepare('SELECT id, name, takes_leftovers, default_start, default_end FROM meal_type ORDER BY position, id')
+			.all() as unknown as {
 			id: number;
 			name: string;
 			takes_leftovers: number;
+			default_start: number | null;
+			default_end: number | null;
 		}[];
-		return rows.map((r) => ({ id: r.id, name: r.name, takesLeftovers: r.takes_leftovers === 1 }));
+		return rows.map((r) => ({
+			id: r.id,
+			name: r.name,
+			takesLeftovers: r.takes_leftovers === 1,
+			defaultWindow:
+				r.default_start === null || r.default_end === null ? null : { kind: 'home', start: r.default_start, end: r.default_end }
+		}));
+	}
+
+	/**
+	 * The windows of these days: each day's own rows, and the meal type's
+	 * default (marked `inherited`) for a (day, meal type) without one. `slots`
+	 * limits the defaults to those pairs; without it every day gets them.
+	 */
+	private effectiveWindows(
+		own: WindowRow[],
+		mealTypes: PlanMealType[],
+		days: string[],
+		slots?: Set<string>
+	): (PlanWindowView & { date: string })[] {
+		const out: (PlanWindowView & { date: string })[] = own.map((w) => ({ date: w.date, mealTypeId: w.meal_type_id, window: toWindow(w) }));
+		const hasOwn = new Set(own.map((w) => `${w.date}|${w.meal_type_id}`));
+		for (const date of days) {
+			for (const mt of mealTypes) {
+				const key = `${date}|${mt.id}`;
+				if (mt.defaultWindow === null || hasOwn.has(key) || (slots && !slots.has(key))) continue;
+				out.push({ date, mealTypeId: mt.id, window: mt.defaultWindow, inherited: true });
+			}
+		}
+		return out;
 	}
 
 	/** Recipes for the "Add a meal" picker, sorted by title. */
@@ -168,17 +204,20 @@ export class PlanStore {
 			.prepare('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?')
 			.all(from, to) as unknown as WindowRow[];
 		const views = this.entryViews(rows);
+		const mealTypes = this.mealTypes();
+		const dates = eachDay(from, to);
+		const effective = this.effectiveWindows(windows, mealTypes, dates);
 
-		const days: PlanDay[] = eachDay(from, to).map((d) => ({
+		const days: PlanDay[] = dates.map((d) => ({
 			date: d,
-			windows: windows.filter((w) => w.date === d).map((w) => ({ mealTypeId: w.meal_type_id, window: toWindow(w) })),
+			windows: effective.filter((w) => w.date === d).map(({ date: _, ...w }) => w),
 			entries: views.filter((v) => v.date === d)
 		}));
 		return {
 			locale: this.locale,
 			from,
 			to,
-			mealTypes: this.mealTypes(),
+			mealTypes,
 			days,
 			queue: views.filter((v) => v.date === null),
 			revision: this.revision
@@ -196,10 +235,14 @@ export class PlanStore {
 			.prepare('SELECT * FROM plan_entry WHERE date BETWEEN ? AND ? ORDER BY date, position, id')
 			.all(from, to) as unknown as EntryRow[];
 		const windows = this.db.prepare('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?').all(from, to) as unknown as WindowRow[];
+		const mealTypes = this.mealTypes();
+		// The range can be open-ended (the feed): defaults only for the slots that have meals.
+		const slots = new Set(rows.filter((r) => r.meal_type_id !== null).map((r) => `${r.date}|${r.meal_type_id}`));
+		const dates = [...new Set(rows.map((r) => r.date!))];
 		return {
-			mealTypes: this.mealTypes(),
+			mealTypes,
 			entries: this.entryViews(rows),
-			windows: windows.map((w) => ({ date: w.date, mealTypeId: w.meal_type_id, window: toWindow(w) }))
+			windows: this.effectiveWindows(windows, mealTypes, dates, slots)
 		};
 	}
 
@@ -259,17 +302,40 @@ export class PlanStore {
 		return this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id) !== undefined;
 	}
 
+	/** Writes or clears one window. Opens no transaction: the caller's op transaction covers it. */
+	private writeWindow(date: string, mealTypeId: number, w: TimeWindow | null, now: string): void {
+		if (w === null) {
+			this.db.prepare('DELETE FROM plan_window WHERE date = ? AND meal_type_id = ?').run(date, mealTypeId);
+			return;
+		}
+		this.db
+			.prepare(
+				`INSERT INTO plan_window (date, meal_type_id, away, start_min, end_min, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (date, meal_type_id) DO UPDATE SET away = excluded.away, start_min = excluded.start_min,
+				 end_min = excluded.end_min, updated_at = excluded.updated_at`
+			)
+			.run(date, mealTypeId, w.kind === 'away' ? 1 : 0, w.kind === 'home' ? w.start : null, w.kind === 'home' ? w.end : null, now);
+		// Leftovers in a slot that is now "not at home" are placed again.
+		if (w.kind === 'away') {
+			const meals = this.db
+				.prepare('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
+				.all(date, mealTypeId) as unknown as { id: number }[];
+			for (const m of meals) this.placeLeftovers(m.id);
+		}
+	}
+
 	private requireMealType(id: number | null): void {
 		if (id === null) return;
 		if (!this.db.prepare('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 	}
 
-	/** The time window of one slot, or null when none is set. */
+	/** The time window of one slot: its own, else the meal type's default, else null. */
 	window(date: string, mealTypeId: number): TimeWindow | null {
 		const row = this.db.prepare('SELECT * FROM plan_window WHERE date = ? AND meal_type_id = ?').get(date, mealTypeId) as
 			| WindowRow
 			| undefined;
-		return row ? toWindow(row) : null;
+		if (row) return toWindow(row);
+		return this.mealTypes().find((t) => t.id === mealTypeId)?.defaultWindow ?? null;
 	}
 
 	private nextPosition(date: string | null, mealTypeId: number | null): number {
@@ -414,25 +480,12 @@ export class PlanStore {
 				}
 				case 'setWindow': {
 					this.requireMealType(op.mealTypeId);
-					const w = op.window;
-					if (w === null) {
-						this.db.prepare('DELETE FROM plan_window WHERE date = ? AND meal_type_id = ?').run(op.date, op.mealTypeId);
-					} else {
-						this.db
-							.prepare(
-								`INSERT INTO plan_window (date, meal_type_id, away, start_min, end_min, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-								 ON CONFLICT (date, meal_type_id) DO UPDATE SET away = excluded.away, start_min = excluded.start_min,
-								 end_min = excluded.end_min, updated_at = excluded.updated_at`
-							)
-							.run(op.date, op.mealTypeId, w.kind === 'away' ? 1 : 0, w.kind === 'home' ? w.start : null, w.kind === 'home' ? w.end : null, now);
-						// Leftovers in a slot that is now "not at home" are placed again.
-						if (w.kind === 'away') {
-							const meals = this.db
-								.prepare('SELECT leftovers_of AS id FROM plan_entry WHERE date = ? AND meal_type_id = ? AND leftovers_of IS NOT NULL')
-								.all(op.date, op.mealTypeId) as unknown as { id: number }[];
-							for (const m of meals) this.placeLeftovers(m.id);
-						}
-					}
+					this.writeWindow(op.date, op.mealTypeId, op.window, now);
+					break;
+				}
+				case 'setWindows': {
+					this.requireMealType(op.mealTypeId);
+					for (const date of op.dates) this.writeWindow(date, op.mealTypeId, op.window, now);
 					break;
 				}
 				case 'addToList': {
@@ -485,6 +538,15 @@ export class PlanStore {
 						);
 					}
 					this.db.prepare('DELETE FROM meal_type WHERE id = ?').run(op.id);
+					break;
+				}
+				case 'setMealTypeWindow': {
+					// A default is never "away": the parser refuses it.
+					const w = op.window?.kind === 'home' ? op.window : null;
+					const r = this.db
+						.prepare('UPDATE meal_type SET default_start = ?, default_end = ? WHERE id = ?')
+						.run(w?.start ?? null, w?.end ?? null, op.id);
+					if (Number(r.changes) === 0) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 					break;
 				}
 				case 'setTakesLeftovers': {
