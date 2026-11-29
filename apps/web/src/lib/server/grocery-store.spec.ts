@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ingredientKey } from '@dishdown/core';
-import { parseListOp, type ListOp } from '#lib/grocery-types.ts';
+import { ingredientKey, ingredientParserOptions, parsePantry } from '@dishdown/core';
+import { parseListOp, type GroceryOp } from '#lib/grocery-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { migrate, openDatabase, SCHEMA_VERSION } from './db.ts';
-import { ListOpError } from './grocery-store.ts';
+import { GroceryStore, ListOpError } from './grocery-store.ts';
 import { changeStream } from './sse.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
@@ -30,7 +30,7 @@ const SOPA = 'sopa-de-legumes'; // CRLF on disk
 const CEBOLA = ingredientKey('cebola', '');
 const SAL = ingredientKey('sal', '');
 
-function apply(op: ListOp, user: string | null = null) {
+function apply(op: GroceryOp, user: string | null = null) {
 	app.grocery.apply(op, user);
 	return app.grocery.list();
 }
@@ -206,6 +206,21 @@ describe('parseListOp', () => {
 		expect(parseListOp({ op: 'setRecipe', slug: 'a', scale: 0, keys: [] })).toMatch(/scale/);
 		expect(parseListOp({ op: 'setRecipe', slug: 'a', scale: 1, keys: [1] })).toMatch(/keys/);
 		expect(parseListOp({ op: 'toggle' })).toMatch(/Unknown/);
+	});
+
+	it('reads the pantry ops (#33)', () => {
+		expect(parseListOp({ op: 'buyAnyway', key: 'sal|', on: true })).toEqual({ op: 'buyAnyway', key: 'sal|', on: true });
+		expect(parseListOp({ op: 'buyAnyway', key: 'sal|' })).toMatch(/on/);
+		expect(parseListOp({ op: 'pantryAdd', key: 'sal|' })).toEqual({ op: 'pantryAdd', key: 'sal|' });
+		expect(parseListOp({ op: 'pantryAdd' })).toMatch(/key/);
+		expect(parseListOp({ op: 'pantryRemove', key: 'sal|' })).toEqual({ op: 'pantryRemove', key: 'sal|' });
+		expect(parseListOp({ op: 'pantryRemove', key: 'sal|', line: { index: 3, text: '- Sal' } })).toEqual({
+			op: 'pantryRemove',
+			key: 'sal|',
+			line: { index: 3, text: '- Sal' }
+		});
+		expect(parseListOp({ op: 'pantryRemove', key: 'sal|', line: { index: -1, text: '- Sal' } })).toMatch(/line/);
+		expect(parseListOp({ op: 'pantryRemove', key: 'sal|', line: { index: 1, text: 5 } })).toMatch(/line/);
 	});
 });
 
@@ -390,5 +405,69 @@ describe('GroceryStore: recipe references (#36)', () => {
 		});
 		ctx.app.grocery.apply({ op: 'setRecipe', slug: 'prato', scale: 1, keys: [MANTEIGA] }, null);
 		expect(keysOf()).toEqual([MANTEIGA]);
+	});
+});
+
+describe('GroceryStore: the pantry (#33)', () => {
+	const PANTRY = '# Despensa\n\n- Azeite\n- *200 g* arroz\n';
+	const ARROZ_KG = ingredientKey('arroz', 'kg');
+	const AZEITE = ingredientKey('azeite', 'c. sopa');
+	const BATATAS = ingredientKey('batatas', '');
+
+	function storeWith(text: string) {
+		const options = ingredientParserOptions(app.settings);
+		const pantry = { lines: () => parsePantry(text, options) };
+		return new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, pantry);
+	}
+
+	function fill(store: GroceryStore): void {
+		for (const text of ['1 kg arroz', '2 c. sopa azeite', 'batatas']) store.apply({ op: 'add', text }, null);
+	}
+
+	it('marks a covered, a partly covered (kg against g) and an untouched item', () => {
+		const store = storeWith(PANTRY);
+		fill(store);
+		const items = store.list().items;
+		const byKey = (key: string) => items.find((i) => i.key === key);
+		expect(byKey(AZEITE)?.pantry).toEqual({ state: 'covered', toBuy: null, unitWarning: false, buyAnyway: false, lines: [2] });
+		expect(byKey(ARROZ_KG)?.pantry).toEqual({ state: 'partial', toBuy: 0.8, unitWarning: false, buyAnyway: false, lines: [3] });
+		expect(byKey(BATATAS)).toBeDefined();
+		expect(byKey(BATATAS)!.pantry).toBeUndefined();
+	});
+
+	it('lists without a pantry as before', () => {
+		const store = new GroceryStore(openDatabase(':memory:'), app.settings, app.index);
+		fill(store);
+		expect(store.list().items.every((i) => i.pantry === undefined)).toBe(true);
+	});
+
+	it('sets and clears buy anyway, and notifies only on a change', () => {
+		const store = storeWith(PANTRY);
+		fill(store);
+		const notified = vi.fn();
+		store.subscribe(notified);
+		store.apply({ op: 'buyAnyway', key: AZEITE, on: true }, 'ana');
+		expect(store.list().items.find((i) => i.key === AZEITE)?.pantry?.buyAnyway).toBe(true);
+		store.apply({ op: 'buyAnyway', key: AZEITE, on: true }, 'ana');
+		expect(notified).toHaveBeenCalledTimes(1);
+		store.apply({ op: 'buyAnyway', key: AZEITE, on: false }, 'ana');
+		expect(store.list().items.find((i) => i.key === AZEITE)?.pantry?.buyAnyway).toBe(false);
+		expect(notified).toHaveBeenCalledTimes(2);
+	});
+
+	it('drops buy anyway when the key leaves the list', () => {
+		const store = storeWith(PANTRY);
+		fill(store);
+		store.apply({ op: 'buyAnyway', key: AZEITE, on: true }, null);
+		store.apply({ op: 'remove', key: AZEITE }, null);
+		store.apply({ op: 'add', text: '2 c. sopa azeite' }, null);
+		expect(store.list().items.find((i) => i.key === AZEITE)?.pantry?.buyAnyway).toBe(false);
+	});
+
+	it('ignores buy anyway for a key that is not on the list', () => {
+		const store = storeWith(PANTRY);
+		store.apply({ op: 'buyAnyway', key: AZEITE, on: true }, null);
+		store.apply({ op: 'add', text: '2 c. sopa azeite' }, null);
+		expect(store.list().items[0]?.pantry?.buyAnyway).toBe(false);
 	});
 });

@@ -78,7 +78,7 @@ const area = {
 		add: 'Add to list',
 		viewList: 'View list',
 		/** Badge on salt, pepper, water and "to taste" lines, which start not selected. */
-		pantry: 'Pantry',
+		staple: 'Staple',
 		/** Badge on a row that comes from a linked recipe (`- [[Hollandaise]]`). */
 		fromRecipe: (title: string) => `from ${title}`,
 		updateTitle: 'Update the shopping list',

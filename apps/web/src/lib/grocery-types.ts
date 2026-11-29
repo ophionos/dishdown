@@ -58,10 +58,41 @@ export type ListOp =
 	/** Removes the rows of every planned meal. The plan itself stays. */
 	| { op: 'removePlan' }
 	/** Puts back what a removal deleted. The id is from that removal's answer; the rows come from the server's own copy. */
-	| { op: 'undo'; id: string };
+	| { op: 'undo'; id: string }
+	/** Keeps an item that pantry.md covers in its aisle (`on`), or lets the pantry cover it again. Sets a state. */
+	| { op: 'buyAnyway'; key: string; on: boolean }
+	| PantryOp;
 
-/** The answer of `POST /api/list`: the list, plus `undo` when a removal deleted something. */
-export type ListAnswer = GroceryListData & { undo?: string };
+/**
+ * Writes to pantry.md (#33). The `/api/list` route runs them through the
+ * PantryStore, not `GroceryStore.apply`: they are file writes, not SQLite.
+ * Not queued offline.
+ */
+export type PantryOp =
+	/** Appends the key's name as a staple (`- Name`), unless a staple of that name is there. */
+	| { op: 'pantryAdd'; key: string }
+	/** Removes the line of the key's name. With several, the answer has `pantryChoices` and the page sends `line`. */
+	| { op: 'pantryRemove'; key: string; line?: PantryChoice };
+
+/** The ops that `GroceryStore.apply` runs. */
+export type GroceryOp = Exclude<ListOp, PantryOp>;
+
+/** A pantry.md line: its 0-based index and its text as read. */
+export interface PantryChoice {
+	index: number;
+	text: string;
+}
+
+export function isPantryOp(op: ListOp): op is PantryOp {
+	return op.op === 'pantryAdd' || op.op === 'pantryRemove';
+}
+
+/**
+ * The answer of `POST /api/list`: the list, plus `undo` when a removal deleted
+ * something, plus `pantryChoices` when a `pantryRemove` matched several lines
+ * (nothing was written).
+ */
+export type ListAnswer = GroceryListData & { undo?: string; pantryChoices?: PantryChoice[] };
 
 const MAX_TEXT = 500;
 const UNDO_ID = /^[A-Za-z0-9_-]{8,32}$/;
@@ -113,6 +144,29 @@ export function parseListOp(input: unknown): ListOp | string {
 		case 'removeRecipe':
 			if (!isString(o.path, 1000)) return '"path" must be a non-empty string.';
 			return { op: 'removeRecipe', path: o.path };
+		case 'buyAnyway':
+			if (!isString(o.key)) return '"key" must be a non-empty string.';
+			if (typeof o.on !== 'boolean') return '"on" must be true or false.';
+			return { op: 'buyAnyway', key: o.key, on: o.on };
+		case 'pantryAdd':
+			if (!isString(o.key)) return '"key" must be a non-empty string.';
+			return { op: 'pantryAdd', key: o.key };
+		case 'pantryRemove': {
+			if (!isString(o.key)) return '"key" must be a non-empty string.';
+			if (o.line === undefined) return { op: 'pantryRemove', key: o.key };
+			const line = o.line as Record<string, unknown> | null;
+			if (
+				typeof line !== 'object' ||
+				line === null ||
+				!Number.isSafeInteger(line.index) ||
+				(line.index as number) < 0 ||
+				typeof line.text !== 'string' ||
+				line.text.length > MAX_TEXT
+			) {
+				return '"line" must be { "index": a line number, "text": the line }.';
+			}
+			return { op: 'pantryRemove', key: o.key, line: { index: line.index as number, text: line.text } };
+		}
 		default:
 			return `Unknown "op": ${JSON.stringify(o.op)}.`;
 	}

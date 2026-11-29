@@ -16,7 +16,7 @@ change its behaviour. The plugin repository is read-only.
 | `src/frontmatter.ts` | Reads frontmatter with `yaml` (core's only runtime dependency) | Replaces Obsidian's metadata cache. `frontmatterTags` removes a leading `#` |
 | `src/settings/`, `src/types.ts` | Only the settings and types the ported code reads | |
 | `src/recipe-export/` | `rescaleIngredientLine` | |
-| `src/grocery/` | `consolidateGrocery`, `categorize`, `pantry.ts`, `recipe-refs.ts` (`expandRecipeRefs`, #36) | pt-PT names and keywords in `category-dictionary-pt.ts` |
+| `src/grocery/` | `consolidateGrocery`, `categorize`, `staples.ts`, `pantry.ts` (#33), `recipe-refs.ts` (`expandRecipeRefs`, #36) | pt-PT names and keywords in `category-dictionary-pt.ts` |
 | `src/timer/`, `src/gallery/` | Duration and gallery maths for the client | |
 | `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `redomFactor`) | |
 | `src/note-write/` | `setFrontmatterKeys` | |
@@ -51,8 +51,13 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
 - `categorize(name, { locale })` throws for an unknown locale. `npm run baselines` reports
   the keys in "Outros" by name, with a ratchet. A low count is not correctness: review the
   per-category list when you change the table.
-- `pantry.ts` (`isPantryLine`, `pantryKeys`): a per-locale table; it throws for an unknown
-  locale. Only the "Add to list" dialog uses it.
+- `staples.ts` (`isStapleLine`, `stapleKeys`): a built-in per-locale table (salt, pepper,
+  water, "q.b."); it throws for an unknown locale. Only the "Add to list" dialog uses it.
+  It is not the pantry.
+- `pantry.ts` (#33): reads the household's `pantry.md` (`parsePantry`), matches it against
+  list items (`applyPantry`, by the name part of the key; metric units convert within
+  mass and volume), and edits it as text (`appendPantryLine`, `removePantryLine`:
+  fence-aware, line endings kept, only the one line changes).
 
 ## Plan dates
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
-	import { capitalizeFirst, expandedContributionLines, formatGroceryAmount, ingredientKey, pantryKeys } from '@dishdown/core';
+	import { capitalizeFirst, expandedContributionLines, formatGroceryAmount, ingredientKey, stapleKeys } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { postListOp } from '#lib/client/grocery-client.ts';
@@ -21,7 +21,7 @@
 	// server expanded the recipe references (#36) into recipe.listLines.
 	const lines = $derived(expandedContributionLines(recipe.listLines, recipe.multiplier * scale, { locale: recipe.locale }));
 	// Salt, pepper, water and "q.b." lines start not selected.
-	const pantry = $derived(pantryKeys(recipe.listLines.map((e) => e.parsed), recipe.locale));
+	const staples = $derived(stapleKeys(recipe.listLines.map((e) => e.parsed), recipe.locale));
 	// The linked recipe a row comes from, when every line of the row comes from it.
 	const viaByKey = $derived.by(() => {
 		const vias = new Map<string, Set<string | null>>();
@@ -42,9 +42,9 @@
 
 	function open(): void {
 		// On the list already: preselect what is there. Otherwise everything but
-		// the pantry staples.
+		// the staples.
 		const onListKeys = new Set(onList?.keys ?? []);
-		selected = Object.fromEntries(lines.map((l) => [l.key, onList ? onListKeys.has(l.key) : !pantry.has(l.key)]));
+		selected = Object.fromEntries(lines.map((l) => [l.key, onList ? onListKeys.has(l.key) : !staples.has(l.key)]));
 		errorMessage = '';
 		dialog?.showModal();
 	}
@@ -113,8 +113,8 @@
 							<input type="checkbox" bind:checked={selected[line.key]} />
 							<span class="name" lang={recipe.locale}>{capitalizeFirst(line.name)}</span>
 							{#if amount}<span class="amount" lang={recipe.locale}>{amount}</span>{/if}
-							{#if viaByKey.has(line.key)}<span class="pantry" lang={currentLanguage()}>{t().addToList.fromRecipe(viaByKey.get(line.key)!)}</span>{/if}
-							{#if pantry.has(line.key)}<span class="pantry" lang={currentLanguage()}>{t().addToList.pantry}</span>{/if}
+							{#if viaByKey.has(line.key)}<span class="badge" lang={currentLanguage()}>{t().addToList.fromRecipe(viaByKey.get(line.key)!)}</span>{/if}
+							{#if staples.has(line.key)}<span class="badge" lang={currentLanguage()}>{t().addToList.staple}</span>{/if}
 						</label>
 					</li>
 				{/each}
@@ -252,7 +252,7 @@
 		white-space: nowrap;
 	}
 
-	.pantry {
+	.badge {
 		padding: 0.05rem 0.5rem;
 		border: 1px solid var(--border);
 		border-radius: 999px;

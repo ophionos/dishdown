@@ -61,7 +61,11 @@ An error is JSON with an English message:
       "category": "Frutas e legumes",
       "checked": false,
       "checkedBy": null,
-      "recipes": ["Sopa de legumes"]
+      "recipes": ["Sopa de legumes"],
+      "covered": false,
+      "toBuyQuantity": 1.5,
+      "toBuyAmount": "1,5 kg",
+      "pantryUnitWarning": false
     }
   ]
 }
@@ -73,6 +77,15 @@ An error is JSON with an English message:
 - `text` is one line for a to-do list. `amount` and `text` use the household's locale.
 - `checkedBy` is a user id or a token name, or null.
 - `recipes` is empty for an item typed on the list.
+- The pantry (`pantry.md` in the data folder) does not remove items from the answer. Every
+  item is returned, with these fields:
+  - `covered` is true when the pantry has the item, so it is not to buy. It is false when
+    a household member chose "Buy anyway" for the item.
+  - `toBuyQuantity` and `toBuyAmount` are set when the pantry has part of the item: the
+    amount that is left to buy, in `unit`. `toBuyAmount` uses the household's locale, as
+    `amount`. Otherwise they are `null` and `""`.
+  - `pantryUnitWarning` is true when the pantry has the item in a unit that does not
+    convert to `unit`, so nothing was subtracted.
 
 ### `POST /api/v1/list/items`
 

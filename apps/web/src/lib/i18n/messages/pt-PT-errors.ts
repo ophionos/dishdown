@@ -40,6 +40,7 @@ const area: typeof en = {
 			'Falta o ficheiro da receita desta refeição (eliminado ou com outro nome fora do Dishdown). Nada foi alterado: não é possível calcular de novo os artigos da lista de compras.',
 		itemNameMissing: 'Escreva o nome de um artigo, por exemplo "2 kg batatas".',
 		undoExpired: 'Já não é possível anular.',
+		pantryFenced: 'Em pantry.md, esta linha está dentro de um bloco de código, ou a nota acaba dentro de um. Altere-a num editor de texto.',
 		modeUnknown: 'Modo de sugestão desconhecido.',
 		builtInModeDelete: 'Um modo incorporado não pode ser eliminado. Reponha-o.',
 		notBuiltInMode: 'Só um modo incorporado pode ser reposto.',

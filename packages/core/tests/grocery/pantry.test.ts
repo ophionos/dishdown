@@ -1,61 +1,183 @@
+// Dishdown (#33): the household's pantry.md, matched against the shopping list.
 import { describe, it, expect } from "vitest";
-import { isPantryLine, pantryKeys } from "../../src/grocery/pantry";
-import { recipeContributionLines } from "../../src/grocery/grocery-list";
-import { ingredientParserOptions, parseIngredientLine } from "../../src/parser/ingredient-parse";
-import { DEFAULT_SETTINGS } from "../../src/settings/settings-defaults";
+import {
+	appendPantryLine,
+	applyPantry,
+	parsePantry,
+	PantryWriteError,
+	removePantryLine,
+	type PantryLine,
+} from "../../src/grocery/pantry";
+import type { GroceryItem } from "../../src/types";
+import { ingredientKey } from "../../src/parser/ingredient-clean";
+import type { IngredientParserOptions } from "../../src/parser/ingredient-parse";
 
-const pt = ingredientParserOptions({ ...DEFAULT_SETTINGS, recipeLocale: "pt-PT" });
-const en = ingredientParserOptions({ ...DEFAULT_SETTINGS, recipeLocale: "en" });
+const PT: IngredientParserOptions = { locale: "pt-PT" };
 
-function ptLine(text: string) {
-	const p = parseIngredientLine(text, pt);
-	if (!p) throw new Error(`no parse: ${text}`);
-	return p;
+const NOTE = [
+	"# Despensa",
+	"",
+	"## Armário",
+	"- Azeite",
+	"- Sal",
+	"- *1 kg* arroz",
+	"",
+	"## Congelador",
+	"- *500 g* ervilhas",
+	"",
+	"Notas soltas, não são itens.",
+	"",
+].join("\n");
+
+function item(name: string, unit: string, quantity: number | null): GroceryItem {
+	return { key: ingredientKey(name, unit), name, unit, quantity, category: "", sources: [], checked: false, checkedBy: null };
 }
 
-function enLine(text: string) {
-	const p = parseIngredientLine(text, en);
-	if (!p) throw new Error(`no parse: ${text}`);
-	return p;
-}
-
-describe("isPantryLine", () => {
-	it("finds salt, pepper and water in pt-PT, with or without an amount", () => {
-		for (const text of ["Sal q.b.", "1 c. chá de sal", "Pimenta preta q.b.", "750 ml de água a ferver", "Água"]) {
-			expect(isPantryLine(ptLine(text), "pt-PT"), text).toBe(true);
-		}
+describe("parsePantry", () => {
+	it("reads the list items with the locale, keeping their line index and text", () => {
+		const lines = parsePantry(NOTE, PT);
+		expect(lines.map((l) => [l.index, l.text, l.parsed.name, l.parsed.quantity, l.parsed.unit])).toEqual([
+			[3, "- Azeite", "azeite", null, ""],
+			[4, "- Sal", "sal", null, ""],
+			[5, "- *1 kg* arroz", "arroz", 1, "kg"],
+			[8, "- *500 g* ervilhas", "ervilhas", 500, "g"],
+		]);
 	});
 
-	it("finds any q.b. line in pt-PT", () => {
-		expect(isPantryLine(ptLine("Azeite q.b."), "pt-PT")).toBe(true);
-		expect(isPantryLine(ptLine("Salsa picada q.b."), "pt-PT")).toBe(true);
+	it("reads a CRLF note and keeps the CR out of the text", () => {
+		const lines = parsePantry(NOTE.replace(/\n/g, "\r\n"), PT);
+		expect(lines.map((l) => [l.index, l.text])).toEqual([
+			[3, "- Azeite"],
+			[4, "- Sal"],
+			[5, "- *1 kg* arroz"],
+			[8, "- *500 g* ervilhas"],
+		]);
 	});
 
-	it("leaves shopping alone in pt-PT", () => {
-		for (const text of ["1 cebola (picada)", "2 c. sopa de azeite", "Salsa", "1 l de água com gás", "Salsicha", "250 g de arroz carolino"]) {
-			expect(isPantryLine(ptLine(text), "pt-PT"), text).toBe(false);
-		}
+	it("skips lines inside a code fence and frontmatter", () => {
+		const text = ["---", "tags:", "  - casa", "---", "- Sal", "```", "- Açúcar", "```", "- Farinha"].join("\n");
+		expect(parsePantry(text, PT).map((l) => l.parsed.name)).toEqual(["sal", "farinha"]);
 	});
 
-	it("finds salt, pepper, water and 'to taste' in English", () => {
-		for (const text of ["Salt, to taste", "1 tsp salt", "Black pepper", "2 cups water", "Olive oil, as needed"]) {
-			expect(isPantryLine(enLine(text), "en"), text).toBe(true);
-		}
-		for (const text of ["2 onions", "1 tbsp olive oil", "Sparkling water"]) {
-			expect(isPantryLine(enLine(text), "en"), text).toBe(false);
-		}
-	});
-
-	it("throws for an unknown locale", () => {
-		expect(() => isPantryLine(ptLine("Sal q.b."), "fr")).toThrow(/pantry/);
+	it("gives nothing for an empty note", () => {
+		expect(parsePantry("", PT)).toEqual([]);
 	});
 });
 
-describe("pantryKeys", () => {
-	it("gives the keys that recipeContributionLines uses", () => {
-		const lines = ["1 cebola", "Sal q.b.", "750 ml de água a ferver", "4 ovos"].map((l) => parseIngredientLine(l, pt));
-		const keys = pantryKeys(lines, "pt-PT");
-		const contribution = recipeContributionLines(lines, 1, { locale: "pt-PT" });
-		expect(contribution.filter((c) => keys.has(c.key)).map((c) => c.name.toLowerCase())).toEqual(["sal", "água a ferver"]);
+describe("applyPantry", () => {
+	const pantry = parsePantry(NOTE, PT);
+	const apply = (items: GroceryItem[], buyAnyway: string[] = []) => applyPantry(items, pantry, new Set(buyAnyway));
+
+	it("covers a line when the pantry has it with no amount, in any unit", () => {
+		const [a] = apply([item("azeite", "c. sopa", 3)]);
+		expect(a!.pantry).toEqual({ state: "covered", toBuy: null, unitWarning: false, buyAnyway: false, lines: [3] });
+	});
+
+	it("leaves a line the pantry does not have untouched", () => {
+		const [a] = apply([item("cebola", "", 2)]);
+		expect(a).not.toHaveProperty("pantry");
+	});
+
+	it("subtracts an amount and converts kg to g", () => {
+		const [a, b] = apply([item("arroz", "g", 500), item("arroz", "g", 1500)]);
+		expect(a!.pantry).toMatchObject({ state: "covered", toBuy: null, unitWarning: false });
+		expect(b!.pantry).toMatchObject({ state: "partial", toBuy: 500, unitWarning: false, lines: [5] });
+	});
+
+	it("converts within volume too", () => {
+		const text = "- *1 l* leite\n- *2 dl* natas\n";
+		const lines = parsePantry(text, PT);
+		const [a, b] = applyPantry([item("leite", "ml", 1500), item("natas", "ml", 200)], lines, new Set());
+		expect(a!.pantry).toMatchObject({ state: "partial", toBuy: 500 });
+		expect(b!.pantry).toMatchObject({ state: "covered" });
+	});
+
+	it("covers with a warning when the units do not convert", () => {
+		const [a] = apply([item("ervilhas", "lata", 2)]);
+		expect(a!.pantry).toEqual({ state: "covered", toBuy: null, unitWarning: true, buyAnyway: false, lines: [8] });
+	});
+
+	it("covers a list line with no amount when the pantry has any of it", () => {
+		const [a] = apply([item("arroz", "", null)]);
+		expect(a!.pantry).toMatchObject({ state: "covered", unitWarning: false });
+	});
+
+	it("adds up several pantry lines with one name", () => {
+		const lines = parsePantry("## Armário\n- *1 kg* arroz\n## Cave\n- *500 g* arroz\n", PT);
+		const [a] = applyPantry([item("arroz", "g", 2000)], lines, new Set());
+		expect(a!.pantry).toMatchObject({ state: "partial", toBuy: 500, lines: [1, 3] });
+	});
+
+	it("matches by the name part of the key, so a qualifier the parser moves to the note does not matter", () => {
+		const lines = parsePantry("- Cebola (picada)\n", PT);
+		const [a] = applyPantry([item("cebola", "", 1)], lines, new Set());
+		expect(a!.pantry).toMatchObject({ state: "covered", lines: [0] });
+	});
+
+	it("marks buy anyway and keeps the match", () => {
+		const [a] = apply([item("sal", "", null)], [ingredientKey("sal", "")]);
+		expect(a!.pantry).toMatchObject({ state: "covered", buyAnyway: true });
+	});
+
+	it("does not change the item's own fields", () => {
+		const input = item("arroz", "g", 1500);
+		const [a] = apply([input]);
+		expect({ ...a, pantry: undefined }).toEqual({ ...input, pantry: undefined });
+		expect(input).not.toHaveProperty("pantry");
+	});
+
+	it("works on lines from a CRLF pantry", () => {
+		const lines: PantryLine[] = parsePantry(NOTE.replace(/\n/g, "\r\n"), PT);
+		const [a] = applyPantry([item("arroz", "g", 1500)], lines, new Set());
+		expect(a!.pantry).toMatchObject({ state: "partial", toBuy: 500 });
+	});
+});
+
+describe("appendPantryLine", () => {
+	it("appends a staple line at the end and keeps every other byte", () => {
+		expect(appendPantryLine(NOTE, "Tomate pelado", "Despensa")).toBe(`${NOTE}- Tomate pelado\n`);
+	});
+
+	it("adds the missing final line break first", () => {
+		expect(appendPantryLine("# Despensa\n\n- Sal", "Azeite", "Despensa")).toBe("# Despensa\n\n- Sal\n- Azeite\n");
+	});
+
+	it("keeps CRLF in a CRLF note", () => {
+		const crlf = "# Despensa\r\n\r\n- Sal\r\n";
+		expect(appendPantryLine(crlf, "Azeite", "Despensa")).toBe("# Despensa\r\n\r\n- Sal\r\n- Azeite\r\n");
+		expect(appendPantryLine("# Despensa\r\n- Sal", "Azeite", "Despensa")).toBe("# Despensa\r\n- Sal\r\n- Azeite\r\n");
+	});
+
+	it("creates the note from nothing", () => {
+		expect(appendPantryLine("", "Sal", "Despensa")).toBe("# Despensa\n\n- Sal\n");
+	});
+
+	it("refuses to write into an unclosed code fence", () => {
+		expect(() => appendPantryLine("- Sal\n```\ncódigo\n", "Azeite", "Despensa")).toThrow(PantryWriteError);
+	});
+
+	it("refuses a name with a line break", () => {
+		expect(() => appendPantryLine(NOTE, "Sal\n- Açúcar", "Despensa")).toThrow(PantryWriteError);
+	});
+});
+
+describe("removePantryLine", () => {
+	it("removes only the named line, with its line break", () => {
+		expect(removePantryLine(NOTE, 4, "- Sal")).toBe(NOTE.replace("- Sal\n", ""));
+	});
+
+	it("keeps CRLF and removes a last line with no line break", () => {
+		const crlf = NOTE.replace(/\n/g, "\r\n");
+		expect(removePantryLine(crlf, 4, "- Sal")).toBe(crlf.replace("- Sal\r\n", ""));
+		expect(removePantryLine("- Sal\r\n- Azeite", 1, "- Azeite")).toBe("- Sal\r\n");
+	});
+
+	it("answers a conflict when the line changed since it was read", () => {
+		expect(() => removePantryLine(NOTE, 4, "- Pimenta")).toThrow(PantryWriteError);
+		expect(() => removePantryLine(NOTE, 99, "- Sal")).toThrow(PantryWriteError);
+	});
+
+	it("refuses a line inside a code fence", () => {
+		expect(() => removePantryLine("```\n- Sal\n```\n", 1, "- Sal")).toThrow(PantryWriteError);
 	});
 });

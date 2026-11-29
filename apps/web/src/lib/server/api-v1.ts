@@ -39,6 +39,14 @@ export interface ApiListItem {
 	checkedBy: string | null;
 	/** The titles of the recipes that need it. Empty for an item typed on the list. */
 	recipes: string[];
+	/** pantry.md (#33) has it, so it is not to buy (false while a reader chose "buy anyway"). */
+	covered: boolean;
+	/** pantry.md has part of it: what is left to buy, in `unit`. Else null. */
+	toBuyQuantity: number | null;
+	/** `toBuyQuantity` as `amount` writes it ("0,8 kg"), or "". */
+	toBuyAmount: string;
+	/** pantry.md has it in a unit that does not convert, so nothing was subtracted. */
+	pantryUnitWarning: boolean;
 }
 
 export interface ApiList {
@@ -93,6 +101,7 @@ export function apiList(grocery: GroceryStore): ApiList {
 		items: data.items.map((i) => {
 			const name = capitalizeFirst(i.name);
 			const amount = formatGroceryAmount(i.quantity, i.unit, data.locale);
+			const toBuyQuantity = i.pantry?.state === 'partial' ? i.pantry.toBuy : null;
 			return {
 				key: i.key,
 				name,
@@ -103,7 +112,11 @@ export function apiList(grocery: GroceryStore): ApiList {
 				category: i.category,
 				checked: i.checked,
 				checkedBy: i.checked ? i.checkedBy : null,
-				recipes: [...new Set(i.sources.filter((s) => s.kind === 'recipe').map((s) => s.label))]
+				recipes: [...new Set(i.sources.filter((s) => s.kind === 'recipe').map((s) => s.label))],
+				covered: i.pantry?.state === 'covered' && !i.pantry.buyAnyway,
+				toBuyQuantity,
+				toBuyAmount: toBuyQuantity === null ? '' : formatGroceryAmount(toBuyQuantity, i.unit, data.locale),
+				pantryUnitWarning: i.pantry?.unitWarning ?? false
 			};
 		}),
 		revision: data.revision

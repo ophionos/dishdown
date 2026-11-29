@@ -66,6 +66,7 @@ URL, PWA label). Use "Dishdown: Redom Kitchen" only for display. "Redom" is *(Re
   recipes/**/*.md   the source of truth, one recipe per file
   images/           recipe images, cook photos (cooked/), imported images (imported/)
   trash/            deleted notes, as trash/<time>/<path>
+  pantry.md         what the household has (#33), editable in any Markdown editor
   dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares,
                     access tokens
 ```
@@ -86,6 +87,16 @@ One volume (`/data`) is the full backup.
   recipe line, a planned meal's line, or a manual item), and core derives the list on
   every read. The plugin stored quantities and subtracted them on removal, and that
   deleted `sal q.b.` when one of two recipes went.
+- **The pantry is a note, applied when the list is read** (#33). `pantry.md` sits outside
+  `recipes/`, so the recipe index never reads it. Its list items have the ingredient line
+  shape and are parsed with the configured locale; headings only group them. Core's
+  `applyPantry` matches by the name part of the grocery key: a line with no amount covers
+  the item, an amount is subtracted when the units convert (metric mass and volume only),
+  and otherwise the item is covered with a warning. Nothing about the pantry is stored on
+  the list; only "buy anyway" is a row per key in SQLite, pruned with the check-offs. The
+  app adds and removes one line at a time under "Writes to notes". A watch on the data
+  folder, filtered to the file name, picks up outside edits; it is not recursive, because
+  the database lives in the same folder.
 - **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the
   safety net.
 

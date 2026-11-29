@@ -14,7 +14,7 @@
  */
 import type { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
-import { DEFAULT_SETTINGS, type RecipeBoxSettings } from '@dishdown/core';
+import { DEFAULT_SETTINGS, ingredientParserOptions, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
 import { CookHistoryStore } from './cook-history-store.ts';
@@ -28,6 +28,7 @@ import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
+import { PantryStore, watchPantry } from './pantry-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
 import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
@@ -43,6 +44,8 @@ export interface AppState {
 	index: RecipeIndex;
 	watcher: WatchHandle | null;
 	grocery: GroceryStore;
+	/** pantry.md (#33): read by the list, written by the list's pantry ops. */
+	pantry: PantryStore;
 	plan: PlanStore;
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
@@ -101,9 +104,22 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const watchDirs = [config.recipesDir, config.imagesDir].filter((dir) => existsSync(dir));
 	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
 	const db = openDatabase(options.database ?? config.dbPath);
-	const grocery = new GroceryStore(db, settings, index, options.now);
-	const plan = new PlanStore(db, settings, index, grocery);
 	const locks = new NoteLocks();
+	const pantry = new PantryStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
+	await pantry.reload();
+	const grocery = new GroceryStore(db, settings, index, options.now, pantry);
+	// An edit of pantry.md outside the app (Obsidian, a text editor) applies at once.
+	const pantryWatcher =
+		options.watch === false || !existsSync(config.dataDir)
+			? null
+			: watchPantry(
+					config.dataDir,
+					async () => {
+						if (await pantry.reload()) grocery.notifyChanged();
+					},
+					{ log }
+				);
+	const plan = new PlanStore(db, settings, index, grocery);
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
 	const fetcher = options.fetcher ?? fetchPublic;
 	const editor = new RecipeEditStore(locks, index, recipeStore, settings, db, grocery, undefined, (url, title) =>
@@ -145,6 +161,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		index,
 		watcher,
 		grocery,
+		pantry,
 		plan,
 		history,
 		editor,
@@ -158,6 +175,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		},
 		close() {
 			watcher?.close();
+			pantryWatcher?.close();
 			clearInterval(uploadTimer);
 			stopRelink();
 			db.close();

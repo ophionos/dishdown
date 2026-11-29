@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ingredientKey } from '@dishdown/core';
+import { ingredientKey, ingredientParserOptions, parsePantry } from '@dishdown/core';
 import { bearerToken, isApiPath } from '#lib/access-token-types.ts';
 import { startApp, type AppState } from './app-state.ts';
+import { openDatabase } from './db.ts';
+import { GroceryStore } from './grocery-store.ts';
 import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, MAX_PLAN_DAYS } from './api-v1.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 
@@ -96,6 +98,34 @@ describe('list', () => {
 		const list = apiList(app.grocery);
 		expect(list.items.length).toBeGreaterThan(0);
 		for (const i of list.items) expect(i.recipes).toEqual(['Sopa de legumes']);
+	});
+});
+
+describe('list: the pantry fields (#33)', () => {
+	function storeWith(text: string): GroceryStore {
+		const options = ingredientParserOptions(app.settings);
+		return new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, { lines: () => parsePantry(text, options) });
+	}
+
+	it('keeps every item and adds covered, the amount to buy and the unit warning', () => {
+		const store = storeWith('- Sal\n- *200 g* arroz\n- *1 l* azeite\n');
+		for (const text of ['1 kg arroz', 'sal', '2 c. sopa azeite', 'batatas', 'pimenta']) store.apply({ op: 'add', text }, null);
+		store.apply({ op: 'buyAnyway', key: ingredientKey('pimenta', ''), on: true }, null);
+		const byName = (name: string) => apiList(store).items.find((i) => i.name === name);
+		expect(apiList(store).items).toHaveLength(5);
+		expect(byName('Arroz')).toMatchObject({ covered: false, toBuyQuantity: 0.8, toBuyAmount: '0,8 kg', pantryUnitWarning: false, amount: '1 kg' });
+		expect(byName('Sal')).toMatchObject({ covered: true, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: false });
+		expect(byName('Azeite')).toMatchObject({ covered: true, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: true });
+		expect(byName('Batatas')).toMatchObject({ covered: false, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: false });
+		// Not in the pantry, so buy anyway changes nothing here.
+		expect(byName('Pimenta')).toMatchObject({ covered: false });
+	});
+
+	it('is not covered while the reader chose buy anyway', () => {
+		const store = storeWith('- Sal\n');
+		store.apply({ op: 'add', text: 'sal' }, null);
+		store.apply({ op: 'buyAnyway', key: ingredientKey('sal', ''), on: true }, null);
+		expect(apiList(store).items[0]).toMatchObject({ covered: false, pantryUnitWarning: false });
 	});
 });
 

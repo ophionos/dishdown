@@ -125,6 +125,22 @@ The README has the short list. This page describes each part as it works today.
   recipe are followed four levels deep. A reference to a missing note, a file name that
   two notes share, or a loop back to a recipe already on the path stays one normal line.
 - Items are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe.
+- A pantry: `pantry.md` in the data folder lists what the household has, one item per
+  line, in the same shape as recipe ingredients. Headings (`## Congelador`) only group
+  the lines. Edit it in Obsidian or any text editor, or from the list: "Add to pantry"
+  adds the item as a line with no amount, and "Remove from pantry" deletes its line (when
+  several lines match, the list asks which one).
+  - A pantry line with no amount (`- Azeite`) covers the item. The item moves to the
+    collapsed "In the pantry" group at the end of the list.
+  - A line with an amount (`- *1 kg* arroz`) is subtracted. Grams and kilograms convert,
+    and so do millilitres and litres. When something is left to buy, the item stays in
+    its aisle with the rest. When the units do not convert (`lata` against `g`), the
+    item is covered and marked "units differ".
+  - "Buy anyway" puts a covered item back in its aisle until it leaves the list.
+  - Copy and the "to buy" count leave out covered items. Checking an item off does not
+    change the pantry.
+- The built-in staples (salt, pepper, water, "q.b." lines) start unselected in the "Add to
+  list" dialog, with the badge "Staple". This is separate from the pantry.
 - Check-offs appear on other open devices at once (Server-Sent Events).
 - "Copy" puts the list on the clipboard as text.
 - After you remove an item, the checked items, a recipe, the planned meals or the whole

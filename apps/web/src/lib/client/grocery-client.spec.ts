@@ -1,12 +1,48 @@
 import { describe, expect, it } from 'vitest';
 import type { GroceryItem, GroceryListData } from '#lib/grocery-types.ts';
-import { ListRequestError, parseGrouping, postListOp, uncheckedFirst, withChecked } from './grocery-client.ts';
+import {
+	isPantryCovered,
+	itemsToBuy,
+	ListRequestError,
+	parseGrouping,
+	postListOp,
+	uncheckedFirst,
+	withChecked
+} from './grocery-client.ts';
 
 function item(key: string, checked = false): GroceryItem {
 	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null };
 }
 
 const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, revision: 3 };
+
+describe('the pantry on the list page (#33)', () => {
+	const pantry = (state: 'covered' | 'partial', buyAnyway = false, toBuy: number | null = null) => ({
+		state,
+		toBuy,
+		unitWarning: false,
+		buyAnyway,
+		lines: [0]
+	});
+	const covered: GroceryItem = { ...item('sal'), pantry: pantry('covered') };
+	const kept: GroceryItem = { ...item('azeite'), pantry: pantry('covered', true) };
+	const partial: GroceryItem = { ...item('arroz'), quantity: 2, unit: 'kg', pantry: pantry('partial', false, 1.5) };
+	const plain = item('batatas');
+
+	it('counts an item as covered only while it is not bought anyway', () => {
+		expect([covered, kept, partial, plain].map(isPantryCovered)).toEqual([true, false, false, false]);
+	});
+
+	it('leaves covered items out of what to buy, and puts the amount left for a partly covered one', () => {
+		const out = itemsToBuy([covered, kept, partial, plain]);
+		expect(out.map((i) => [i.key, i.quantity])).toEqual([
+			['azeite', 1],
+			['arroz', 1.5],
+			['batatas', 1]
+		]);
+		expect(partial.quantity).toBe(2);
+	});
+});
 
 describe('grocery-client', () => {
 	it('changes one check state without touching the others', () => {

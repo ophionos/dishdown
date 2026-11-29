@@ -142,7 +142,19 @@ const area = {
 		removedItem: (name: string) => `Removed “${name}”.`,
 		removedItems: (n: number) => `Removed ${n} ${plural('en', n, { one: 'item', other: 'items' })}.`,
 		removedRecipe: (title: string) => `Removed the recipe “${title}”.`,
-		removedPlan: (n: number) => `Removed ${n} ${plural('en', n, { one: 'planned meal', other: 'planned meals' })}.`
+		removedPlan: (n: number) => `Removed ${n} ${plural('en', n, { one: 'planned meal', other: 'planned meals' })}.`,
+		// The pantry (#33): pantry.md in the data folder.
+		inPantryGroup: (n: number) => `In the pantry (${n})`,
+		inPantry: 'In the pantry',
+		partInPantry: 'Part in the pantry',
+		unitsDiffer: 'Units differ',
+		buyAnyway: 'Buy anyway',
+		removeFromPantry: 'Remove from pantry',
+		addToPantry: 'Add to the pantry',
+		addToPantryItem: (name: string) => `Add ${name} to the pantry`,
+		backToPantry: 'Do not buy: use the pantry',
+		backToPantryItem: (name: string) => `Do not buy ${name}: use the pantry`,
+		pantryWhich: (name: string) => `The pantry has more than one line for ${name}. Which line do you want to remove?`
 	},
 	suggest: {
 		title: 'Suggestions',

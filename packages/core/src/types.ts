@@ -96,4 +96,20 @@ export interface GroceryItem {
 	checked: boolean;
 	/** User id of the last check-off, null when unknown or unchecked. */
 	checkedBy: string | null;
+	/** Set only when pantry.md has this item (#33). */
+	pantry?: PantryMatch;
+}
+
+/** Dishdown (#33): how the household's pantry.md covers one list item. */
+export interface PantryMatch {
+	/** "covered": nothing to buy. "partial": `toBuy` is left to buy. */
+	state: "covered" | "partial";
+	/** For "partial": the amount left to buy, in the item's unit. */
+	toBuy: number | null;
+	/** No pantry line had a unit that converts to the item's unit, so nothing was subtracted. */
+	unitWarning: boolean;
+	/** The reader chose "buy anyway": the item stays in its aisle. */
+	buyAnyway: boolean;
+	/** Indexes of the pantry.md lines that matched. */
+	lines: number[];
 }

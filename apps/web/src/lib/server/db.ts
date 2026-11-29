@@ -188,6 +188,16 @@ const MIGRATIONS: readonly string[] = [
 		created_at TEXT NOT NULL,
 		created_by TEXT
 	);
+	`,
+	// 10: "buy anyway" (#33). A list item that pantry.md covers stays in its
+	// aisle while its grocery key is here. Pruned with the check-offs when the
+	// key leaves the list; a change to pantry.md does not reset it.
+	`
+	CREATE TABLE grocery_buy_anyway (
+		key TEXT PRIMARY KEY,
+		set_at TEXT NOT NULL,
+		set_by TEXT
+	);
 	`
 ];
 

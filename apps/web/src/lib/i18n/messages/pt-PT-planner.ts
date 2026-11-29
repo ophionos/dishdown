@@ -138,7 +138,18 @@ const area: typeof en = {
 		removedItem: (name: string) => `Removeu «${name}».`,
 		removedItems: (n: number) => `Removeu ${n} ${plural('pt-PT', n, { one: 'artigo', other: 'artigos' })}.`,
 		removedRecipe: (title: string) => `Removeu a receita «${title}».`,
-		removedPlan: (n: number) => `Removeu ${n} ${plural('pt-PT', n, { one: 'refeição planeada', other: 'refeições planeadas' })}.`
+		removedPlan: (n: number) => `Removeu ${n} ${plural('pt-PT', n, { one: 'refeição planeada', other: 'refeições planeadas' })}.`,
+		inPantryGroup: (n: number) => `Na despensa (${n})`,
+		inPantry: 'Na despensa',
+		partInPantry: 'Parte na despensa',
+		unitsDiffer: 'Unidades diferentes',
+		buyAnyway: 'Comprar na mesma',
+		removeFromPantry: 'Remover da despensa',
+		addToPantry: 'Adicionar à despensa',
+		addToPantryItem: (name: string) => `Adicionar ${name} à despensa`,
+		backToPantry: 'Não comprar: usar a despensa',
+		backToPantryItem: (name: string) => `Não comprar ${name}: usar a despensa`,
+		pantryWhich: (name: string) => `A despensa tem mais de uma linha de ${name}. Que linha quer remover?`
 	},
 	suggest: {
 		title: 'Sugestões',

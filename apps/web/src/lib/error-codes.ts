@@ -39,6 +39,8 @@ export const ERROR_CODES = [
 	// Shopping list.
 	'itemNameMissing',
 	'undoExpired',
+	// pantry.md (#33): the line is in a code block, or the note ends in one.
+	'pantryFenced',
 	// Suggester modes.
 	'modeUnknown',
 	'builtInModeDelete',

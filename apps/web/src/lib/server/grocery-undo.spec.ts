@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ingredientKey } from '@dishdown/core';
-import { parseListOp, type ListOp } from '#lib/grocery-types.ts';
+import { parseListOp, type GroceryOp } from '#lib/grocery-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { ListOpError } from './grocery-store.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
@@ -36,7 +36,7 @@ function allKeys(slug: string): string[] {
 	return r.ingredientGroups.flatMap((g) => g.lines.flatMap((l) => (l.parsed ? [ingredientKey(l.parsed.name, l.parsed.unit)] : [])));
 }
 
-function apply(op: ListOp, user: string | null = null): void {
+function apply(op: GroceryOp, user: string | null = null): void {
 	app.grocery.apply(op, user);
 }
 
@@ -62,7 +62,7 @@ function checks(): unknown[] {
 	return app.grocery.list().items.map((i) => [i.key, i.checked, i.checkedBy]);
 }
 
-function undoOf(op: ListOp): string {
+function undoOf(op: GroceryOp): string {
 	const id = app.grocery.apply(op, null);
 	expect(id).toMatch(/^[A-Za-z0-9_-]{8,32}$/);
 	return id!;
@@ -78,7 +78,7 @@ function seed(): void {
 }
 
 describe('GroceryStore: undo', () => {
-	it.each<[string, () => ListOp]>([
+	it.each<[string, () => GroceryOp]>([
 		['remove', () => ({ op: 'remove', key: BATATAS })],
 		['removeChecked', () => ({ op: 'removeChecked' })],
 		['clear', () => ({ op: 'clear' })],

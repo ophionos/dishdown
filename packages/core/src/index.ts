@@ -98,6 +98,7 @@ export { CATEGORY_KEYWORDS, DEFAULT_CATEGORY_ORDER, OTHER_CATEGORY } from './gro
 export * from './grocery/category-dictionary-pt.ts';
 export { pickTagCategory } from './grocery/category-tags.ts';
 export * from './grocery/grocery-list.ts';
+export * from './grocery/staples.ts';
 export * from './grocery/pantry.ts';
 export * from './grocery/recipe-refs.ts';
 export * from './grocery/export-render.ts';
