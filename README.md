@@ -58,19 +58,27 @@ the Markdown files to stay the source of truth.
 ## Features
 
 - **Recipes:** gallery with search and filters, servings scaler, step timers from phrases
-  like "bake for 25-30 minutes", cook mode that keeps the screen on, cook history with
-  photos.
-- **Editing:** a structured form or a Markdown editor, new recipes, renames that keep the
-  plan and list intact.
+  like "bake for 25-30 minutes", cook mode that keeps the screen on and shows one step at
+  a time, a print view, cook history with photos.
+- **Editing:** a structured form or a Markdown editor, tags with suggestions, new recipes,
+  renames that keep the plan and list intact.
+- **Nutrition estimates:** energy and macros per serving from the ingredients, with foods
+  you confirm from USDA SR Legacy (included) or tables you convert (INSA, CIQUAL).
 - **Import:** from a web address (schema.org data and rules for Portuguese sites), pasted
-  text, schema.org JSON files and Mealie exports.
-- **Planning:** a weekly view of dated meals, time windows, leftovers, and a suggester with
-  editable modes ("Find new recipes", "Rediscover favorites").
-- **Shopping list:** merged and grouped by aisle, live check-offs across devices, offline
-  check-offs.
+  text, schema.org JSON files and Mealie exports. Optional AI import reads a photo or text
+  with an OpenAI-compatible model, such as a local LM Studio or Ollama. US measures become
+  metric at import.
+- **Planning:** a weekly view of dated meals, time windows, leftovers, a suggester with
+  editable modes ("Find new recipes", "Rediscover favorites"), and a calendar feed
+  (`.ics`) for your phone.
+- **Shopping list:** merged and grouped by aisle, recipe references expanded into their
+  ingredients, a `pantry.md` that covers what you already have, suggestions from earlier
+  items, live check-offs across devices, offline check-offs.
 - **Sharing:** read-only links to one recipe, with an expiry and revoke.
+- **API and MCP:** token access to the list and the plan for other programs
+  ([`docs/api.md`](docs/api.md)), and the same operations as MCP tools for an AI assistant.
 - **Interface:** English and European Portuguese; System, Light, Dark, AMOLED and eInk
-  themes.
+  themes; installable on iOS and Android.
 - **Sign-in (optional):** a shared password, or the user from a reverse proxy such as
   `tailscale serve`.
 
@@ -145,7 +153,9 @@ npm run dev:pt     # Portuguese example recipes, pt-PT parsing
 $DISHDOWN_DATA_DIR/
   recipes/**/*.md   one recipe per file; subfolders are allowed
   images/           images referenced from the notes (they can also sit next to a note)
-  dishdown.db       SQLite: the meal plan, the shopping list, settings and share links
+  dishdown.db       SQLite: the meal plan, the shopping list, settings, share links and
+                    access tokens
+  pantry.md         optional: what the household has, one item per line
   nutrition/        optional: nutrition tables you converted (INSA, CIQUAL) and
                     mapping.json, the foods and weights you chose for estimates
 ```
@@ -154,7 +164,8 @@ Dishdown writes to `recipes/` when you edit, create, rename or import a recipe, 
 you add cook history (the `cookHistory` list, `lastMade` and the cooked count in the
 frontmatter). An edit rewrites only the lines it changes. A write goes to a temp file first
 and then replaces the note. Cook photos go to `images/cooked/`, imported images to
-`images/imported/`.
+`images/imported/`. "Add to pantry" and "Remove from pantry" on the list change one line
+of `pantry.md`.
 
 The server watches the folder, so new or changed files show up after a page reload. If the
 `recipes/` folder did not exist when the server started, restart the server once after you
@@ -186,7 +197,9 @@ half-written page. For a backup without a stop, use
 
 ## Authentication
 
-Share links (`/s/...`) and `/health` never ask for a login. Everything else follows
+Share links (`/s/...`) and `/health` never ask for a login. The calendar feed
+(`/feed/<token>.ics`) and the API (`/api/v1/...`, `/mcp`) need a token that you make
+and revoke on `/settings`, in every mode, and no login. Everything else follows
 `DISHDOWN_AUTH`.
 
 **`none`** (the default): no login. Use it only where the network itself keeps strangers
@@ -229,7 +242,7 @@ proxy, or close the browser in `basic` mode.
 
 Tags of `ghcr.io/ophionos/dishdown`:
 
-- `latest` and `<version>` (for example `0.1.0`): releases.
+- `latest` and `<version>` (for example `0.2.0`): releases.
 - `main` and `sha-<commit>`: the newest build of the `main` branch.
 
 [`compose.yaml`](compose.yaml) in this repository is a starting point:
