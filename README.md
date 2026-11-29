@@ -146,6 +146,8 @@ $DISHDOWN_DATA_DIR/
   recipes/**/*.md   one recipe per file; subfolders are allowed
   images/           images referenced from the notes (they can also sit next to a note)
   dishdown.db       SQLite: the meal plan, the shopping list, settings and share links
+  nutrition/        optional: nutrition tables you converted (INSA, CIQUAL) and
+                    mapping.json, the foods and weights you chose for estimates
 ```
 
 Dishdown writes to `recipes/` when you edit, create, rename or import a recipe, and when

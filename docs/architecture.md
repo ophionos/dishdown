@@ -69,6 +69,8 @@ URL, PWA label). Use "Dishdown: Redom Kitchen" only for display. "Redom" is *(Re
   pantry.md         what the household has (#33), editable in any Markdown editor
   dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares,
                     access tokens
+  nutrition/        nutrition tables (<id>.json, #44) and mapping.json (confirmed
+                    matches and the user's gram weights)
 ```
 
 One volume (`/data`) is the full backup.
@@ -231,7 +233,28 @@ Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:c
   converter only, on the user's own download, and its attribution line with the version
   is shown wherever its data is shown. CIQUAL (CC BY 4.0 on Zenodo) is converter only
   until its licence is confirmed on an official ANSES page.
-- **Tables are loaded only for an estimate**, never at startup: SR Legacy is about 1.7 MB.
+- **Tables are loaded only for an estimate or a search**, never at startup: SR Legacy is
+  about 1.7 MB, and the memory target is 100 MiB idle. A parsed table is kept, and all
+  kept tables are dropped 10 minutes after the last use (one unref'd timer). /settings
+  reads each file once and keeps only a small summary (title, version, food count) by
+  path, size and mtime. The shipped file is read with `fs`, never imported: a module
+  import never unloads. In the build, a Vite plugin copies it to
+  `build/server/nutrition/` and points its URL there.
+- **Storage.** Every `<data>/nutrition/<id>.json` (id `[a-z0-9][a-z0-9-]{0,39}`) except
+  `mapping.json` is a table. A data-folder file with the id of a shipped table is used in
+  its place; one that does not validate is not loaded, is listed on /settings with its
+  reason, and the shipped table is used. `mapping.json` holds at most one food per
+  (key, source), by the name part of the grocery key, and the user's gram weights. It is
+  written like a note (one queue, read again inside the turn, temp file and rename); a
+  file that does not validate is never overwritten, and an estimate then uses no matches
+  and no user weights. The source order is the `app_setting` `nutrition.sources`, a JSON
+  array of the enabled ids; unset, every table is enabled in the order insa, ciqual,
+  usda-sr, then the rest by id.
+- **Match resolution.** A key uses the first enabled source, in order, for which
+  mapping.json has a food for that key and the table still has that food id. Nothing is
+  matched without the user: the estimate proposes candidates by name, and the user
+  confirms one. The estimate is never written to a note; the edit form's normal save
+  writes the values the user takes.
 - **The converter calls core.** The script only reads, unzips and writes; the readers and
   the normalisers are in core with their tests. Node loads them by type stripping, so the
   files in `nutrition/` import each other with a `.ts` extension.

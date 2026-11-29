@@ -78,7 +78,8 @@ The rules are in `docs/architecture.md` "Nutrition estimates".
   is never converted) and `BUILTIN_GRAM_WEIGHTS`. Keys are
   the name part of the grocery key, and the parser keeps plurals, so both forms are
   listed. Each builtin key has a test that parses a real line.
-- `match.ts`: `nutritionCandidates` (word starts, no accents; start of name, then raw,
+- `match.ts`: `nutritionCandidates` (word starts, no accents; a plural query word also
+  tries its singular, "ovos" → "ovo", "limões" → "limão"; start of name, then raw,
   then fewer extra words, where cru/crua/crus/cruas/raw are not extra words). `estimate.ts`: `estimateNutrition`; `match` gets the name part of
   the key.
 - Test rows are hand-written in the layout of the real files. Never copy INSA or CIQUAL

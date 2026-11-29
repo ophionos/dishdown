@@ -22,6 +22,7 @@ import type { FilterableType, ScoringDirection } from '@dishdown/core';
 import { plural } from '../plural.ts';
 import editor from './en-editor.ts';
 import errors from './en-errors.ts';
+import nutrition from './en-nutrition.ts';
 import planner from './en-planner.ts';
 import recipe from './en-recipe.ts';
 
@@ -30,6 +31,8 @@ const en = {
 	...recipe,
 	...planner,
 	...editor,
+	// Nutrition estimates (#44).
+	...nutrition,
 	// Phase C: the text of the server's and the client's error codes.
 	...errors,
 	nav: {

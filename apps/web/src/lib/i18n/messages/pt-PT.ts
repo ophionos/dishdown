@@ -7,6 +7,7 @@ import { plural } from '../plural.ts';
 import type { Messages } from './en.ts';
 import editor from './pt-PT-editor.ts';
 import errors from './pt-PT-errors.ts';
+import nutrition from './pt-PT-nutrition.ts';
 import planner from './pt-PT-planner.ts';
 import recipe from './pt-PT-recipe.ts';
 
@@ -14,6 +15,7 @@ const messages: Messages = {
 	...recipe,
 	...planner,
 	...editor,
+	...nutrition,
 	...errors,
 	nav: {
 		skip: 'Saltar para o conteúdo',

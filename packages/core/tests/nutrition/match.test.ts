@@ -49,6 +49,25 @@ describe("nutritionCandidates", () => {
 		expect(nutritionCandidates("carrot", raw).map((f) => f.name)).toEqual(["Carrot, raw", "Carrot, baby, raw"]);
 	});
 
+	it("finds the singular of a plural ingredient name (the parser keeps plurals)", () => {
+		const table: NutritionTable = {
+			...TABLE,
+			foods: [
+				food("1", "Pudim de leite e ovos", null),
+				food("2", "Ovo de galinha inteiro, cru", true),
+				food("3", "Limão, polpa", null),
+				food("4", "Potato, flesh and skin, raw", true),
+				food("5", "Tomate maduro cru", true),
+			],
+		};
+		const names = (q: string) => nutritionCandidates(q, table).map((f) => f.name);
+		expect(names("ovos")[0]).toBe("Ovo de galinha inteiro, cru");
+		expect(names("ovos")).toContain("Pudim de leite e ovos");
+		expect(names("limões")).toEqual(["Limão, polpa"]);
+		expect(names("potatoes")).toEqual(["Potato, flesh and skin, raw"]);
+		expect(names("tomates")).toEqual(["Tomate maduro cru"]);
+	});
+
 	it("ignores case and accents", () => {
 		expect(names("acucar")).toEqual(["Açúcar branco"]);
 		expect(names("AÇÚCAR")).toEqual(["Açúcar branco"]);

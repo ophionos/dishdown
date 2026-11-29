@@ -59,6 +59,35 @@ The README has the short list. This page describes each part as it works today.
   It has the same tag field as the edit form, and adds no tags of its own.
 - Editing needs a connection.
 
+## Nutrition estimates
+
+- In the edit form, under "Image and nutrition", "Estimate from ingredients" estimates
+  energy, protein, fat, carbohydrate, fibre and salt from the ingredients as saved, with
+  recipe references expanded as on the shopping list. It shows the values per serving, or
+  for the whole recipe when the note has no servings. It is always labelled as an
+  estimate. A nutrient that some counted ingredient has no value for is marked.
+- Each ingredient shows its status: counted (with the food, the table and the grams), no
+  amount (`q.b.`), weight not known (give grams per piece, per that unit, or per ml), or
+  no food chosen (with suggestions from each enabled table, and a search). "Change" and
+  "Remove match" change a counted line. After each change the estimate runs again.
+- Dishdown never picks a food by itself: you confirm each one. The chosen foods and your
+  gram weights are kept in `nutrition/mapping.json` in the data folder, so they apply to
+  every recipe.
+- "Use these values" fills calories, protein, fat and carbohydrate in the form. Nothing
+  is written to the note until you save the form. Fibre and salt are only shown. The
+  fields are per serving, so the button needs servings in the note.
+- The attribution line of each table whose data the panel shows is under the estimate.
+- Tables: USDA SR Legacy is included. INSA (Portugal) and CIQUAL (France) cannot be
+  included because of their licences: download the table, run
+  `npm run nutrition:convert -- insa <file> --version <v>` (or `ciqual`) in a copy of the
+  repository, and copy the JSON file into `nutrition/` in the data folder. A file there
+  with the id of an included table is used in its place.
+- Settings, "Nutrition sources": each table with its version and food count, whether it
+  is used, and the order in which the estimate tries them (by default INSA, CIQUAL, USDA,
+  then the others). An ingredient uses the first enabled table in which a food was chosen
+  for it. Files that could not be loaded are listed with the reason.
+- The estimate needs a connection.
+
 ## Import
 
 - From a web address: pages with schema.org Recipe data (most recipe sites have it),

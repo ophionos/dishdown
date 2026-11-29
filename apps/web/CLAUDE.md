@@ -92,6 +92,15 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 - **Unused imported images** (`imported-images.ts`): at start and every 6 h, a file in
   `images/imported/` with a server-made name, older than a day, that no note in
   `recipes/` or `trash/` names (by path or by name, any case) is deleted.
+- **Nutrition** (#44, `lib/server/nutrition/`): `NutritionStore` reads tables lazily
+  (data folder `nutrition/<id>.json` first, then `shipped.ts`) and drops them 10 min after
+  the last use; specs pass `idleMs` and `startApp({ shippedNutrition: {} })` so they never
+  read the 1.7 MB table. `mapping.json` writes go through
+  `NoteLocks.serial('nutrition/mapping.json')`, re-read the file, and refuse an invalid
+  file (`nutritionMappingInvalid`). `POST /api/nutrition` runs `applyNutritionOp`
+  (`#lib/nutrition-types.ts`). The shipped JSON reaches the build through the
+  `shippedNutrition` plugin in `vite.config.ts` (`build/server/nutrition/`); keep the
+  `new URL('./data/<file>.json', import.meta.url)` form in `shipped.ts`.
 - **Errors**: the server never translates. A user-visible error has a `code` and `params`
   next to its English `message` (`lib/error-codes.ts`). A new code needs a text in every
   `messages/*-errors.ts`. Only the code `conflict` means "reload"; a taken name is

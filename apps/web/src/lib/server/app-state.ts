@@ -36,6 +36,7 @@ import { importWithAi, type AiFetch, type AiInput } from './import/ai-import.ts'
 import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
+import { NutritionStore } from './nutrition/nutrition-store.ts';
 
 const UPLOAD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -57,6 +58,8 @@ export interface AppState {
 	tokens: AccessTokenStore;
 	/** Who may use the app. Checked in hooks.server.ts. */
 	auth: Authenticator;
+	/** Nutrition tables (read lazily), mapping.json and the source order (#44). */
+	nutrition: NutritionStore;
 	/** Recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
@@ -83,6 +86,8 @@ export interface StartOptions {
 	aiFetch?: AiFetch;
 	/** The clock of the share links and of the list's undo; specs move it to pass an expiry. */
 	now?: () => Date;
+	/** Shipped nutrition tables by id, in place of `SHIPPED_TABLES`; specs pass `{}`. */
+	shippedNutrition?: Readonly<Record<string, string>>;
 }
 
 /** Builds and fills an index and, unless `watch` is false, starts the watcher. */
@@ -136,6 +141,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const suggest = new SuggestStore(db, settings, index, plan);
 	const shares = new ShareStore(db, index, config.locale, options.now);
 	const tokens = new AccessTokenStore(db, options.now);
+	const nutrition = new NutritionStore({ dataDir: config.dataDir, db, locks, shipped: options.shippedNutrition });
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
 		grocery.notifyChanged(); // the plan store listens to the list too
@@ -176,6 +182,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		shares,
 		tokens,
 		auth,
+		nutrition,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
 			fromText: (text, title) => importFromText(text, title, config.locale),
@@ -190,6 +197,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 			pantryWatcher?.close();
 			clearInterval(uploadTimer);
 			stopRelink();
+			nutrition.close();
 			db.close();
 		}
 	};
