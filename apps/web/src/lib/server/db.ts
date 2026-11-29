@@ -198,6 +198,13 @@ const MIGRATIONS: readonly string[] = [
 		set_at TEXT NOT NULL,
 		set_by TEXT
 	);
+	`,
+	// 11: a default time window per meal type (#64), in minutes after midnight.
+	// Both NULL: no default. A day's own plan_window row overrides it; a day
+	// without one uses it. A default is always a home window, never "away".
+	`
+	ALTER TABLE meal_type ADD COLUMN default_start INTEGER;
+	ALTER TABLE meal_type ADD COLUMN default_end INTEGER;
 	`
 ];
 

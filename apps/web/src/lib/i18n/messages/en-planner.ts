@@ -34,6 +34,12 @@ const area = {
 		dateTo: 'to',
 		clear: 'Clear',
 		windowInvalid: 'Give a start and an end time. The end must be after the start.',
+		applyWeek: 'Apply to every day this week',
+		copyWindow: 'Copy',
+		pasteWindow: 'Paste',
+		pasteWindowFor: (type: string, date: string) => `Paste the time into ${type}, ${date}`,
+		copiedWindow: (window: string) => `Copied: ${window}`,
+		copyDone: 'Done',
 		// Adding a meal
 		addMeal: 'Add a meal',
 		addMealFor: (type: string, date: string) => `Add a meal: ${type}, ${date}`,
@@ -61,6 +67,9 @@ const area = {
 		redomCheck: 'Redom: make extra for leftovers',
 		redomHelp:
 			'The leftovers go to the next free meal, up to the end of the next day, in a meal type that takes leftovers. If no meal is free, they go to the queue.',
+		redomSplit: (eaten: string, extra: string, total: string) =>
+			`Eaten at this meal: ${eaten} · Leftovers: ${extra} · Cooked in total: ${total}.`,
+		redomNoServings: 'The recipe has no servings value, so Redom doubles the meal.',
 		extraPortions: 'Extra portions',
 		extraPortionsRange: 'The extra portions must be above 0 and at most 100.',
 		save: 'Save',
@@ -93,6 +102,11 @@ const area = {
 		moveTypeDown: (name: string) => `Move ${name} down`,
 		removeType: (name: string) => `Remove ${name}`,
 		takesLeftovers: 'Takes leftovers',
+		defaultTime: 'Default time',
+		defaultTimeFor: (name: string) => `Default time for ${name}`,
+		removeDefaultTime: 'Remove',
+		defaultTimeHelp:
+			'A day without its own time for a meal uses the meal type’s default time. “Clear” on a day goes back to the default.',
 		leftoversTypeHelp:
 			'Redom leftovers go to the next free meal after the Redom meal, up to the end of the next day, and only to meal types marked “Takes leftovers”. A free meal has nothing planned and is not marked “Not at home”.',
 		newMealType: 'New meal type'

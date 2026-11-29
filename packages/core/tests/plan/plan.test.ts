@@ -6,13 +6,15 @@ import {
 	eachDay,
 	fitTimeWindow,
 	formatPlanDate,
+	formatClock,
 	formatTimeWindow,
 	isPlanDate,
 	makeTimeWindow,
 	mondayOf,
 	parseClock,
 	parseTimeWindow,
-	redomFactor,
+	mealFactor,
+	mealPortions,
 	todayPlanDate,
 	toTimeInput,
 	weekdayIndex,
@@ -105,6 +107,36 @@ describe("time windows", () => {
 		expect(toTimeInput(545)).toBe("09:05");
 	});
 
+	it("formats clocks and windows in 12 hours", () => {
+		expect(formatClock(810, "24h")).toBe("13h30");
+		expect(formatClock(810, "12h")).toBe("1:30 PM");
+		expect(formatClock(900, "12h")).toBe("3 PM");
+		expect(formatClock(545, "12h")).toBe("9:05 AM");
+		expect(formatClock(0, "12h")).toBe("12 AM");
+		expect(formatClock(720, "12h")).toBe("12 PM");
+		expect(formatClock(1440, "12h")).toBe("12 AM");
+		expect(formatTimeWindow({ kind: "home", start: 810, end: 900 }, "12h")).toBe("1:30 PM–3 PM");
+		expect(formatTimeWindow({ kind: "away" }, "12h")).toBe("N/A");
+	});
+
+	it("reads clocks and windows with am and pm", () => {
+		expect(parseClock("1:30 pm")).toBe(810);
+		expect(parseClock("1:30PM")).toBe(810);
+		expect(parseClock("1pm")).toBe(780);
+		expect(parseClock("1h30pm")).toBe(810);
+		expect(parseClock("12 am")).toBe(0);
+		expect(parseClock("12 pm")).toBe(720);
+		expect(parseClock("12:30 am")).toBe(30);
+		expect(parseClock("9 AM")).toBe(540);
+		expect(parseClock("13 pm")).toBeNull();
+		expect(parseClock("0 am")).toBeNull();
+		expect(parseClock("1:75 pm")).toBeNull();
+		expect(parseTimeWindow("1:30 PM-3 PM")).toEqual({ kind: "home", start: 810, end: 900 });
+		expect(parseTimeWindow("1:30 pm – 3 pm")).toEqual({ kind: "home", start: 810, end: 900 });
+		expect(parseTimeWindow("1 pm to 3 pm")).toEqual({ kind: "home", start: 780, end: 900 });
+		expect(parseTimeWindow("1:30 PM–3 PM")).toEqual({ kind: "home", start: 810, end: 900 });
+	});
+
 	it("validates a window built from two times", () => {
 		expect(makeTimeWindow(810, 900)).toEqual({ kind: "home", start: 810, end: 900 });
 		expect(makeTimeWindow(900, 900)).toBeNull();
@@ -127,16 +159,52 @@ describe("time windows", () => {
 });
 
 describe("Redom factor", () => {
-	it("scales by (servings + extra) / servings", () => {
-		expect(redomFactor(4, 4)).toBe(2);
-		expect(redomFactor(4, 2)).toBe(1.5);
-		expect(redomFactor(6, 1)).toBeCloseTo(7 / 6);
+	it("keeps the old values at multiplier 1 and scale 1", () => {
+		expect(mealFactor(1, 1, 4, 4)).toBe(2);
+		expect(mealFactor(1, 1, 4, 2)).toBe(1.5);
+		expect(mealFactor(1, 1, 6, 1)).toBeCloseTo(7 / 6);
 	});
 
-	it("doubles without servings and does nothing without extra portions", () => {
-		expect(redomFactor(null, 3)).toBe(2);
-		expect(redomFactor(4, null)).toBe(1);
-		expect(redomFactor(4, 0)).toBe(1);
-		expect(redomFactor(4, -2)).toBe(1);
+	it("does not scale the extra portions", () => {
+		expect(mealFactor(1, 2, 4, 2)).toBe(2.5);
+		expect(mealFactor(1, 2, 6, 3)).toBe(2.5);
+	});
+
+	it("does not multiply the extra portions by the note multiplier", () => {
+		expect(mealFactor(2, 1, 4, 2)).toBe(2.5);
+		expect(mealFactor(2, 2, 4, 2)).toBe(4.5);
+		expect(mealFactor(0, 1, 4, 2)).toBe(1.5);
+	});
+
+	it("doubles the scaled meal without servings", () => {
+		expect(mealFactor(1, 1, null, 3)).toBe(2);
+		expect(mealFactor(2, 3, null, 3)).toBe(12);
+		expect(mealFactor(1, 1, 0, 3)).toBe(2);
+	});
+
+	it("does nothing without extra portions", () => {
+		expect(mealFactor(1, 2, 4, null)).toBe(2);
+		expect(mealFactor(2, 2, 4, 0)).toBe(4);
+		expect(mealFactor(1, 1, 4, -2)).toBe(1);
+		expect(mealFactor(1, 1, null, null)).toBe(1);
+	});
+});
+
+describe("Meal portions", () => {
+	it("splits eaten, extra and total", () => {
+		expect(mealPortions(4, 1, 2, 2)).toEqual({ eaten: 8, extra: 2, total: 10 });
+		expect(mealPortions(4, 2, 1, 2)).toEqual({ eaten: 8, extra: 2, total: 10 });
+		expect(mealPortions(4, 1, 1, 4)).toEqual({ eaten: 4, extra: 4, total: 8 });
+	});
+
+	it("has no extra for null, 0 or negative portions", () => {
+		expect(mealPortions(4, 1, 2, null)).toEqual({ eaten: 8, extra: 0, total: 8 });
+		expect(mealPortions(4, 1, 1, 0)).toEqual({ eaten: 4, extra: 0, total: 4 });
+		expect(mealPortions(4, 1, 1, -1)).toEqual({ eaten: 4, extra: 0, total: 4 });
+	});
+
+	it("is null without servings", () => {
+		expect(mealPortions(null, 1, 1, 2)).toBeNull();
+		expect(mealPortions(0, 1, 1, 2)).toBeNull();
 	});
 });

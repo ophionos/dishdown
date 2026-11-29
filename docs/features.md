@@ -123,9 +123,23 @@ The README has the short list. This page describes each part as it works today.
 - `/plan` shows one week at a time. Each day has the configured meal types (Lunch and
   Dinner; Almoço and Jantar for `pt-PT`), each with an optional time window
   (`13h30~15h`) or "not at home". A recipe that takes longer than its window gets a
-  warning.
-- A "Redom" meal makes extra portions. Its leftovers entry goes to the first free meal
-  after it, up to the end of the next day (a lunch feeds the same day's dinner). A free
+  warning. The window is chosen with hour and minute selects (minutes in steps of 5).
+  `/settings`, "Appearance", sets a clock for the whole household: 24-hour (`13h30~15h`,
+  the default) or 12-hour (`1:30 PM–3 PM`, with an AM/PM select). It changes the picker
+  and the window labels, not the calendar feed or the API. A typed window also reads
+  `1:30 pm`. The window form has "Apply to every day this week", which sets the form's
+  window (or "not at home") on all seven days of that meal type. "Copy" keeps the window
+  in the page; a "Paste" button then shows on every meal slot, in any meal type or week,
+  until "Done" or Escape clears the copy.
+- Each meal type can have a default time, set in "Meal types" at the bottom of `/plan`.
+  A day without its own time for that meal uses the default, shown with a dotted border.
+  The default also counts for the "too long" warning, the suggestions, the calendar feed
+  and the API. A day can set its own time or "not at home"; "Clear" on that day goes
+  back to the default. A default is always a time, never "not at home".
+- A "Redom" meal makes extra portions. The extra portions are absolute: "Redom +2"
+  means 2 portions at any scale, and the scale does not multiply them. Its leftovers
+  entry goes to the first free meal after it, up to the end of the next day (a lunch
+  feeds the same day's dinner). A free
   meal has nothing planned, is not "not at home", and is of a meal type marked "Takes
   leftovers" (all types by default). With no free meal, the leftovers go to the
   unscheduled queue. Moving the Redom meal, or marking the leftovers' meal "not at home",
@@ -133,7 +147,9 @@ The README has the short list. This page describes each part as it works today.
 - A meal without a recipe (only a name) can also be a Redom meal. Its leftovers show its
   current name, and add nothing to the shopping list.
 - A meal's editor shows the recipe's servings next to the scale, and the servings at the
-  new scale.
+  new scale. With Redom on, it also shows the split: eaten at the meal, leftovers, and
+  cooked in total (for example 8 + 2 = 10 at servings 4, scale 2, 2 extra). A recipe
+  with no servings value is doubled by Redom, and the editor says so.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
 - Calendar feed: `/settings` makes a private address (`/feed/<token>.ics`) that a phone

@@ -84,7 +84,10 @@ One volume (`/data`) is the full backup.
   two phones can check off items at the same time. Migrations are append-only: add a new
   one, never edit a shipped one.
 - **The meal plan is dated.** Per-day attributes, such as a meal's time window, are plain
-  columns.
+  columns. A meal type's default window (#64) is only a fallback for a day without its
+  own row; `PlanStore` applies it in every read that answers windows (marked
+  `inherited`), so the plan, suggestions, the feed and the API agree. A default is
+  never "away", and nothing stores "no time this day".
 - **The shopping list is never stored.** The database holds one row per contribution (a
   recipe line, a planned meal's line, or a manual item), and core derives the list on
   every read. The plugin stored quantities and subtracted them on removal, and that

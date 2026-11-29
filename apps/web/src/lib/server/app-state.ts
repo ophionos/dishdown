@@ -37,6 +37,7 @@ import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
 import { NutritionStore } from './nutrition/nutrition-store.ts';
+import { DisplaySettings } from './display-settings.ts';
 
 const UPLOAD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -60,6 +61,8 @@ export interface AppState {
 	auth: Authenticator;
 	/** Nutrition tables (read lazily), mapping.json and the source order (#44). */
 	nutrition: NutritionStore;
+	/** Household display settings (#65): the clock format. */
+	display: DisplaySettings;
 	/** Recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
@@ -142,6 +145,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const shares = new ShareStore(db, index, config.locale, options.now);
 	const tokens = new AccessTokenStore(db, options.now);
 	const nutrition = new NutritionStore({ dataDir: config.dataDir, db, locks, shipped: options.shippedNutrition });
+	const display = new DisplaySettings(db);
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
 		grocery.notifyChanged(); // the plan store listens to the list too
@@ -183,6 +187,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		tokens,
 		auth,
 		nutrition,
+		display,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
 			fromText: (text, title) => importFromText(text, title, config.locale),

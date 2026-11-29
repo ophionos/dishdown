@@ -34,6 +34,12 @@ const area: typeof en = {
 		dateTo: 'a',
 		clear: 'Limpar',
 		windowInvalid: 'Indique uma hora de início e uma de fim. O fim tem de ser depois do início.',
+		applyWeek: 'Aplicar a todos os dias desta semana',
+		copyWindow: 'Copiar',
+		pasteWindow: 'Colar',
+		pasteWindowFor: (type: string, date: string) => `Colar o horário em ${type}, ${date}`,
+		copiedWindow: (window: string) => `Copiado: ${window}`,
+		copyDone: 'Concluído',
 		addMeal: 'Adicionar uma refeição',
 		addMealFor: (type: string, date: string) => `Adicionar uma refeição: ${type}, ${date}`,
 		recipeOrMeal: 'Receita ou refeição',
@@ -59,6 +65,9 @@ const area: typeof en = {
 		redomCheck: 'Redom: fazer a mais para sobras',
 		redomHelp:
 			'As sobras vão para a próxima refeição livre, até ao fim do dia seguinte, num tipo de refeição que aceita sobras. Se nenhuma refeição estiver livre, vão para a fila.',
+		redomSplit: (eaten: string, extra: string, total: string) =>
+			`Doses nesta refeição: ${eaten} · Sobras: ${extra} · Total a cozinhar: ${total}.`,
+		redomNoServings: 'A receita não indica as doses, por isso o Redom duplica a refeição.',
 		extraPortions: 'Doses extra',
 		extraPortionsRange: 'As doses extra têm de ser superiores a 0 e no máximo 100.',
 		save: 'Guardar',
@@ -88,6 +97,11 @@ const area: typeof en = {
 		moveTypeDown: (name: string) => `Mover ${name} para baixo`,
 		removeType: (name: string) => `Remover ${name}`,
 		takesLeftovers: 'Aceita sobras',
+		defaultTime: 'Hora habitual',
+		defaultTimeFor: (name: string) => `Hora habitual de ${name}`,
+		removeDefaultTime: 'Remover',
+		defaultTimeHelp:
+			'Um dia sem hora própria para uma refeição usa a hora habitual do tipo de refeição. “Limpar” num dia volta à hora habitual.',
 		leftoversTypeHelp:
 			'As sobras Redom vão para a próxima refeição livre depois da refeição Redom, até ao fim do dia seguinte, e só para os tipos de refeição marcados com “Aceita sobras”. Uma refeição livre não tem nada planeado e não está marcada como “Fora de casa”.',
 		newMealType: 'Novo tipo de refeição'

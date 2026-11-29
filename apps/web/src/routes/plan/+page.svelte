@@ -7,9 +7,8 @@
 		formatPlanDate,
 		formatTimeWindow,
 		makeTimeWindow,
-		parseClock,
+		mealPortions,
 		todayPlanDate,
-		toTimeInput,
 		type TimeWindow
 	} from '@dishdown/core';
 	import type { PlanAnswer, PlanData, PlanDay, PlanEntryView, PlanOp, PlanSkippedMeal } from '#lib/plan-types.ts';
@@ -24,6 +23,8 @@
 	import SuggestPanel from '#lib/components/SuggestPanel.svelte';
 	import RecipeCombobox from '#lib/components/RecipeCombobox.svelte';
 	import { findByTitle } from '#lib/client/recipe-match.ts';
+	import ClockInput from '#lib/components/ClockInput.svelte';
+	import { page } from '$app/state';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -44,9 +45,12 @@
 
 	// Open editors. One of each at a time; the key names the slot or the entry.
 	let windowSlot = $state<string | null>(null);
-	let windowStart = $state('');
-	let windowEnd = $state('');
+	let windowStart = $state<number | null>(null);
+	let windowEnd = $state<number | null>(null);
+	const clockFormat = $derived(page.data.clockFormat);
 	let windowAway = $state(false);
+	// A copied window (client state only; it survives a change of week).
+	let copied = $state<TimeWindow | null>(null);
 
 	let addSlot = $state<string | null>(null);
 	let addText = $state('');
@@ -129,6 +133,36 @@
 		return day.windows.find((w) => w.mealTypeId === mealTypeId)?.window ?? null;
 	}
 
+	/** True when the day has no window of its own and shows the meal type's default (#64). */
+	function isInherited(day: PlanDay, mealTypeId: number): boolean {
+		return day.windows.find((w) => w.mealTypeId === mealTypeId)?.inherited === true;
+	}
+
+	// The default window editor of one meal type (#64).
+	let defaultType = $state<number | null>(null);
+	let defaultStart = $state<number | null>(null);
+	let defaultEnd = $state<number | null>(null);
+
+	function openDefault(id: number, current: TimeWindow | null): void {
+		defaultType = id;
+		defaultStart = current?.kind === 'home' ? current.start : null;
+		defaultEnd = current?.kind === 'home' ? current.end : null;
+	}
+
+	async function saveDefault(event: SubmitEvent, id: number): Promise<void> {
+		event.preventDefault();
+		const window = defaultStart === null || defaultEnd === null ? null : makeTimeWindow(defaultStart, defaultEnd);
+		if (window === null) {
+			errorMessage = t().plan.windowInvalid;
+			return;
+		}
+		if (await run({ op: 'setMealTypeWindow', id, window })) defaultType = null;
+	}
+
+	async function removeDefault(id: number): Promise<void> {
+		if (await run({ op: 'setMealTypeWindow', id, window: null })) defaultType = null;
+	}
+
 	function entriesOf(day: PlanDay, mealTypeId: number): PlanEntryView[] {
 		return day.entries.filter((e) => e.mealTypeId === mealTypeId);
 	}
@@ -164,25 +198,49 @@
 	function openWindow(date: string, mealTypeId: number, current: TimeWindow | null): void {
 		windowSlot = slotKey(date, mealTypeId);
 		windowAway = current?.kind === 'away';
-		windowStart = current?.kind === 'home' ? toTimeInput(current.start) : '';
-		windowEnd = current?.kind === 'home' ? toTimeInput(current.end) : '';
+		windowStart = current?.kind === 'home' ? current.start : null;
+		windowEnd = current?.kind === 'home' ? current.end : null;
+	}
+
+	/** The window the form describes, or null (with the error shown) when it is not valid. */
+	function formWindow(): TimeWindow | null {
+		if (windowAway) return { kind: 'away' };
+		const window = windowStart === null || windowEnd === null ? null : makeTimeWindow(windowStart, windowEnd);
+		if (window === null) errorMessage = t().plan.windowInvalid;
+		return window;
 	}
 
 	async function saveWindow(event: SubmitEvent, date: string, mealTypeId: number): Promise<void> {
 		event.preventDefault();
-		let window: TimeWindow | null;
-		if (windowAway) {
-			window = { kind: 'away' };
-		} else {
-			const start = parseClock(windowStart);
-			const end = parseClock(windowEnd);
-			window = start === null || end === null ? null : makeTimeWindow(start, end);
-			if (window === null) {
-				errorMessage = t().plan.windowInvalid;
-				return;
-			}
-		}
+		const window = formWindow();
+		if (window === null) return;
 		if (await run({ op: 'setWindow', date, mealTypeId, window })) windowSlot = null;
+	}
+
+	async function applyWindowToWeek(mealTypeId: number): Promise<void> {
+		const window = formWindow();
+		if (window === null) return;
+		const dates = plan.days.map((d) => d.date);
+		if (await run({ op: 'setWindows', mealTypeId, dates, window })) windowSlot = null;
+	}
+
+	function copyWindow(): void {
+		const window = formWindow();
+		if (window === null) return;
+		errorMessage = '';
+		copied = window;
+		windowSlot = null;
+	}
+
+	async function pasteWindow(date: string, mealTypeId: number): Promise<void> {
+		if (copied !== null) await run({ op: 'setWindow', date, mealTypeId, window: copied });
+	}
+
+	// Escape ends a copy, unless a form or an editor is open: they take it first.
+	function pageKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape' || event.defaultPrevented || copied === null) return;
+		if (windowSlot !== null || addSlot !== null || editId !== null) return;
+		copied = null;
 	}
 
 	async function clearWindow(date: string, mealTypeId: number): Promise<void> {
@@ -456,6 +514,20 @@
 						{/if}
 						<button type="button" class="btn small" disabled={busy} onclick={() => saveRedom(e)}>{t().plan.save}</button>
 					</div>
+					{#if e.recipe && editRedom && isScaleInRange(editScale) && editPortions > 0 && editPortions <= 100}
+						{@const split = mealPortions(e.recipe.servings, e.recipe.multiplier, editScale, editPortions)}
+						<p class="hint">
+							{#if split}
+								{t().plan.redomSplit(
+									formatNumber(split.eaten, currentLanguage()),
+									formatNumber(split.extra, currentLanguage()),
+									formatNumber(split.total, currentLanguage())
+								)}
+							{:else}
+								{t().plan.redomNoServings}
+							{/if}
+						</p>
+					{/if}
 					<p class="hint">{t().plan.redomHelp}</p>
 				{/if}
 				<div class="field-row">
@@ -546,15 +618,28 @@
 						type="button"
 						class="window"
 						class:set={window !== null}
+						class:inherited={isInherited(day, mt.id)}
 						aria-expanded={windowSlot === key}
-						title={t().plan.windowHint}
+						title={isInherited(day, mt.id) ? t().plan.defaultTimeFor(mt.name) : t().plan.windowHint}
 						onclick={() => (windowSlot === key ? (windowSlot = null) : openWindow(day.date, mt.id, window))}
 					>
-						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window)}{:else}{t().plan.setTime}{/if}
+						{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window, clockFormat)}{:else}{t().plan.setTime}{/if}
 					</button>
+					{#if copied !== null}
+						<button
+							type="button"
+							class="btn small paste-btn"
+							disabled={busy}
+							aria-label={t().plan.pasteWindowFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
+							onclick={() => pasteWindow(day.date, mt.id)}
+						>
+							{t().plan.pasteWindow}
+						</button>
+					{/if}
 					<button
 						type="button"
 						class="icon-btn add-btn"
+						class:after-paste={copied !== null}
 						aria-label={t().plan.addMealFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
 						title={t().plan.addMeal}
 						onclick={() => openAdd(day.date, mt.id)}
@@ -569,11 +654,15 @@
 							{t().plan.notAtHome}
 						</label>
 						{#if !windowAway}
-							<label>{t().plan.from} <input type="time" bind:value={windowStart} required /></label>
-							<label>{t().plan.to} <input type="time" bind:value={windowEnd} required /></label>
+							<div class="clock-field">{t().plan.from} <ClockInput bind:value={windowStart} format={clockFormat} label={t().plan.from} /></div>
+							<div class="clock-field">{t().plan.to} <ClockInput bind:value={windowEnd} format={clockFormat} label={t().plan.to} /></div>
 						{/if}
 						<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
-						{#if window}
+						<button type="button" class="btn small" disabled={busy} onclick={() => applyWindowToWeek(mt.id)}>
+							{t().plan.applyWeek}
+						</button>
+						<button type="button" class="btn small" disabled={busy} onclick={copyWindow}>{t().plan.copyWindow}</button>
+						{#if window && !isInherited(day, mt.id)}
 							<button type="button" class="btn small" disabled={busy} onclick={() => clearWindow(day.date, mt.id)}>
 								{t().plan.clear}
 							</button>
@@ -603,7 +692,9 @@
 	</li>
 {/snippet}
 
-<div class="page">
+<svelte:window onkeydown={pageKeydown} />
+
+<div class="page" class:copying={copied !== null}>
 	<header class="head">
 		<div>
 			<h1>{t().plan.pageTitle}</h1>
@@ -725,6 +816,16 @@
 					</label>
 					<button
 						type="button"
+						class="window"
+						class:set={mt.defaultWindow !== null}
+						aria-expanded={defaultType === mt.id}
+						aria-label={`${t().plan.defaultTimeFor(mt.name)}: ${mt.defaultWindow ? formatTimeWindow(mt.defaultWindow, clockFormat) : '–'}`}
+						onclick={() => (defaultType === mt.id ? (defaultType = null) : openDefault(mt.id, mt.defaultWindow))}
+					>
+						{t().plan.defaultTime}{#if mt.defaultWindow}: {formatTimeWindow(mt.defaultWindow, clockFormat)}{/if}
+					</button>
+					<button
+						type="button"
 						class="icon-btn remove"
 						aria-label={t().plan.removeType(mt.name)}
 						title={t().common.remove}
@@ -733,9 +834,22 @@
 					>
 						<Icon name="trash" />
 					</button>
+					{#if defaultType === mt.id}
+						<form class="window-form default-form" onsubmit={(event) => saveDefault(event, mt.id)}>
+							<div class="clock-field">{t().plan.from} <ClockInput bind:value={defaultStart} format={clockFormat} label={t().plan.from} /></div>
+							<div class="clock-field">{t().plan.to} <ClockInput bind:value={defaultEnd} format={clockFormat} label={t().plan.to} /></div>
+							<button type="submit" class="btn small primary" disabled={busy}>{t().plan.save}</button>
+							{#if mt.defaultWindow}
+								<button type="button" class="btn small" disabled={busy} onclick={() => removeDefault(mt.id)}>
+									{t().plan.removeDefaultTime}
+								</button>
+							{/if}
+						</form>
+					{/if}
 				</li>
 			{/each}
 		</ul>
+		<p class="muted">{t().plan.defaultTimeHelp}</p>
 		<p class="muted">{t().plan.leftoversTypeHelp}</p>
 		<form class="field-row" onsubmit={addMealType}>
 			<label class="visually-hidden" for="new-type">{t().plan.newMealType}</label>
@@ -745,6 +859,16 @@
 			</button>
 		</form>
 	</details>
+	<div role="status">
+		{#if copied !== null}
+			<div class="copy-bar">
+				<span>
+					{t().plan.copiedWindow(copied.kind === 'away' ? t().plan.notAtHome : formatTimeWindow(copied, clockFormat))}
+				</span>
+				<button type="button" class="btn small" onclick={() => (copied = null)}>{t().plan.copyDone}</button>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -931,8 +1055,22 @@
 		color: var(--text);
 	}
 
+	/* The meal type's default (#64): set, but lighter than a day's own time. */
+	.window.set.inherited {
+		border-style: dotted;
+		color: var(--text-muted);
+	}
+
+	.default-form {
+		flex-basis: 100%;
+	}
+
 	.add-wrap {
 		display: contents;
+	}
+
+	.paste-btn {
+		margin-left: auto;
 	}
 
 	.add-btn {
@@ -951,6 +1089,12 @@
 		margin: 0.5rem 0 0;
 	}
 
+	.clock-field {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
 	.add :global(.combo) {
 		flex: 1;
 		min-width: 12rem;
@@ -964,7 +1108,6 @@
 
 	input[type='text'],
 	input[type='date'],
-	input[type='time'],
 	input[type='number'],
 	select {
 		min-height: var(--control-h-s);
@@ -1192,6 +1335,42 @@
 
 	.btn.danger:hover {
 		background: var(--done-soft);
+	}
+
+	.add-btn.after-paste {
+		margin-left: 0;
+	}
+
+	.page.copying {
+		/* Room for the copy bar, so it never covers the last slot. */
+		padding-bottom: calc(var(--nav-space, 0px) + var(--tray-space, 0px) + 5rem);
+	}
+
+	.copy-bar {
+		position: fixed;
+		z-index: 60;
+		left: 50%;
+		bottom: calc(var(--nav-space, 0px) + var(--tray-space, 0px) + 1rem);
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		box-sizing: border-box;
+		width: max-content;
+		max-width: calc(100vw - 2rem);
+		min-height: var(--control-h);
+		padding: 0.25rem 0.5rem 0.25rem 1rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--control-radius);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-l);
+	}
+
+	.copy-bar span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+		font-weight: 550;
 	}
 
 	.hint {

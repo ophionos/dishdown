@@ -15,6 +15,7 @@
 	import { THEMES } from '#lib/theme.ts';
 	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
 	import { applyLanguage, currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import { CLOCK_FORMATS, type ClockFormat, type SettingsOp } from '#lib/settings-types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -32,9 +33,14 @@
 	let busy = $state(false);
 	// The error itself, not its text: the text follows a language switch on this page.
 	let failure = $state<unknown>(null);
-	const errorMessage = $derived(
-		failure === null ? '' : failure instanceof ListRequestError && failure.status === 0 ? t().settings.offline : errorText(currentLanguage(), failure)
-	);
+	const errorMessage = $derived(failureText(failure));
+	// The clock fieldset's own error, so a modes error does not show there too.
+	let clockFailure = $state<unknown>(null);
+	const clockErrorMessage = $derived(failureText(clockFailure));
+
+	function failureText(e: unknown): string {
+		return e === null ? '' : e instanceof ListRequestError && e.status === 0 ? t().settings.offline : errorText(currentLanguage(), e);
+	}
 	let editing = $state<string | null>(null);
 	let confirm = $state<string | null>(null);
 	let newName = $state('');
@@ -52,6 +58,21 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	async function setClock(format: ClockFormat): Promise<void> {
+		busy = true;
+		clockFailure = null;
+		try {
+			const op: SettingsOp = { op: 'setClockFormat', format };
+			await postOp<{ clockFormat: ClockFormat }>('/api/settings', op);
+		} catch (e) {
+			clockFailure = e;
+		} finally {
+			busy = false;
+		}
+		// Also after a failure: the radios go back to what the server holds.
+		await invalidate('dishdown:display');
 	}
 
 	async function create(event: SubmitEvent): Promise<void> {
@@ -113,6 +134,17 @@
 					<span lang={lang}>{LANGUAGE_NAMES[lang]}</span>
 				</label>
 			{/each}
+		</fieldset>
+		<fieldset class="themes">
+			<legend>{t().settings.clock}</legend>
+			<p class="intro">{t().settings.clockIntro}</p>
+			{#each CLOCK_FORMATS as format (format)}
+				<label class="theme-option">
+					<input type="radio" name="clock" value={format} checked={data.clockFormat === format} disabled={busy} onchange={() => setClock(format)} />
+					<span>{t().settings.clockFormats[format]}</span>
+				</label>
+			{/each}
+			{#if clockErrorMessage}<p class="error" role="alert">{clockErrorMessage}</p>{/if}
 		</fieldset>
 	</section>
 

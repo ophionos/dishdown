@@ -21,8 +21,8 @@ const RECIPE = { path: 'Sopa.md', title: 'Sopa de legumes', slug: 'sopa-de-legum
 function feed(over: Partial<FeedInput> = {}): string {
 	return buildPlanFeed({
 		mealTypes: [
-			{ id: 1, name: 'Almoço', takesLeftovers: true },
-			{ id: 2, name: 'Jantar', takesLeftovers: true }
+			{ id: 1, name: 'Almoço', takesLeftovers: true, defaultWindow: null },
+			{ id: 2, name: 'Jantar', takesLeftovers: true, defaultWindow: null }
 		],
 		entries: [],
 		windows: [],
