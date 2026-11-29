@@ -4,6 +4,7 @@
  * the server and the client.
  */
 import { minutesFromText, normaliseTag, type EditableRecipe, type FieldEdits, type ImportedGroup, type SectionEdit, type SectionStyle } from '@dishdown/core';
+import { isRecord } from '#lib/is-record.ts';
 
 /** The "New recipe" time fields and the message for text that is not a duration. */
 export const TIME_ERRORS = {
@@ -121,10 +122,6 @@ export const MAX_TAG = 100;
 export const TAG_ERROR = 'A tag cannot be empty or hold a space or a comma.';
 
 type Check<T> = T | string;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-	return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** A problem with a text value. A class, so it never mixes with the text itself. */
 class Bad {

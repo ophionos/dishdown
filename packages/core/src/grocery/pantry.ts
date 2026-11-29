@@ -90,7 +90,7 @@ function convert(quantity: number, from: string, to: string): number | null {
 }
 
 /** The name part of a grocery key: "azeite|c. sopa" → "azeite". */
-function nameOfKey(key: string): string {
+export function nameOfKey(key: string): string {
 	const bar = key.lastIndexOf("|");
 	return bar < 0 ? key : key.slice(0, bar);
 }

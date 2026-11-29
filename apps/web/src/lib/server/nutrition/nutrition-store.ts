@@ -26,6 +26,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { nutritionCandidates, nutritionKey, type GramWeight, type NutritionFood, type NutritionMatch, type NutritionTable } from '@dishdown/core';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
+import { isRecord } from '#lib/is-record.ts';
 import {
 	SOURCE_ID,
 	type NutritionInvalidFile,
@@ -120,10 +121,6 @@ interface Loaded {
 
 const EMPTY_MAPPING = (): NutritionMapping => ({ format: 1, foods: {}, weights: [] });
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-	return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 const NUTRIENTS = ['energyKcal', 'protein', 'fat', 'carbs', 'fibre', 'salt'] as const;
 
 /**
@@ -177,7 +174,7 @@ export function checkMapping(value: unknown): NutritionMapping | null {
 	return { format: 1, foods, weights };
 }
 
-function refOf(table: NutritionTable, id: string): NutritionSourceRef {
+export function refOf(table: NutritionTable, id: string): NutritionSourceRef {
 	return { id, title: table.title, version: table.version, attribution: table.attribution };
 }
 

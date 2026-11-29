@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
+import { readJson } from '#lib/server/read-json.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ShareError } from '#lib/server/share-store.ts';
 import { parseShareOp, type SharesData } from '#lib/share-types.ts';
@@ -15,12 +16,7 @@ export const GET: RequestHandler = async () => {
 
 /** Applies one ShareOp (JSON body). Answers `{ link }`: the new link for "create", null for "revoke". */
 export const POST: RequestHandler = async ({ request, locals }) => {
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		error(400, 'The body must be JSON.', BAD_REQUEST);
-	}
+	const body = await readJson(request);
 	const op = parseShareOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const { shares } = await getApp();

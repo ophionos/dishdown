@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
+import { readJson } from '#lib/server/read-json.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ListOpError } from '#lib/server/grocery-store.ts';
 import { applyListOp } from '#lib/server/list-op.ts';
@@ -16,12 +17,7 @@ export const GET: RequestHandler = async () => {
 
 /** Applies one ListOp (JSON body) and answers with the list after it. */
 export const POST: RequestHandler = async ({ request, locals }) => {
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		error(400, 'The body must be JSON.', BAD_REQUEST);
-	}
+	const body = await readJson(request);
 	const op = parseListOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const app = await getApp();

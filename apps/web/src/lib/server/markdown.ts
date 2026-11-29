@@ -13,6 +13,7 @@
  */
 import markdownit, { type Env, type StateCore, type StateInline, type Token } from 'markdown-it';
 import { findDurations } from '@dishdown/core';
+import { safeDecode } from './attachments.ts';
 
 export interface RenderEnv extends Env {
 	/** The URL of the recipe a wikilink names, or null when there is none. */
@@ -28,14 +29,6 @@ const ABSOLUTE_URL_RE = /^https?:\/\//i;
 
 const md = markdownit({ html: false, linkify: false, typographer: false, breaks: false });
 const { escapeHtml } = md.utils;
-
-function safeDecode(value: string): string {
-	try {
-		return decodeURIComponent(value);
-	} catch {
-		return value;
-	}
-}
 
 /** "Name#Heading|Label" -> target "Name", label "Label" (or "Name"). */
 export function splitWikilink(inner: string): { target: string; label: string; alias: string | null } {

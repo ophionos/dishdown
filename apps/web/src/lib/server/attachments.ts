@@ -43,7 +43,7 @@ export function imageUrl(relPath: string): string {
 	return '/images/' + relPath.split('/').map((s) => encodeURIComponent(s)).join('/');
 }
 
-function safeDecode(value: string): string {
+export function safeDecode(value: string): string {
 	try {
 		return decodeURIComponent(value);
 	} catch {
