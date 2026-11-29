@@ -7,6 +7,7 @@ import { plural } from '../plural.ts';
 import type { Messages } from './en.ts';
 import editor from './pt-PT-editor.ts';
 import errors from './pt-PT-errors.ts';
+import nutrition from './pt-PT-nutrition.ts';
 import planner from './pt-PT-planner.ts';
 import recipe from './pt-PT-recipe.ts';
 
@@ -14,6 +15,7 @@ const messages: Messages = {
 	...recipe,
 	...planner,
 	...editor,
+	...nutrition,
 	...errors,
 	nav: {
 		skip: 'Saltar para o conteúdo',
@@ -155,7 +157,23 @@ const messages: Messages = {
 		feedNone: 'Ainda não há endereços de calendário.',
 		feedSubscribe: 'Subscrever',
 		feedAddress: (name: string) => `Endereço do calendário: ${name}`,
-		feedRevoke: (name: string) => `Revogar ${name}`
+		feedRevoke: (name: string) => `Revogar ${name}`,
+		api: 'Tokens da API',
+		apiIntro:
+			'Um token permite que outro programa, como o Home Assistant ou um assistente de IA através do MCP, leia e altere a lista de compras e leia o plano de refeições. Revogue um token que já não use.',
+		apiName: 'Nome do token',
+		apiNameDefault: 'Token da API',
+		apiCreate: 'Criar token',
+		apiNone: 'Ainda não há tokens da API.',
+		apiNewTitle: 'Novo token',
+		apiShownOnce: 'Copie este token agora. Não volta a ser mostrado.',
+		apiTokenLabel: 'O novo token',
+		apiUsage: 'Endereço da API',
+		apiHeader: 'Cabeçalho',
+		apiMcp: 'Endereço MCP',
+		apiDone: 'Concluído',
+		apiCreated: (date: string) => `Criado a ${date}`,
+		apiRevoke: (name: string) => `Revogar ${name}`
 	},
 	modes: {
 		name: 'Nome',

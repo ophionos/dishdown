@@ -14,6 +14,7 @@ import type {
 	RecipeView
 } from '#lib/recipe-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
+import { expandedLinesOf, ownLinesOf } from './recipe-refs.ts';
 import { renderInline, renderMarkdown, type RenderEnv } from './markdown.ts';
 
 export function recipeHref(slug: string): string {
@@ -140,6 +141,8 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 				joiner: line.joiner
 			}))
 		})),
+		// A share shows the recipe's own lines only: expanding would leak other notes.
+		listLines: share ? ownLinesOf(recipe) : expandedLinesOf(index, recipe),
 		methodHtml: recipe.methodMd ? renderMarkdown(recipe.methodMd, timed) : '',
 		instructionGroups,
 		sections,

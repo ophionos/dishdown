@@ -14,7 +14,7 @@
  */
 import type { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
-import { DEFAULT_SETTINGS, type RecipeBoxSettings } from '@dishdown/core';
+import { DEFAULT_SETTINGS, ingredientParserOptions, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
 import { CookHistoryStore } from './cook-history-store.ts';
@@ -28,12 +28,15 @@ import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
+import { PantryStore, watchPantry } from './pantry-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
-import { importFromText, importFromUrl, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
+import { importFromText, importFromUrl, ImportError, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
+import { importWithAi, type AiFetch, type AiInput } from './import/ai-import.ts';
 import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
+import { NutritionStore } from './nutrition/nutrition-store.ts';
 
 const UPLOAD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -43,6 +46,8 @@ export interface AppState {
 	index: RecipeIndex;
 	watcher: WatchHandle | null;
 	grocery: GroceryStore;
+	/** pantry.md (#33): read by the list, written by the list's pantry ops. */
+	pantry: PantryStore;
 	plan: PlanStore;
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
@@ -53,10 +58,16 @@ export interface AppState {
 	tokens: AccessTokenStore;
 	/** Who may use the app. Checked in hooks.server.ts. */
 	auth: Authenticator;
+	/** Nutrition tables (read lazily), mapping.json and the source order (#44). */
+	nutrition: NutritionStore;
 	/** Recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
 		fromText(text: string, title: string): ImportResult;
+		/** True when DISHDOWN_AI_URL is set (#43). The only AI setting that page data may carry. */
+		aiAvailable: boolean;
+		/** Reads a photo or a text with the configured AI endpoint; `aiOff` (404) when none is set. */
+		withAi(input: AiInput): Promise<ImportResult>;
 	};
 	/** Stops the watcher and closes the database. */
 	close(): void;
@@ -71,8 +82,12 @@ export interface StartOptions {
 	database?: string;
 	/** Replaces the public-host fetch for import; specs serve pages from loopback with it. */
 	fetcher?: Fetcher;
+	/** Replaces the fetch of AI import (#43); specs never reach a model server. */
+	aiFetch?: AiFetch;
 	/** The clock of the share links and of the list's undo; specs move it to pass an expiry. */
 	now?: () => Date;
+	/** Shipped nutrition tables by id, in place of `SHIPPED_TABLES`; specs pass `{}`. */
+	shippedNutrition?: Readonly<Record<string, string>>;
 }
 
 /** Builds and fills an index and, unless `watch` is false, starts the watcher. */
@@ -101,9 +116,22 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const watchDirs = [config.recipesDir, config.imagesDir].filter((dir) => existsSync(dir));
 	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
 	const db = openDatabase(options.database ?? config.dbPath);
-	const grocery = new GroceryStore(db, settings, index, options.now);
-	const plan = new PlanStore(db, settings, index, grocery);
 	const locks = new NoteLocks();
+	const pantry = new PantryStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
+	await pantry.reload();
+	const grocery = new GroceryStore(db, settings, index, options.now, pantry);
+	// An edit of pantry.md outside the app (Obsidian, a text editor) applies at once.
+	const pantryWatcher =
+		options.watch === false || !existsSync(config.dataDir)
+			? null
+			: watchPantry(
+					config.dataDir,
+					async () => {
+						if (await pantry.reload()) grocery.notifyChanged();
+					},
+					{ log }
+				);
+	const plan = new PlanStore(db, settings, index, grocery);
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
 	const fetcher = options.fetcher ?? fetchPublic;
 	const editor = new RecipeEditStore(locks, index, recipeStore, settings, db, grocery, undefined, (url, title) =>
@@ -113,6 +141,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const suggest = new SuggestStore(db, settings, index, plan);
 	const shares = new ShareStore(db, index, config.locale, options.now);
 	const tokens = new AccessTokenStore(db, options.now);
+	const nutrition = new NutritionStore({ dataDir: config.dataDir, db, locks, shipped: options.shippedNutrition });
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
 		grocery.notifyChanged(); // the plan store listens to the list too
@@ -145,6 +174,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		index,
 		watcher,
 		grocery,
+		pantry,
 		plan,
 		history,
 		editor,
@@ -152,14 +182,22 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		shares,
 		tokens,
 		auth,
+		nutrition,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
-			fromText: (text, title) => importFromText(text, title, config.locale)
+			fromText: (text, title) => importFromText(text, title, config.locale),
+			aiAvailable: config.ai !== null,
+			withAi: async (input) => {
+				if (!config.ai) throw new ImportError('aiOff', 'AI import is not set up on this server.', 404);
+				return importWithAi(input, config.ai, options.aiFetch);
+			}
 		},
 		close() {
 			watcher?.close();
+			pantryWatcher?.close();
 			clearInterval(uploadTimer);
 			stopRelink();
+			nutrition.close();
 			db.close();
 		}
 	};

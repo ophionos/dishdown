@@ -16,8 +16,9 @@ change its behaviour. The plugin repository is read-only.
 | `src/frontmatter.ts` | Reads frontmatter with `yaml` (core's only runtime dependency) | Replaces Obsidian's metadata cache. `frontmatterTags` removes a leading `#` |
 | `src/settings/`, `src/types.ts` | Only the settings and types the ported code reads | |
 | `src/recipe-export/` | `rescaleIngredientLine` | |
-| `src/grocery/` | `consolidateGrocery`, `categorize`, `pantry.ts` | pt-PT names and keywords in `category-dictionary-pt.ts` |
+| `src/grocery/` | `consolidateGrocery`, `categorize`, `staples.ts`, `pantry.ts` (#33), `recipe-refs.ts` (`expandRecipeRefs`, #36) | pt-PT names and keywords in `category-dictionary-pt.ts` |
 | `src/timer/`, `src/gallery/` | Duration and gallery maths for the client | |
+| `src/nutrition/` | Food tables, the converter's readers, `grams.ts`, `match.ts`, `estimate.ts` (#44) | See "Nutrition" below |
 | `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `redomFactor`) | |
 | `src/note-write/` | `setFrontmatterKeys` | |
 | `src/cook-history/` | Cook history entries in frontmatter | |
@@ -51,8 +52,38 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
 - `categorize(name, { locale })` throws for an unknown locale. `npm run baselines` reports
   the keys in "Outros" by name, with a ratchet. A low count is not correctness: review the
   per-category list when you change the table.
-- `pantry.ts` (`isPantryLine`, `pantryKeys`): a per-locale table; it throws for an unknown
-  locale. Only the "Add to list" dialog uses it.
+- `staples.ts` (`isStapleLine`, `stapleKeys`): a built-in per-locale table (salt, pepper,
+  water, "q.b."); it throws for an unknown locale. Only the "Add to list" dialog uses it.
+  It is not the pantry.
+- `pantry.ts` (#33): reads the household's `pantry.md` (`parsePantry`), matches it against
+  list items (`applyPantry`, by the name part of the key; metric units convert within
+  mass and volume), and edits it as text (`appendPantryLine`, `removePantryLine`:
+  fence-aware, line endings kept, only the one line changes).
+
+## Nutrition
+
+The rules are in `docs/architecture.md` "Nutrition estimates".
+
+- `types.ts`: `NutritionTable` (format 1) of `NutritionFood` with `per100g` values; null
+  is unknown. `values.ts`: `parseNutrientValue`, `energyFromMacros` (EU factors),
+  `roundStored` (3 decimals).
+- `normalise.ts`: one row per source (`normaliseInsaRow`, `normaliseCiqualRow`,
+  `normaliseUsdaSrFood`) and `rawFromName`. Headers match by a normalised prefix: the
+  files have line breaks and trailing spaces in them.
+- `convert.ts`, `csv.ts`, `xlsx.ts`: whole tables for `scripts/nutrition-convert.mjs`.
+  Node runs these files by type stripping, so every import in `nutrition/` has a `.ts`
+  extension, and the converter's files import nothing outside the folder.
+- `grams.ts`: `gramsOf` (mass direct; volume needs a `ml` weight; a count needs a weight
+  for its unit; a weight for the exact unit wins; `dúzia`/`dozen` is 12 pieces; `copo`
+  is never converted) and `BUILTIN_GRAM_WEIGHTS`. Keys are
+  the name part of the grocery key, and the parser keeps plurals, so both forms are
+  listed. Each builtin key has a test that parses a real line.
+- `match.ts`: `nutritionCandidates` (word starts, no accents; a plural query word also
+  tries its singular, "ovos" → "ovo", "limões" → "limão"; start of name, then raw,
+  then fewer extra words, where cru/crua/crus/cruas/raw are not extra words). `estimate.ts`: `estimateNutrition`; `match` gets the name part of
+  the key.
+- Test rows are hand-written in the layout of the real files. Never copy INSA or CIQUAL
+  data into the repository.
 
 ## Plan dates
 

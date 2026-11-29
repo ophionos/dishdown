@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
-	import { capitalizeFirst, formatGroceryAmount, pantryKeys, recipeContributionLines } from '@dishdown/core';
+	import { capitalizeFirst, expandedContributionLines, formatGroceryAmount, ingredientKey, stapleKeys } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { postListOp } from '#lib/client/grocery-client.ts';
@@ -16,20 +16,35 @@
 	let saving = $state(false);
 	let errorMessage = $state('');
 
-	// The same lines the server will store: core's recipeContributionLines at
-	// the effective factor (the note's multiplier times the reader's scale).
-	const parsed = $derived(recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)));
-	const lines = $derived(recipeContributionLines(parsed, recipe.multiplier * scale, { locale: recipe.locale }));
+	// The same lines the server will store: core's expandedContributionLines at
+	// the effective factor (the note's multiplier times the reader's scale). The
+	// server expanded the recipe references (#36) into recipe.listLines.
+	const lines = $derived(expandedContributionLines(recipe.listLines, recipe.multiplier * scale, { locale: recipe.locale }));
 	// Salt, pepper, water and "q.b." lines start not selected.
-	const pantry = $derived(pantryKeys(parsed, recipe.locale));
+	const staples = $derived(stapleKeys(recipe.listLines.map((e) => e.parsed), recipe.locale));
+	// The linked recipe a row comes from, when every line of the row comes from it.
+	const viaByKey = $derived.by(() => {
+		const vias = new Map<string, Set<string | null>>();
+		for (const e of recipe.listLines) {
+			if (!e.parsed.name) continue;
+			const key = ingredientKey(e.parsed.name, e.parsed.unit);
+			vias.set(key, (vias.get(key) ?? new Set()).add(e.via));
+		}
+		const only = new Map<string, string>();
+		for (const [key, set] of vias) {
+			const [via] = set;
+			if (set.size === 1 && via) only.set(key, via);
+		}
+		return only;
+	});
 	const selectedCount = $derived(lines.filter((l) => selected[l.key]).length);
 	const scaleChanged = $derived(onList !== null && onList.scale !== scale);
 
 	function open(): void {
 		// On the list already: preselect what is there. Otherwise everything but
-		// the pantry staples.
+		// the staples.
 		const onListKeys = new Set(onList?.keys ?? []);
-		selected = Object.fromEntries(lines.map((l) => [l.key, onList ? onListKeys.has(l.key) : !pantry.has(l.key)]));
+		selected = Object.fromEntries(lines.map((l) => [l.key, onList ? onListKeys.has(l.key) : !staples.has(l.key)]));
 		errorMessage = '';
 		dialog?.showModal();
 	}
@@ -98,7 +113,8 @@
 							<input type="checkbox" bind:checked={selected[line.key]} />
 							<span class="name" lang={recipe.locale}>{capitalizeFirst(line.name)}</span>
 							{#if amount}<span class="amount" lang={recipe.locale}>{amount}</span>{/if}
-							{#if pantry.has(line.key)}<span class="pantry" lang={currentLanguage()}>{t().addToList.pantry}</span>{/if}
+							{#if viaByKey.has(line.key)}<span class="badge" lang={currentLanguage()}>{t().addToList.fromRecipe(viaByKey.get(line.key)!)}</span>{/if}
+							{#if staples.has(line.key)}<span class="badge" lang={currentLanguage()}>{t().addToList.staple}</span>{/if}
 						</label>
 					</li>
 				{/each}
@@ -236,7 +252,7 @@
 		white-space: nowrap;
 	}
 
-	.pantry {
+	.badge {
 		padding: 0.05rem 0.5rem;
 		border: 1px solid var(--border);
 		border-radius: 999px;

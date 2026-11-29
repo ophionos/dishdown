@@ -66,8 +66,11 @@ URL, PWA label). Use "Dishdown: Redom Kitchen" only for display. "Redom" is *(Re
   recipes/**/*.md   the source of truth, one recipe per file
   images/           recipe images, cook photos (cooked/), imported images (imported/)
   trash/            deleted notes, as trash/<time>/<path>
+  pantry.md         what the household has (#33), editable in any Markdown editor
   dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares,
                     access tokens
+  nutrition/        nutrition tables (<id>.json, #44) and mapping.json (confirmed
+                    matches and the user's gram weights)
 ```
 
 One volume (`/data`) is the full backup.
@@ -86,6 +89,16 @@ One volume (`/data`) is the full backup.
   recipe line, a planned meal's line, or a manual item), and core derives the list on
   every read. The plugin stored quantities and subtracted them on removal, and that
   deleted `sal q.b.` when one of two recipes went.
+- **The pantry is a note, applied when the list is read** (#33). `pantry.md` sits outside
+  `recipes/`, so the recipe index never reads it. Its list items have the ingredient line
+  shape and are parsed with the configured locale; headings only group them. Core's
+  `applyPantry` matches by the name part of the grocery key: a line with no amount covers
+  the item, an amount is subtracted when the units convert (metric mass and volume only),
+  and otherwise the item is covered with a warning. Nothing about the pantry is stored on
+  the list; only "buy anyway" is a row per key in SQLite, pruned with the check-offs. The
+  app adds and removes one line at a time under "Writes to notes". A watch on the data
+  folder, filtered to the file name, picks up outside edits; it is not recursive, because
+  the database lives in the same folder.
 - **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the
   safety net.
 
@@ -164,6 +177,16 @@ Each rule was found through a wrong-amount bug. Each has tests; keep them.
   made from the unscaled name, so a scale never splits an item; the list's name shows the
   scaled amount, and merged rows add up their second amounts when the rest of the name is
   the same.
+- **A recipe reference is a whole-name wiki-link with no unit** (#36). `[[X]]` is one
+  batch, `*½* [[X]]` half of one; the parser sets `recipeRef` and leaves the name and
+  key as they were. A unit needs a yield the notes do not have, so `*150 g* [[X]]` stays
+  a normal line. Core expands references with a resolver the caller gives
+  (`expandRecipeRefs`): a sub-recipe is one batch as written (its multiplier is not
+  applied), the batches multiply down the chain, and the depth limit is 4. A target that
+  does not resolve to exactly one note (by path, else by unique file name; no title
+  fallback), or a note already on the path, keeps the line. Expanded rows are stored as
+  rows of the parent contribution. A share view never expands, so it does not show the
+  contents of other notes.
 - **Grocery categories match whole words** on folded text (no accents, no hyphens), with
   plurals. Never substrings: `alecrim` once matched "ale" and went to Alcohol.
 - **CRLF.** 26 of the 71 corpus notes are CRLF. Every parser and writer fixture set has a
@@ -191,6 +214,51 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   that holds one. A note renamed outside Dishdown is followed when exactly one
   unreferenced note has the missing note's SHA-256. Nothing is matched by title.
 
+## Nutrition estimates
+
+Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:convert`.
+
+- **One nutrient definition for every source.** Energy is always recalculated from the
+  macros with the EU 1169/2011 factors (4 carbohydrate, 4 protein, 9 fat, 2 fibre), never
+  read from the table. Carbohydrate is available carbohydrate (USDA: 1005 − 1079, not
+  below 0). Protein is N × 6.25 (CIQUAL: the "crude" column, not the Jones factors). Salt
+  is given, else sodium × 2.5. Alcohol, polyols and organic acids are not counted, so
+  drinks with alcohol read low.
+- **Unknown is not zero.** `-`, an empty cell and a missing USDA row are null; `traces`
+  and `< x` are 0. An estimate counts only lines with an amount, grams and a food; it
+  lists every other line, and names the nutrients that a counted line does not have.
+- **Shipped and converter-only sources, because of the licences.** USDA SR Legacy (CC0) is
+  shipped as `apps/web/src/lib/server/nutrition/data/usda-sr.json`, made by the converter
+  from a pinned file (`SOURCES.md` has the checksums). INSA is "all rights reserved":
+  converter only, on the user's own download, and its attribution line with the version
+  is shown wherever its data is shown. CIQUAL (CC BY 4.0 on Zenodo) is converter only
+  until its licence is confirmed on an official ANSES page.
+- **Tables are loaded only for an estimate or a search**, never at startup: SR Legacy is
+  about 1.7 MB, and the memory target is 100 MiB idle. A parsed table is kept, and all
+  kept tables are dropped 10 minutes after the last use (one unref'd timer). /settings
+  reads each file once and keeps only a small summary (title, version, food count) by
+  path, size and mtime. The shipped file is read with `fs`, never imported: a module
+  import never unloads. In the build, a Vite plugin copies it to
+  `build/server/nutrition/` and points its URL there.
+- **Storage.** Every `<data>/nutrition/<id>.json` (id `[a-z0-9][a-z0-9-]{0,39}`) except
+  `mapping.json` is a table. A data-folder file with the id of a shipped table is used in
+  its place; one that does not validate is not loaded, is listed on /settings with its
+  reason, and the shipped table is used. `mapping.json` holds at most one food per
+  (key, source), by the name part of the grocery key, and the user's gram weights. It is
+  written like a note (one queue, read again inside the turn, temp file and rename); a
+  file that does not validate is never overwritten, and an estimate then uses no matches
+  and no user weights. The source order is the `app_setting` `nutrition.sources`, a JSON
+  array of the enabled ids; unset, every table is enabled in the order insa, ciqual,
+  usda-sr, then the rest by id.
+- **Match resolution.** A key uses the first enabled source, in order, for which
+  mapping.json has a food for that key and the table still has that food id. Nothing is
+  matched without the user: the estimate proposes candidates by name, and the user
+  confirms one. The estimate is never written to a note; the edit form's normal save
+  writes the values the user takes.
+- **The converter calls core.** The script only reads, unzips and writes; the readers and
+  the normalisers are in core with their tests. Node loads them by type stripping, so the
+  files in `nutrition/` import each other with a `.ts` extension.
+
 ## Authentication
 
 One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
@@ -214,10 +282,20 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   modes, also in `header` mode without a trusted proxy: the token is the credential. The
   check is in the one `handle`. A token opens only its own scope: `plan:feed` opens only
   `/feed/<token>.ics` (the token is in the path, stored plain so `/settings` can show the
-  address again), and `api` (#40) only the API (`Authorization: Bearer`, stored as a
-  SHA-256, shown once). Every token is found by its SHA-256. An unknown, revoked or
-  wrong-scope token on `/feed/` gets a 404. Revoke deletes the row. The service worker
-  never handles `/feed/`.
+  address again), and `api` only `/api/v1/` and `/mcp` (`Authorization: Bearer`, stored
+  as a SHA-256, shown once). Every token is found by its SHA-256. An unknown, revoked or
+  wrong-scope token on `/feed/` gets a 404, and on an API path a 401. Revoke deletes the
+  row. The service worker never handles `/feed/`, `/api/v1/` or `/mcp`.
+- **`/api/v1/` and `/mcp` take only an `api` token,** in every mode, also in `none`. A
+  login or a proxy header does not open them, so a page on another site cannot use a
+  browser's session against them. A change made with a token records the token name as
+  the user id. The internal `/api/...` routes stay for the app's own pages.
+- **The API is a contract** (`docs/api.md`). The REST routes and the MCP tools call the
+  same functions (`lib/server/api-v1.ts`), never each other over HTTP. A breaking change
+  needs a new version path.
+- **MCP is hand-written** (`lib/server/mcp.ts`): stateless Streamable HTTP, JSON answers,
+  tools only. The MCP SDK with zod added about 25 MB of resident memory in a measurement
+  (#40), a quarter of the idle target.
 - **Check-offs and cook history keep a user id** when the mode has one.
 - **One household.** Multiple households and `oidc` are not built.
 

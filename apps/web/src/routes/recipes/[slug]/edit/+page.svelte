@@ -4,6 +4,7 @@
 	import { beforeNavigate, goto, invalidate } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
+	import NutritionEstimate from '#lib/components/NutritionEstimate.svelte';
 	import TagInput from '#lib/components/TagInput.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
@@ -57,6 +58,14 @@
 			fatProperty: t().recipeForm.fat,
 			carbsProperty: t().recipeForm.carbs
 		})[key];
+
+	/** "Use these values" of the nutrition estimate (#44): fills the fields; the normal save writes them. */
+	function useEstimate(values: Partial<Record<(typeof NUTRITION_KEYS)[number], string>>): void {
+		for (const k of NUTRITION_KEYS) {
+			const v = values[k];
+			if (v !== undefined) form.nutrition[k] = v;
+		}
+	}
 
 	function sectionHint(section: LoadedSection, name: 'ingredients' | 'steps'): string {
 		if (section.status === 'ineligible') return t().editor.sectionIneligible;
@@ -268,6 +277,7 @@
 					{/each}
 				</div>
 				{#if !nutritionOk}<p class="hint" role="alert">{t().editor.nutritionNumber}</p>{/if}
+				<NutritionEstimate path={data.path} onuse={useEstimate} />
 			</details>
 		</div>
 	{:else}

@@ -39,6 +39,8 @@ export const ERROR_CODES = [
 	// Shopping list.
 	'itemNameMissing',
 	'undoExpired',
+	// pantry.md (#33): the line is in a code block, or the note ends in one.
+	'pantryFenced',
 	// Suggester modes.
 	'modeUnknown',
 	'builtInModeDelete',
@@ -49,6 +51,10 @@ export const ERROR_CODES = [
 	// Access tokens (the calendar feed, the API).
 	'tooManyTokens',
 	'tokenGone',
+	// Nutrition estimates (#44). `source` is a table id, `id` a food id of that table.
+	'nutritionSourceUnknown',
+	'nutritionFoodUnknown',
+	'nutritionMappingInvalid',
 	// Import from a web address or text.
 	'importUrlMissing',
 	'importTextMissing',
@@ -65,10 +71,16 @@ export const ERROR_CODES = [
 	'fetchTooLarge',
 	'fetchTimeout',
 	'fetchFailed',
+	// AI import (#43). `host` is the configured endpoint's host; never the key.
+	'aiOff',
+	'aiUnavailable',
+	'aiTimeout',
+	'aiInvalid',
 	// Import warnings (the `warning` of an ImportResponse, not an error).
 	'importEmpty',
 	'importTiktokShort',
 	'importTextFallback',
+	'aiCheck',
 	// Made on the client or by the service worker.
 	'offline',
 	'noAnswer',

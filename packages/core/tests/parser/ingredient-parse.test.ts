@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { parseIngredientLine, consumeUnit, type IngredientParserOptions } from "../../src/parser/ingredient-parse";
 import { BASE_LOCALE_ID } from "../../src/parser/locales";
+import { ingredientKey } from "../../src/parser/ingredient-clean";
 
 // Dishdown: the locale is required, so the tests that relied on the plugin's
 // English default pass the base locale explicitly.
@@ -227,5 +228,69 @@ describe("parseIngredientLine on a line from a CRLF note", () => {
 			quantity: 2, unit: "dente", name: "alho", note: null, tags: [], raw: "- *2* dentes de alho\r",
 		});
 		expect(parseIngredientLine("- Sal q.b. #tempero\r", PT)).toMatchObject({ unit: "", name: "sal", note: "q.b.", tags: ["tempero"] });
+	});
+});
+
+// Dishdown (#36): an ingredient whose name is one wiki-link is a reference to
+// another recipe. No amount is one batch; a bare number is that many batches.
+// A unit (mass, volume, a count noun) needs a yield the notes do not have, so
+// that line stays a normal ingredient.
+describe("parseIngredientLine: recipe references", () => {
+	const PT: IngredientParserOptions = { locale: "pt-PT" };
+	const ref = (line: string) => parseIngredientLine(line, PT)?.recipeRef;
+
+	it("reads a bare wiki-link as one batch", () => {
+		expect(ref("- [[Molho holandês]]")).toEqual({ target: "Molho holandês", batches: 1 });
+	});
+
+	it("reads a bare number as that many batches", () => {
+		expect(ref("- *½* [[Molho holandês]]")).toEqual({ target: "Molho holandês", batches: 0.5 });
+		expect(ref("- *2* [[Molho holandês]]")).toEqual({ target: "Molho holandês", batches: 2 });
+		expect(ref("- 1,5 [[Molho holandês]]")).toEqual({ target: "Molho holandês", batches: 1.5 });
+	});
+
+	it("takes the upper bound of a range, as every list amount does", () => {
+		expect(ref("- *1-2* [[Molho holandês]]")).toEqual({ target: "Molho holandês", batches: 2 });
+	});
+
+	it("keeps the target of an alias, a path and a heading link", () => {
+		expect(ref("- *2* [[Molho holandês|molho]]")).toEqual({ target: "Molho holandês", batches: 2 });
+		expect(ref("- [[Molhos/Molho holandês]]")).toEqual({ target: "Molhos/Molho holandês", batches: 1 });
+		expect(ref("- [[Molho holandês#Passos]]")).toEqual({ target: "Molho holandês", batches: 1 });
+	});
+
+	it("keeps a note in parentheses as the note", () => {
+		const p = parseIngredientLine("- [[Molho holandês]] (caseiro)", PT);
+		expect(p?.recipeRef).toEqual({ target: "Molho holandês", batches: 1 });
+		expect(p?.note).toBe("caseiro");
+	});
+
+	it("does not make a reference of a line with a unit", () => {
+		const p = parseIngredientLine("- *150 g* [[Molho holandês]]", PT);
+		expect(p?.unit).toBe("g");
+		expect(p?.quantity).toBe(150);
+		expect(p?.recipeRef).toBeUndefined();
+	});
+
+	it("does not make a reference of a link inside other text, an embed or a zero amount", () => {
+		expect(ref("- [[Molho holandês]] ou natas")).toBeUndefined();
+		expect(ref("- Natas ou [[Molho holandês]]")).toBeUndefined();
+		expect(ref("- ![[molho.jpg]]")).toBeUndefined();
+		expect(ref("- *0* [[Molho holandês]]")).toBeUndefined();
+		expect(ref("- [Molho](molho.md)")).toBeUndefined();
+	});
+
+	it("leaves the field off a plain ingredient", () => {
+		expect(parseIngredientLine("- *2* ovos", PT)).not.toHaveProperty("recipeRef");
+	});
+
+	it("keeps the grocery key of a reference line as it was", () => {
+		const p = parseIngredientLine("- *150 g* [[Molho holandês|molho]]", PT)!;
+		expect(ingredientKey(p.name, p.unit)).toBe("molho|g");
+	});
+
+	it("reads a reference from a CRLF note", () => {
+		expect(ref("- *½* [[Molho holandês]]\r")).toEqual({ target: "Molho holandês", batches: 0.5 });
+		expect(ref("- [[Molho holandês|molho]]\r")).toEqual({ target: "Molho holandês", batches: 1 });
 	});
 });

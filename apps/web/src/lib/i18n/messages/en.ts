@@ -22,6 +22,7 @@ import type { FilterableType, ScoringDirection } from '@dishdown/core';
 import { plural } from '../plural.ts';
 import editor from './en-editor.ts';
 import errors from './en-errors.ts';
+import nutrition from './en-nutrition.ts';
 import planner from './en-planner.ts';
 import recipe from './en-recipe.ts';
 
@@ -30,6 +31,8 @@ const en = {
 	...recipe,
 	...planner,
 	...editor,
+	// Nutrition estimates (#44).
+	...nutrition,
 	// Phase C: the text of the server's and the client's error codes.
 	...errors,
 	nav: {
@@ -174,7 +177,23 @@ const en = {
 		feedNone: 'No calendar addresses yet.',
 		feedSubscribe: 'Subscribe',
 		feedAddress: (name: string) => `Calendar address: ${name}`,
-		feedRevoke: (name: string) => `Revoke ${name}`
+		feedRevoke: (name: string) => `Revoke ${name}`,
+		api: 'API tokens',
+		apiIntro:
+			'A token lets another program, such as Home Assistant or an AI assistant through MCP, read and change the shopping list and read the meal plan. Revoke a token you no longer use.',
+		apiName: 'Name of the token',
+		apiNameDefault: 'API token',
+		apiCreate: 'Create token',
+		apiNone: 'No API tokens yet.',
+		apiNewTitle: 'New token',
+		apiShownOnce: 'Copy this token now. It is not shown again.',
+		apiTokenLabel: 'The new token',
+		apiUsage: 'API address',
+		apiHeader: 'Header',
+		apiMcp: 'MCP address',
+		apiDone: 'Done',
+		apiCreated: (date: string) => `Created ${date}`,
+		apiRevoke: (name: string) => `Revoke ${name}`
 	},
 	modes: {
 		name: 'Name',

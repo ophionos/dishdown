@@ -8,9 +8,11 @@
 		formatPlanDate,
 		groupGroceryItems
 	} from '@dishdown/core';
-	import type { GroceryListData, ListOp } from '#lib/grocery-types.ts';
+	import type { GroceryListData, ListAnswer, ListOp, PantryChoice } from '#lib/grocery-types.ts';
 	import {
 		GROUPING_STORAGE_KEY,
+		isPantryCovered,
+		itemsToBuy,
 		ListRequestError,
 		parseGrouping,
 		postListOp,
@@ -64,11 +66,17 @@
 	let flushing = $state(false);
 
 	const status = $derived(reachable ? live : 'offline');
-	const remaining = $derived(list.items.filter((i) => !i.checked).length);
-	const checkedCount = $derived(list.items.length - remaining);
+	// The pantry (#33): covered items leave the aisles for their own group; a
+	// partly covered item stays with the amount left to buy.
+	const toBuy = $derived(itemsToBuy(list.items));
+	const inPantry = $derived(list.items.filter(isPantryCovered));
+	const remaining = $derived(toBuy.filter((i) => !i.checked).length);
+	const checkedCount = $derived(toBuy.length - remaining);
 	const groups = $derived(
-		groupGroceryItems(list.items, grouping, list.locale).map((g) => ({ ...g, items: uncheckedFirst(g.items) }))
+		groupGroceryItems(toBuy, grouping, list.locale).map((g) => ({ ...g, items: uncheckedFirst(g.items) }))
 	);
+	// A "Remove from pantry" that matched several pantry.md lines: the page asks which.
+	let pantryAsk = $state<{ key: string; name: string; choices: PantryChoice[] } | null>(null);
 
 	// Requests can finish out of order. Only the newest one's answer replaces the
 	// server list; an older answer would undo a newer change.
@@ -151,8 +159,8 @@
 		if (ok || reachable) closeUndo();
 	}
 
-	/** `key`: the retry key of an add; settled once the server answered. */
-	async function run(op: ListOp, key?: RetryKey): Promise<boolean> {
+	/** `key`: the retry key of an add; settled once the server answered. The answer, or null when it failed. */
+	async function run(op: ListOp, key?: RetryKey): Promise<ListAnswer | null> {
 		errorMessage = '';
 		// Send saved check-offs first, so "Remove checked" and "Uncheck all" see them.
 		await flush();
@@ -165,19 +173,26 @@
 			if (seq === requestSeq) posted = next;
 			reachable = true;
 			if (next.undo && removed) offerUndo(next.undo, removed);
-			return true;
+			return next;
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
 				// No answer: the server may have applied it. A retry keeps the id.
 				reachable = false;
 				errorMessage = t().list.offlineAction;
-				return false;
+				return null;
 			}
 			key?.settle();
 			errorMessage = errorText(currentLanguage(), e);
 			await invalidate('dishdown:list');
-			return false;
+			return null;
 		}
+	}
+
+	/** "Remove from pantry". Several matching pantry.md lines: the answer lists them and the page asks. */
+	async function removeFromPantry(key: string, name: string, line?: PantryChoice): Promise<void> {
+		pantryAsk = null;
+		const answer = await run(line ? { op: 'pantryRemove', key, line } : { op: 'pantryRemove', key });
+		if (answer?.pantryChoices?.length) pantryAsk = { key, name, choices: answer.pantryChoices };
 	}
 
 	function setChecked(key: string, checked: boolean): void {
@@ -247,7 +262,7 @@
 	}
 
 	async function copyList(): Promise<void> {
-		const text = exportGroceryList(list.items, 'grouped', { locale: list.locale, includeChecked: false });
+		const text = exportGroceryList(toBuy, 'grouped', { locale: list.locale, includeChecked: false });
 		try {
 			await navigator.clipboard.writeText(text);
 			copied = true;
@@ -451,11 +466,40 @@
 								<span class="text">
 									<span class="name" lang={list.locale}>{capitalizeFirst(item.name)}</span>
 									{#if amount}<span class="amount" lang={list.locale}>{amount}</span>{/if}
+									{#if item.pantry?.buyAnyway}
+										<span class="badge">{t().list.inPantry}</span>
+									{:else if item.pantry?.state === 'partial'}
+										<span class="badge">{t().list.partInPantry}</span>
+									{/if}
+									{#if item.pantry?.unitWarning && !item.pantry.buyAnyway}
+										<span class="badge warn">{t().list.unitsDiffer}</span>
+									{/if}
 									{#if grouping === 'category'}
 										<span class="sources">{itemSourceText(item)}</span>
 									{/if}
 								</span>
 							</label>
+							{#if !item.pantry}
+								<button
+									type="button"
+									class="icon-btn row-action"
+									aria-label={t().list.addToPantryItem(item.name)}
+									title={t().list.addToPantry}
+									onclick={() => run({ op: 'pantryAdd', key: item.key })}
+								>
+									<Icon name="jar" />
+								</button>
+							{:else if item.pantry.buyAnyway}
+								<button
+									type="button"
+									class="icon-btn row-action"
+									aria-label={t().list.backToPantryItem(item.name)}
+									title={t().list.backToPantry}
+									onclick={() => run({ op: 'buyAnyway', key: item.key, on: false })}
+								>
+									<Icon name="jar" />
+								</button>
+							{/if}
 							<button
 								type="button"
 								class="icon-btn remove"
@@ -470,6 +514,48 @@
 				</ul>
 			</section>
 		{/each}
+
+		{#if inPantry.length > 0}
+			<details class="group pantry">
+				<summary>{t().list.inPantryGroup(inPantry.length)}</summary>
+				{#if pantryAsk}
+					{@const ask = pantryAsk}
+					<div class="pantry-ask" role="group" aria-labelledby="pantry-ask-title">
+						<p id="pantry-ask-title">{t().list.pantryWhich(capitalizeFirst(ask.name))}</p>
+						<ul>
+							{#each ask.choices as choice (choice.index)}
+								<li>
+									<button type="button" class="btn choice" lang={list.locale} onclick={() => removeFromPantry(ask.key, ask.name, choice)}>
+										{choice.text}
+									</button>
+								</li>
+							{/each}
+						</ul>
+						<button type="button" class="link-btn" onclick={() => (pantryAsk = null)}>{t().common.cancel}</button>
+					</div>
+				{/if}
+				<ul>
+					{#each inPantry as item (item.key)}
+						{@const amount = formatGroceryAmount(item.quantity, item.unit, list.locale)}
+						<li class="pantry-row">
+							<span class="text">
+								<span class="name" lang={list.locale}>{capitalizeFirst(item.name)}</span>
+								{#if amount}<span class="amount" lang={list.locale}>{amount}</span>{/if}
+								{#if item.pantry?.unitWarning}<span class="badge warn">{t().list.unitsDiffer}</span>{/if}
+							</span>
+							<span class="pantry-actions">
+								<button type="button" class="link-btn" onclick={() => run({ op: 'buyAnyway', key: item.key, on: true })}>
+									{t().list.buyAnyway}
+								</button>
+								<button type="button" class="link-btn" onclick={() => removeFromPantry(item.key, item.name)}>
+									{t().list.removeFromPantry}
+								</button>
+							</span>
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
 	{:else}
 		<div class="empty">
 			<Icon name="cart" />
@@ -801,6 +887,93 @@
 	.remove:hover {
 		color: var(--done);
 		background: var(--done-soft);
+	}
+
+	/* The pantry (#33). */
+	.row-action {
+		width: 2.25rem;
+		height: 2.25rem;
+		flex: none;
+		border-color: transparent;
+		background: none;
+		color: var(--text-muted);
+	}
+
+	.row-action:hover {
+		color: var(--accent);
+		background: var(--accent-soft);
+	}
+
+	.badge {
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		font-size: 0.75rem;
+		font-weight: 600;
+		background: var(--herb-soft);
+		color: var(--herb);
+		white-space: nowrap;
+	}
+
+	.badge.warn {
+		background: var(--warn-soft);
+		color: var(--warn);
+	}
+
+	.pantry summary {
+		padding: 0.7rem 1rem 0.5rem;
+		font-size: 0.8rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text-muted);
+		background: var(--surface-2);
+		cursor: pointer;
+	}
+
+	.pantry-row {
+		flex-wrap: wrap;
+		padding: 0.6rem 0.5rem 0.6rem 1rem;
+	}
+
+	.pantry-row .text {
+		flex: 1 1 12rem;
+	}
+
+	.pantry-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+	}
+
+	.pantry-ask {
+		padding: 0.75rem 1rem;
+		border-top: 1px solid var(--border);
+		background: var(--warn-soft);
+	}
+
+	.pantry-ask p {
+		margin: 0 0 0.5rem;
+		font-weight: 550;
+	}
+
+	.pantry-ask ul {
+		display: grid;
+		gap: 0.4rem;
+		margin-bottom: 0.4rem;
+	}
+
+	.pantry-ask li {
+		border-top: 0;
+		padding: 0;
+	}
+
+	.choice {
+		max-width: 100%;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
 	.empty {

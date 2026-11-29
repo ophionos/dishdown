@@ -44,3 +44,39 @@ describe('parseConfig', () => {
 		expect(() => parseConfig({ DISHDOWN_LANGUAGE: 'pt' })).toThrow(/DISHDOWN_LANGUAGE="pt".*en, pt-PT/);
 	});
 });
+
+describe('parseConfig: AI import (#43)', () => {
+	it('is off without DISHDOWN_AI_URL, also when the other two are set', () => {
+		expect(parseConfig({}).ai).toBeNull();
+		expect(parseConfig({ DISHDOWN_AI_URL: ' ' }).ai).toBeNull();
+		expect(parseConfig({ DISHDOWN_AI_MODEL: 'm', DISHDOWN_AI_KEY: 'k' }).ai).toBeNull();
+	});
+
+	it('is on with a URL and a model; the key is optional and the trailing slash goes', () => {
+		expect(parseConfig({ DISHDOWN_AI_URL: 'http://192.168.1.20:1234/v1/', DISHDOWN_AI_MODEL: ' gemma ' }).ai).toEqual({
+			url: 'http://192.168.1.20:1234/v1',
+			model: 'gemma',
+			key: null
+		});
+		expect(parseConfig({ DISHDOWN_AI_URL: 'https://api.example.com/v1', DISHDOWN_AI_MODEL: 'm', DISHDOWN_AI_KEY: ' sk-1 ' }).ai).toEqual({
+			url: 'https://api.example.com/v1',
+			model: 'm',
+			key: 'sk-1'
+		});
+		expect(parseConfig({ DISHDOWN_AI_URL: 'http://h/v1', DISHDOWN_AI_MODEL: 'm', DISHDOWN_AI_KEY: '' }).ai?.key).toBeNull();
+	});
+
+	it('fails fast on a URL without a model', () => {
+		expect(() => parseConfig({ DISHDOWN_AI_URL: 'http://h/v1' })).toThrow(ConfigError);
+		expect(() => parseConfig({ DISHDOWN_AI_URL: 'http://h/v1', DISHDOWN_AI_MODEL: ' ' })).toThrow(/DISHDOWN_AI_MODEL/);
+	});
+
+	it('fails fast on a URL that is not http or https, and never names the key', () => {
+		for (const url of ['ftp://h/v1', 'localhost:1234/v1', 'not a url']) {
+			expect(() => parseConfig({ DISHDOWN_AI_URL: url, DISHDOWN_AI_MODEL: 'm' })).toThrow(ConfigError);
+			expect(() => parseConfig({ DISHDOWN_AI_URL: url, DISHDOWN_AI_MODEL: 'm', DISHDOWN_AI_KEY: 'sk-secret' })).toThrow(
+				expect.objectContaining({ message: expect.not.stringContaining('sk-secret') })
+			);
+		}
+	});
+});

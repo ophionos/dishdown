@@ -7,10 +7,10 @@ import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
-/** The scopes this endpoint manages. `api` comes with #40. */
-const SCOPES: readonly TokenScope[] = ['plan:feed'];
+/** The scopes this endpoint manages: calendar feed addresses (#34) and API tokens (#40). */
+const SCOPES: readonly TokenScope[] = ['plan:feed', 'api'];
 
-/** The calendar feed tokens (AccessTokensData). */
+/** The calendar feed and API tokens (AccessTokensData). An `api` token's view has no token text. */
 export const GET: RequestHandler = async () => {
 	const { tokens } = await getApp();
 	return json({ tokens: SCOPES.flatMap((s) => tokens.all(s)) } satisfies AccessTokensData, { headers: NO_STORE });

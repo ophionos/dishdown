@@ -1,0 +1,200 @@
+# Dishdown API
+
+A small API for other programs: a Home Assistant to-do list, a voice assistant, or an AI
+assistant through MCP. It reads and changes the shopping list and reads the meal plan.
+
+- REST: `https://<your-dishdown>/api/v1/...`
+- MCP (Streamable HTTP): `https://<your-dishdown>/mcp`
+
+Version 1 does not change in a way that breaks a client. A breaking change gets a new
+version path.
+
+## Tokens
+
+Create a token on **Settings → API tokens**. The token is shown once; Dishdown keeps only
+a hash of it. Revoke a token there to stop it at once.
+
+Send the token on every request:
+
+```
+Authorization: Bearer <token>
+```
+
+- Only an API token opens `/api/v1/` and `/mcp`, in every `DISHDOWN_AUTH` mode. A
+  password or a proxy login does not open them, and a calendar feed address does not
+  either.
+- A missing, unknown or revoked token gets `401` with `WWW-Authenticate: Bearer`.
+- A change made with a token records the token's name as the user, for example "checked
+  by Home Assistant".
+- The token is a password: use HTTPS, and give each program its own token.
+
+## Errors
+
+An error is JSON with an English message:
+
+```json
+{ "message": "No item on the list has this key." }
+```
+
+| Status | When |
+| --- | --- |
+| 400 | The body or a parameter is not valid. |
+| 401 | No valid API token. |
+| 404 | The item is not on the list. |
+
+## Shopping list
+
+### `GET /api/v1/list`
+
+```json
+{
+  "locale": "pt-PT",
+  "revision": 12,
+  "items": [
+    {
+      "key": "batatas|kg",
+      "name": "Batatas",
+      "amount": "2 kg",
+      "text": "2 kg batatas",
+      "quantity": 2,
+      "unit": "kg",
+      "category": "Frutas e legumes",
+      "checked": false,
+      "checkedBy": null,
+      "recipes": ["Sopa de legumes"],
+      "covered": false,
+      "toBuyQuantity": 1.5,
+      "toBuyAmount": "1,5 kg",
+      "pantryUnitWarning": false
+    }
+  ]
+}
+```
+
+- One item per grocery: the same item from two recipes and a typed line is one item with
+  the amounts added.
+- `key` identifies the item for a check-off. Treat it as an opaque string.
+- `text` is one line for a to-do list. `amount` and `text` use the household's locale.
+- `checkedBy` is a user id or a token name, or null.
+- `recipes` is empty for an item typed on the list.
+- The pantry (`pantry.md` in the data folder) does not remove items from the answer. Every
+  item is returned, with these fields:
+  - `covered` is true when the pantry has the item, so it is not to buy. It is false when
+    a household member chose "Buy anyway" for the item.
+  - `toBuyQuantity` and `toBuyAmount` are set when the pantry has part of the item: the
+    amount that is left to buy, in `unit`. `toBuyAmount` uses the household's locale, as
+    `amount`. Otherwise they are `null` and `""`.
+  - `pantryUnitWarning` is true when the pantry has the item in a unit that does not
+    convert to `unit`, so nothing was subtracted.
+
+### `POST /api/v1/list/items`
+
+Adds one item, written as a person types it on the list, in the household's language.
+
+```json
+{ "text": "2 kg batatas", "requestId": "optional-16-to-64-chars" }
+```
+
+Answers `201` with the list. With a `requestId` (16 to 64 letters, digits, `-` or `_`), a
+retry of the same add is applied once.
+
+### `POST /api/v1/list/check`
+
+Checks off or unchecks an item. It sets a state, so a repeated call is harmless.
+
+```json
+{ "key": "batatas|kg", "checked": true }
+```
+
+Answers `200` with the list, or `404` when no item has the key.
+
+## Meal plan
+
+### `GET /api/v1/plan?from=YYYY-MM-DD&to=YYYY-MM-DD`
+
+The dated meals of a range, both days included, at most 92 days. Without `from` and `to`:
+today and the next 6 days, in the server's time zone. Meals not yet given a day are not
+included.
+
+```json
+{
+  "locale": "pt-PT",
+  "from": "2026-11-29",
+  "to": "2026-12-05",
+  "mealTypes": [{ "id": 1, "name": "Almoço" }],
+  "meals": [
+    {
+      "id": 7,
+      "date": "2026-11-29",
+      "mealType": "Almoço",
+      "title": "Sopa de legumes",
+      "recipe": {
+        "title": "Sopa de legumes",
+        "slug": "sopa-de-legumes",
+        "url": "https://food.example/recipes/sopa-de-legumes"
+      },
+      "leftovers": false,
+      "time": { "start": "13:00", "end": "14:30" },
+      "away": false,
+      "servingsScale": 1,
+      "onList": true
+    }
+  ]
+}
+```
+
+- `recipe` is null for a custom meal (a label only). `recipe.url` is null when the note is
+  gone.
+- `time` is the day's time window for the meal type, or null. `away` is true when that
+  window is "not at home".
+- `leftovers` is true for Redom leftovers of an earlier meal.
+
+## MCP
+
+`/mcp` speaks MCP over Streamable HTTP, protocol versions `2025-06-18` and `2025-03-26`,
+with tools only. It is stateless: no session id, and every POST answers with one JSON
+message (no event stream). `GET` and `DELETE` answer `405`.
+
+| Tool | Does |
+| --- | --- |
+| `get_shopping_list` | The list, as `GET /api/v1/list`. |
+| `add_shopping_item` | `{ "text" }`, as `POST /api/v1/list/items`. |
+| `check_shopping_item` | `{ "key", "checked" }`, as `POST /api/v1/list/check`. |
+| `get_meal_plan` | `{ "from"?, "to"? }`, as `GET /api/v1/plan`. |
+
+Each result has the JSON answer as `structuredContent` and as text. A refused call is a
+result with `isError: true` and the message.
+
+A client configuration, for a client that supports remote servers with a header:
+
+```json
+{
+  "mcpServers": {
+    "dishdown": {
+      "type": "http",
+      "url": "https://food.example/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+## Home Assistant
+
+Dishdown ships no Home Assistant integration. The REST API fits the
+[RESTful](https://www.home-assistant.io/integrations/rest/) sensor and
+[RESTful Command](https://www.home-assistant.io/integrations/rest_command/) integrations.
+For example, a command that adds an item:
+
+```yaml
+rest_command:
+  dishdown_add:
+    url: "https://food.example/api/v1/list/items"
+    method: POST
+    headers:
+      Authorization: !secret dishdown_token
+    content_type: "application/json"
+    payload: '{"text": "{{ text }}"}'
+```
+
+Put `Bearer <token>` in `secrets.yaml` as `dishdown_token`.

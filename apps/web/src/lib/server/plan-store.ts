@@ -99,7 +99,7 @@ export class PlanStore {
 		grocery.subscribe(() => this.notifyChanged());
 	}
 
-	private get locale(): string {
+	get locale(): string {
 		return this.settings.recipeLocale;
 	}
 
@@ -187,10 +187,15 @@ export class PlanStore {
 
 	/** The dated meals from `from` on, with the windows of those days, for the calendar feed (#34). */
 	since(from: string): { mealTypes: PlanMealType[]; entries: PlanEntryView[]; windows: (PlanWindowView & { date: string })[] } {
+		return this.range(from, '9999-12-31');
+	}
+
+	/** The dated meals from `from` to `to` (both included), with the windows of those days, for the API (#40). */
+	range(from: string, to: string): { mealTypes: PlanMealType[]; entries: PlanEntryView[]; windows: (PlanWindowView & { date: string })[] } {
 		const rows = this.db
-			.prepare('SELECT * FROM plan_entry WHERE date >= ? ORDER BY date, position, id')
-			.all(from) as unknown as EntryRow[];
-		const windows = this.db.prepare('SELECT * FROM plan_window WHERE date >= ?').all(from) as unknown as WindowRow[];
+			.prepare('SELECT * FROM plan_entry WHERE date BETWEEN ? AND ? ORDER BY date, position, id')
+			.all(from, to) as unknown as EntryRow[];
+		const windows = this.db.prepare('SELECT * FROM plan_window WHERE date BETWEEN ? AND ?').all(from, to) as unknown as WindowRow[];
 		return {
 			mealTypes: this.mealTypes(),
 			entries: this.entryViews(rows),

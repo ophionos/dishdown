@@ -20,6 +20,10 @@
 		"build": "npm run build --workspaces --if-present",
 		"baselines": "npm run baselines -w @dishdown/core",
 		"start": "node apps/web/build",
-		"hash-password": "node apps/web/scripts/hash-password.mjs"
+		"hash-password": "node apps/web/scripts/hash-password.mjs",
+		"nutrition:convert": "node scripts/nutrition-convert.mjs"
+	},
+	"devDependencies": {
+		"fflate": "^0.8.3"
 	}
 }

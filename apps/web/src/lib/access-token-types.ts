@@ -36,6 +36,21 @@ export function isFeedPath(pathname: string): boolean {
 	return pathname.startsWith('/feed/');
 }
 
+/**
+ * Paths that only an `api` token opens (#40): the REST API below `/api/v1/` and the MCP
+ * endpoint. The session's auth (a password, a proxy header, or `none`) never opens them.
+ */
+export function isApiPath(pathname: string): boolean {
+	return pathname === '/api/v1' || pathname.startsWith('/api/v1/') || pathname === '/mcp';
+}
+
+const BEARER = /^Bearer +([A-Za-z0-9_-]{22}) *$/i;
+
+/** The token of an `Authorization: Bearer <token>` value, or null. */
+export function bearerToken(header: string | null): string | null {
+	return header === null ? null : (BEARER.exec(header)?.[1] ?? null);
+}
+
 export interface AccessTokenView {
 	id: number;
 	name: string;

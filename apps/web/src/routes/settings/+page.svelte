@@ -9,6 +9,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import FeedTokens from '#lib/components/FeedTokens.svelte';
+	import ApiTokens from '#lib/components/ApiTokens.svelte';
+	import NutritionSources from '#lib/components/NutritionSources.svelte';
 	import { applyTheme, themeChoice } from '#lib/client/theme.svelte.ts';
 	import { THEMES } from '#lib/theme.ts';
 	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
@@ -220,6 +222,18 @@
 		<h2 id="feed-title">{t().settings.feed}</h2>
 		<p class="intro">{t().settings.feedIntro}</p>
 		<FeedTokens tokens={data.feedTokens} />
+	</section>
+
+	<section aria-labelledby="api-title">
+		<h2 id="api-title">{t().settings.api}</h2>
+		<p class="intro">{t().settings.apiIntro}</p>
+		<ApiTokens tokens={data.apiTokens} />
+	</section>
+
+	<section aria-labelledby="nutrition-title">
+		<h2 id="nutrition-title">{t().nutritionSources.title}</h2>
+		<p class="intro">{t().nutritionSources.intro}</p>
+		<NutritionSources data={data.nutrition} />
 	</section>
 </div>
 

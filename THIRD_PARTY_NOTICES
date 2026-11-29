@@ -696,3 +696,21 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+--------------------------------------------------------------------------------
+USDA FoodData Central, SR Legacy
+--------------------------------------------------------------------------------
+
+Dishdown ships nutrient data converted from USDA FoodData Central, SR Legacy
+(April 2018, final release), in
+apps/web/src/lib/server/nutrition/data/usda-sr.json. The source file and the
+conversion are recorded in SOURCES.md in the same folder.
+
+  Source:    https://fdc.nal.usda.gov/
+  Licence:   Public domain, CC0 1.0 Universal (per data.gov). FoodData Central
+             asks to be cited as the source.
+  Citation:  U.S. Department of Agriculture, Agricultural Research Service.
+             FoodData Central, 2019. fdc.nal.usda.gov.
+
+The data was converted (selected nutrients, energy recalculated with the EU
+1169/2011 factors, available carbohydrate, salt from sodium).

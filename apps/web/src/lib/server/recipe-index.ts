@@ -44,6 +44,11 @@ export const consoleLogger: Logger = {
 	error: (m, e) => console.error(`[dishdown] ${m}`, e ?? '')
 };
 
+/** A link target or a path as a lookup key: trimmed, no ".md", NFC, lower case. */
+function linkKey(target: string): string {
+	return target.trim().replace(/\.md$/i, '').normalize('NFC').toLowerCase();
+}
+
 export class RecipeIndex {
 	private byPath = new Map<string, IndexedRecipe>();
 	private bySlugMap = new Map<string, IndexedRecipe>();
@@ -51,6 +56,8 @@ export class RecipeIndex {
 	private byTitle = new Map<string, IndexedRecipe[]>();
 	/** Lower-cased NFC path without ".md" -> recipe, for wikilinks by path. */
 	private byLinkPath = new Map<string, IndexedRecipe>();
+	/** Lower-cased NFC file name without ".md" -> every recipe with it, for recipe references. */
+	private byBasename = new Map<string, IndexedRecipe[]>();
 	/** Size and mtime of files that failed, so they are not retried until they change. */
 	private failedStamp = new Map<string, string>();
 	private running: Promise<SyncResult> | null = null;
@@ -85,14 +92,34 @@ export class RecipeIndex {
 	}
 
 	/**
-	 * The recipe a wikilink target names: "Arroz doce", "Sobremesas/Arroz doce",
-	 * with or without ".md", case-insensitive, like Obsidian. A bare name that
-	 * several recipes share resolves to the one with the shortest path.
+	 * The recipe a wikilink target names, for a link on a page: "Arroz doce",
+	 * "Sobremesas/Arroz doce", with or without ".md", case-insensitive, like
+	 * Obsidian. Tries the path, then a file name that one recipe has, then the
+	 * title; a bare name that several recipes share resolves to the one with
+	 * the shortest path.
 	 */
 	resolveWikilink(target: string): IndexedRecipe | null {
-		const key = target.trim().replace(/\.md$/i, '').normalize('NFC').toLowerCase();
+		const key = linkKey(target);
 		if (!key) return null;
-		return this.byLinkPath.get(key) ?? this.byTitle.get(key)?.[0] ?? null;
+		return this.byLinkPath.get(key) ?? this.uniqueByBasename(key) ?? this.byTitle.get(key)?.[0] ?? null;
+	}
+
+	/**
+	 * The recipe a recipe reference (#36) names. Stricter than `resolveWikilink`,
+	 * because it decides what goes on the shopping list: a target with a "/" is a
+	 * path; a bare name must be the file name of exactly one recipe. A missing
+	 * or ambiguous name gives null, and there is no title fallback.
+	 */
+	resolveRecipeRef(target: string): IndexedRecipe | null {
+		const key = linkKey(target);
+		if (!key) return null;
+		if (key.includes('/')) return this.byLinkPath.get(key) ?? null;
+		return this.uniqueByBasename(key);
+	}
+
+	private uniqueByBasename(key: string): IndexedRecipe | null {
+		const list = this.byBasename.get(key);
+		return list?.length === 1 ? list[0]! : null;
 	}
 
 	/** Runs after each sync that changed the recipes, before the sync's promise settles. */
@@ -189,12 +216,16 @@ export class RecipeIndex {
 		this.bySlugMap = new Map();
 		this.byTitle = new Map();
 		this.byLinkPath = new Map();
+		this.byBasename = new Map();
 		const ordered = [...this.byPath.values()].sort((a, b) => a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
 		for (const recipe of ordered) {
 			recipe.slug = slugs.get(recipe.path)!;
 			this.bySlugMap.set(recipe.slug, recipe);
-			this.byLinkPath.set(recipe.path.replace(/\.md$/i, '').normalize('NFC').toLowerCase(), recipe);
-			const titleKey = recipe.title.toLowerCase();
+			const pathKey = linkKey(recipe.path);
+			this.byLinkPath.set(pathKey, recipe);
+			const baseKey = pathKey.slice(pathKey.lastIndexOf('/') + 1);
+			this.byBasename.set(baseKey, [...(this.byBasename.get(baseKey) ?? []), recipe]);
+			const titleKey = recipe.title.normalize('NFC').toLowerCase();
 			const list = this.byTitle.get(titleKey) ?? [];
 			list.push(recipe);
 			this.byTitle.set(titleKey, list);

@@ -18,20 +18,23 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+	applyPantry,
 	consolidateGrocery,
 	ingredientKey,
 	ingredientParserOptions,
 	parseIngredientLine,
-	recipeContributionLines,
+	expandedContributionLines,
 	type GroceryCheck,
 	type GroceryContribution,
+	type PantryLine,
 	type RecipeBoxSettings
 } from '@dishdown/core';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
-import type { GroceryListData, ListOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
+import type { GroceryListData, GroceryOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
 import { claimRequest } from './op-request.ts';
+import { expandedLinesOf } from './recipe-refs.ts';
 
 interface ContributionRow {
 	id: number;
@@ -72,13 +75,18 @@ const UNDO_MAX_ENTRIES = 50;
 /** How many typed names the list page gets for its suggestions. */
 export const FREQUENT_LIMIT = 200;
 
-/** A request the store refuses, with a message for the client (HTTP 400 or 404). */
+/** The pantry as the list reads it (#33): the PantryStore, or a fake in specs. */
+export interface PantrySource {
+	lines(): readonly PantryLine[];
+}
+
+/** A request the store refuses, with a message for the client (HTTP 400, 404, 409 or 410). */
 export class ListOpError extends Error {
 	override name = 'ListOpError';
 	constructor(
 		readonly code: ErrorCode,
 		message: string,
-		readonly status: 400 | 404 | 410 = 400,
+		readonly status: 400 | 404 | 409 | 410 = 400,
 		readonly params?: ErrorParams
 	) {
 		super(message);
@@ -102,7 +110,9 @@ export class GroceryStore {
 		private readonly settings: RecipeBoxSettings,
 		private readonly index: RecipeIndex,
 		/** The clock of the undo expiry; specs move it. */
-		private readonly clock: () => Date = () => new Date()
+		private readonly clock: () => Date = () => new Date(),
+		/** pantry.md (#33), applied when the list is read. None: an empty pantry. */
+		private readonly pantry?: PantrySource
 	) {}
 
 	private get locale(): string {
@@ -173,9 +183,13 @@ export class GroceryStore {
 			};
 		});
 
+		// The pantry is applied here, at read time: nothing about it is stored on the list.
+		const buyAnyway = new Set(
+			(this.db.prepare('SELECT key FROM grocery_buy_anyway').all() as unknown as { key: string }[]).map((r) => r.key)
+		);
 		return {
 			locale: this.locale,
-			items: consolidateGrocery(contributions, checks, { locale: this.locale }),
+			items: applyPantry(consolidateGrocery(contributions, checks, { locale: this.locale }), this.pantry?.lines() ?? [], buyAnyway),
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
 			revision: this.revision
@@ -210,7 +224,7 @@ export class GroceryStore {
 	 * Applies one operation. Throws ListOpError for a request it refuses.
 	 * Returns the id of an undo when a removal deleted rows, else null.
 	 */
-	apply(op: ListOp, userId: string | null): string | null {
+	apply(op: GroceryOp, userId: string | null): string | null {
 		const now = new Date().toISOString();
 		let changed = false;
 		let snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } | null = null;
@@ -228,6 +242,18 @@ export class GroceryStore {
 								.prepare('INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) VALUES (?, ?, ?)')
 								.run(op.key, userId, now)
 						: this.db.prepare('DELETE FROM grocery_check WHERE key = ?').run(op.key);
+					changed = Number(r.changes) > 0;
+					return;
+				}
+				case 'buyAnyway': {
+					// Sets a state, as `check`. A key that is not on the list (any more) is a no-op.
+					const exists = this.db.prepare('SELECT 1 FROM grocery_contribution WHERE key = ? LIMIT 1').get(op.key);
+					if (op.on && !exists) return;
+					const r = op.on
+						? this.db
+								.prepare('INSERT OR IGNORE INTO grocery_buy_anyway (key, set_at, set_by) VALUES (?, ?, ?)')
+								.run(op.key, now, userId)
+						: this.db.prepare('DELETE FROM grocery_buy_anyway WHERE key = ?').run(op.key);
 					changed = Number(r.changes) > 0;
 					return;
 				}
@@ -312,7 +338,7 @@ export class GroceryStore {
 					const selected = new Set(op.keys);
 					// Recomputed from the index, never taken from the client: the
 					// amounts always match the note as it is now.
-					const lines = recipeLines(recipe, factor, this.locale).filter((l) => selected.has(l.key));
+					const lines = recipeLines(this.index, recipe, factor, this.locale).filter((l) => selected.has(l.key));
 					const previous = new Set(
 						(
 							this.db
@@ -429,9 +455,10 @@ export class GroceryStore {
 	// open none: transactions do not nest). After the commit the caller calls
 	// notifyChanged() when one of them returned true.
 
-	/** Deletes check rows of keys that left the list. */
+	/** Deletes check rows and "buy anyway" rows (#33) of keys that left the list. */
 	pruneChecks(): void {
 		this.db.prepare('DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
+		this.db.prepare('DELETE FROM grocery_buy_anyway WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
 	}
 
 	/** Does this plan entry have rows on the list? */
@@ -459,7 +486,7 @@ export class GroceryStore {
 			 VALUES ('plan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		);
 		const uncheck = this.db.prepare('DELETE FROM grocery_check WHERE key = ?');
-		const lines = recipeLines(recipe, factor, this.locale);
+		const lines = recipeLines(this.index, recipe, factor, this.locale);
 		for (const l of lines) {
 			insert.run(entryId, recipe.path, recipe.title, l.key, l.name, l.unit, l.quantity, factor, now, userId);
 			if (!previous.has(l.key)) uncheck.run(l.key);
@@ -476,10 +503,7 @@ export class GroceryStore {
 	}
 }
 
-function recipeLines(recipe: IndexedRecipe, factor: number, locale: string) {
-	return recipeContributionLines(
-		recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)),
-		factor,
-		{ locale }
-	);
+/** The lines a recipe adds to the list; a recipe reference (#36) is expanded into the linked recipe's lines. */
+function recipeLines(index: RecipeIndex, recipe: IndexedRecipe, factor: number, locale: string) {
+	return expandedContributionLines(expandedLinesOf(index, recipe), factor, { locale });
 }

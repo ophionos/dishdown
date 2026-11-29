@@ -77,6 +77,21 @@ export function withChecked(list: GroceryListData, key: string, checked: boolean
 	};
 }
 
+/** pantry.md (#33) covers the item and no reader chose "buy anyway": it is not to buy. */
+export function isPantryCovered(item: GroceryItem): boolean {
+	return item.pantry?.state === 'covered' && !item.pantry.buyAnyway;
+}
+
+/**
+ * The items to buy, for the count, the aisles and Copy: without the covered
+ * ones, and with the amount left for a partly covered one.
+ */
+export function itemsToBuy(items: readonly GroceryItem[]): GroceryItem[] {
+	return items
+		.filter((i) => !isPantryCovered(i))
+		.map((i) => (i.pantry?.state === 'partial' && !i.pantry.buyAnyway ? { ...i, quantity: i.pantry.toBuy } : i));
+}
+
 /** Unchecked items first, each part in its given order. */
 export function uncheckedFirst(items: readonly GroceryItem[]): GroceryItem[] {
 	return [...items.filter((i) => !i.checked), ...items.filter((i) => i.checked)];

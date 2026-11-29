@@ -92,6 +92,15 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 - **Unused imported images** (`imported-images.ts`): at start and every 6 h, a file in
   `images/imported/` with a server-made name, older than a day, that no note in
   `recipes/` or `trash/` names (by path or by name, any case) is deleted.
+- **Nutrition** (#44, `lib/server/nutrition/`): `NutritionStore` reads tables lazily
+  (data folder `nutrition/<id>.json` first, then `shipped.ts`) and drops them 10 min after
+  the last use; specs pass `idleMs` and `startApp({ shippedNutrition: {} })` so they never
+  read the 1.7 MB table. `mapping.json` writes go through
+  `NoteLocks.serial('nutrition/mapping.json')`, re-read the file, and refuse an invalid
+  file (`nutritionMappingInvalid`). `POST /api/nutrition` runs `applyNutritionOp`
+  (`#lib/nutrition-types.ts`). The shipped JSON reaches the build through the
+  `shippedNutrition` plugin in `vite.config.ts` (`build/server/nutrition/`); keep the
+  `new URL('./data/<file>.json', import.meta.url)` form in `shipped.ts`.
 - **Errors**: the server never translates. A user-visible error has a `code` and `params`
   next to its English `message` (`lib/error-codes.ts`). A new code needs a text in every
   `messages/*-errors.ts`. Only the code `conflict` means "reload"; a taken name is
@@ -115,6 +124,11 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `/feed/` path itself with `tokens.verify(token, 'plan:feed')` before `auth.check`, and
   sets `locals.feedToken`; the feed route (`routes/feed/[file]`) needs it. Any failure is
   a 404. The `.ics` is built by `ical.ts` (floating local times, CRLF, folded lines).
+- API (#40): `handle` checks `isApiPath` (`/api/v1/...`, `/mcp`) with
+  `tokens.verify(bearerToken(...), 'api')` before `auth.check`, sets `locals.apiToken`
+  and the token name as `locals.userId`; a failure is a JSON 401. The routes use
+  `apiRoute` (`api-v1-http.ts`) and the shared operations in `api-v1.ts`; `mcp.ts` is the
+  JSON-RPC handler. A shape change in `api-v1.ts` is a change of `docs/api.md`.
 - Public paths: `isPublicPath` (`/s/...`, `/health`). Build assets and `static/` are
   served before `handle`, and in vite dev they never reach the hook.
 - A change of the signed-in user clears the `dishdown-pages-*` caches and the check-off
@@ -124,8 +138,14 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 ## Import
 
 - `lib/server/import/safe-fetch.ts` (`fetchPublic`) is the only way import reaches the
-  network. It checks every address of a name, IP-literal hosts (Node skips `lookup` for
-  them) and each redirect.
+  network for a user-supplied address. It checks every address of a name, IP-literal hosts
+  (Node skips `lookup` for them) and each redirect.
+- The decided exception (#43): AI import (`ai-import.ts`) uses plain `fetch` to the
+  endpoint in `DISHDOWN_AI_URL`, which is often on the local network. That URL comes only
+  from the environment. The key (`DISHDOWN_AI_KEY`) goes only into the `Authorization`
+  header: never to the client, a log or an error; errors name the host. Page data carries
+  only `aiImport: boolean`. The answer is validated every time (`aiInvalid`), and specs
+  pass `startApp({ aiFetch })`. The page waits 150 s for an AI import.
 - `html-recipe.ts` reads JSON-LD, then microdata, with `cheerio/slim`. `site-rules.ts`: one
   rule per host or subdomain, never a substring. Only pescanova runs before the schema.org
   reader; all run before the text fallback.

@@ -14,6 +14,13 @@ The README has the short list. This page describes each part as it works today.
   ingredient checkboxes. The scaler changes every amount in a line ("6 ovos + 2 gemas"
   becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item,
   and its name shows the second amount scaled and added up.
+- Recipe references: an ingredient line that is only a wiki-link to another recipe uses
+  that recipe as an ingredient. `- [[Molho holandês]]` is one batch of it, and
+  `- *½* [[Molho holandês]]` is half a batch. The line links to the recipe's page. The
+  link finds a note by its file name, as Obsidian does, or by its path
+  (`[[Molhos/Molho holandês]]`). A line with a unit (`- *150 g* [[Molho holandês]]`)
+  also links, but it is a normal ingredient, because a note does not say how much one
+  batch makes.
 - Timers started from duration phrases in the steps ("cozer 10 minutos", "bake for
   25-30 minutes"). Several can run at once. They survive navigation and a reload.
 - Cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or
@@ -52,6 +59,35 @@ The README has the short list. This page describes each part as it works today.
   It has the same tag field as the edit form, and adds no tags of its own.
 - Editing needs a connection.
 
+## Nutrition estimates
+
+- In the edit form, under "Image and nutrition", "Estimate from ingredients" estimates
+  energy, protein, fat, carbohydrate, fibre and salt from the ingredients as saved, with
+  recipe references expanded as on the shopping list. It shows the values per serving, or
+  for the whole recipe when the note has no servings. It is always labelled as an
+  estimate. A nutrient that some counted ingredient has no value for is marked.
+- Each ingredient shows its status: counted (with the food, the table and the grams), no
+  amount (`q.b.`), weight not known (give grams per piece, per that unit, or per ml), or
+  no food chosen (with suggestions from each enabled table, and a search). "Change" and
+  "Remove match" change a counted line. After each change the estimate runs again.
+- Dishdown never picks a food by itself: you confirm each one. The chosen foods and your
+  gram weights are kept in `nutrition/mapping.json` in the data folder, so they apply to
+  every recipe.
+- "Use these values" fills calories, protein, fat and carbohydrate in the form. Nothing
+  is written to the note until you save the form. Fibre and salt are only shown. The
+  fields are per serving, so the button needs servings in the note.
+- The attribution line of each table whose data the panel shows is under the estimate.
+- Tables: USDA SR Legacy is included. INSA (Portugal) and CIQUAL (France) cannot be
+  included because of their licences: download the table, run
+  `npm run nutrition:convert -- insa <file> --version <v>` (or `ciqual`) in a copy of the
+  repository, and copy the JSON file into `nutrition/` in the data folder. A file there
+  with the id of an included table is used in its place.
+- Settings, "Nutrition sources": each table with its version and food count, whether it
+  is used, and the order in which the estimate tries them (by default INSA, CIQUAL, USDA,
+  then the others). An ingredient uses the first enabled table in which a food was chosen
+  for it. Files that could not be loaded are listed with the reason.
+- The estimate needs a connection.
+
 ## Import
 
 - From a web address: pages with schema.org Recipe data (most recipe sites have it),
@@ -68,6 +104,14 @@ The README has the short list. This page describes each part as it works today.
   to check first. A Mealie full backup is refused. Its image is uploaded into
   `images/imported/` when the form opens. If the form is left without saving, the server
   deletes that image after a day, unless a note (also one in the trash) names it.
+- With AI (optional, off by default): when the server has an OpenAI-compatible endpoint
+  set up (`DISHDOWN_AI_URL`, `DISHDOWN_AI_MODEL`, and `DISHDOWN_AI_KEY` if the provider
+  needs one), New recipe shows "Read a photo of a recipe with AI" and a "Read with AI"
+  button next to "Read text". The photo is resized in the browser first. **The configured
+  provider receives the photo or the text.** A local server (LM Studio, Ollama) keeps
+  them on your network; a cloud provider does not. The answer must be valid recipe JSON,
+  or nothing is filled in. The result always comes with a warning to check every field.
+  The server waits up to 120 s for the model. Without `DISHDOWN_AI_URL`, nothing changes.
 - Every import converts US measures to metric once, so the new note holds metric: cups
   and fl oz to ml, oz and lb to g, with the original amount after the line
   ("240 ml flour (1 cup)"). A metric amount that the line already gives is used.
@@ -112,7 +156,28 @@ The README has the short list. This page describes each part as it works today.
   list is cleared. Items from recipes and the plan are not counted.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
+- A recipe reference adds the linked recipe's ingredients, at the batches times the
+  scale. The dialog marks those rows "from <recipe>". They belong to the recipe that has
+  the reference, so removing that recipe removes them. References inside the linked
+  recipe are followed four levels deep. A reference to a missing note, a file name that
+  two notes share, or a loop back to a recipe already on the path stays one normal line.
 - Items are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe.
+- A pantry: `pantry.md` in the data folder lists what the household has, one item per
+  line, in the same shape as recipe ingredients. Headings (`## Congelador`) only group
+  the lines. Edit it in Obsidian or any text editor, or from the list: "Add to pantry"
+  adds the item as a line with no amount, and "Remove from pantry" deletes its line (when
+  several lines match, the list asks which one).
+  - A pantry line with no amount (`- Azeite`) covers the item. The item moves to the
+    collapsed "In the pantry" group at the end of the list.
+  - A line with an amount (`- *1 kg* arroz`) is subtracted. Grams and kilograms convert,
+    and so do millilitres and litres. When something is left to buy, the item stays in
+    its aisle with the rest. When the units do not convert (`lata` against `g`), the
+    item is covered and marked "units differ".
+  - "Buy anyway" puts a covered item back in its aisle until it leaves the list.
+  - Copy and the "to buy" count leave out covered items. Checking an item off does not
+    change the pantry.
+- The built-in staples (salt, pepper, water, "q.b." lines) start unselected in the "Add to
+  list" dialog, with the badge "Staple". This is separate from the pantry.
 - Check-offs appear on other open devices at once (Server-Sent Events).
 - "Copy" puts the list on the clipboard as text.
 - After you remove an item, the checked items, a recipe, the planned meals or the whole
@@ -140,6 +205,17 @@ The README has the short list. This page describes each part as it works today.
 - The shared page has the recipe with scaling and timers. It has no cook history, no
   way into the rest of the app, and it serves only that recipe's images.
 - Anyone who has the address can read the recipe, so treat it like a password.
+
+## API and MCP
+
+- `/settings` makes API tokens for other programs. A token is shown once and can be
+  revoked there.
+- With a token, a program reads the shopping list, adds an item, checks an item off or
+  unchecks it, and reads the meal plan of a date range (`/api/v1/...`). A change records
+  the token's name as the user.
+- An AI assistant uses the same operations as MCP tools at `/mcp`.
+- There is no Home Assistant integration in the project; its REST integrations can call
+  the API. See [`api.md`](api.md).
 
 ## Interface
 
