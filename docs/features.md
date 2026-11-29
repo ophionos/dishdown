@@ -144,6 +144,8 @@ The README has the short list. This page describes each part as it works today.
   leftovers" (all types by default). With no free meal, the leftovers go to the
   unscheduled queue. Moving the Redom meal, or marking the leftovers' meal "not at home",
   places them again.
+- A meal without a recipe (only a name) can also be a Redom meal. Its leftovers show its
+  current name, and add nothing to the shopping list.
 - A meal's editor shows the recipe's servings next to the scale, and the servings at the
   new scale. With Redom on, it also shows the split: eaten at the meal, leftovers, and
   cooked in total (for example 8 + 2 = 10 at servings 4, scale 2, 2 extra). A recipe

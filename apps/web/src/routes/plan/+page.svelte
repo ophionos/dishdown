@@ -499,6 +499,8 @@
 							</span>
 						{/if}
 					</div>
+				{/if}
+				{#if e.leftoversOf === null}
 					<div class="field-row">
 						<label class="check">
 							<input type="checkbox" bind:checked={editRedom} />
@@ -512,7 +514,7 @@
 						{/if}
 						<button type="button" class="btn small" disabled={busy} onclick={() => saveRedom(e)}>{t().plan.save}</button>
 					</div>
-					{#if editRedom && isScaleInRange(editScale) && editPortions > 0 && editPortions <= 100}
+					{#if e.recipe && editRedom && isScaleInRange(editScale) && editPortions > 0 && editPortions <= 100}
 						{@const split = mealPortions(e.recipe.servings, e.recipe.multiplier, editScale, editPortions)}
 						<p class="hint">
 							{#if split}

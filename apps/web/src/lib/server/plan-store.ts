@@ -258,9 +258,14 @@ export class PlanStore {
 		return rows.map((r) => {
 			const recipe = r.recipe_path === null ? null : this.index.byFilePath(r.recipe_path);
 			let leftoversOf: PlanEntryView['leftoversOf'] = null;
+			let label = r.label;
 			if (r.leftovers_of !== null) {
 				const src = sourceOf(r.leftovers_of);
-				if (src) leftoversOf = { id: src.id, date: src.date, title: this.titleOf(src) };
+				if (src) {
+					leftoversOf = { id: src.id, date: src.date, title: this.titleOf(src) };
+					// The leftovers of a custom meal follow its current label (#68).
+					if (src.recipe_path === null) label = src.label;
+				}
 			}
 			return {
 				id: r.id,
@@ -277,7 +282,7 @@ export class PlanStore {
 								servings: recipe?.servings ?? null,
 								multiplier: recipe && recipe.multiplier > 0 ? recipe.multiplier : 1
 							},
-				label: r.label,
+				label,
 				scale: r.scale,
 				redomPortions: r.redom_portions,
 				leftoversOf,
@@ -460,7 +465,6 @@ export class PlanStore {
 				}
 				case 'setRedom': {
 					const row = this.entry(op.id);
-					if (row.recipe_path === null) throw new PlanOpError('badRequest', 'Only a recipe meal can make leftovers.');
 					if (row.leftovers_of !== null) throw new PlanOpError('badRequest', 'Leftovers cannot make leftovers.');
 					this.db.prepare('UPDATE plan_entry SET redom_portions = ? WHERE id = ?').run(op.portions, op.id);
 					if (op.portions === null) {
@@ -470,9 +474,9 @@ export class PlanStore {
 						this.db
 							.prepare(
 								`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, leftovers_of, position, created_at, created_by)
-								 VALUES (?, ?, ?, ?, NULL, 1, ?, ?, ?, ?)`
+								 VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
 							)
-							.run(slot.date, slot.mealTypeId, row.recipe_path, row.recipe_title, op.id, this.nextPosition(slot.date, slot.mealTypeId), now, userId);
+							.run(slot.date, slot.mealTypeId, row.recipe_path, row.recipe_title, row.label, op.id, this.nextPosition(slot.date, slot.mealTypeId), now, userId);
 					}
 					listChanged = this.syncRows(op.id, userId, now);
 					break;
