@@ -99,8 +99,9 @@ The README has the short list. This page describes each part as it works today.
   connection.
 - A service worker runs only over HTTPS or on `localhost`, so serve Dishdown with
   `tailscale serve` or another HTTPS proxy.
-- The web manifest has only an SVG icon: Chrome can install the app, but iOS needs a PNG
-  icon, which is not there yet.
+- The app can be installed: the web manifest has the SVG icon and 192 and 512 px PNG
+  icons (also a maskable one for Android), and the pages link a 180 px
+  `apple-touch-icon` for "Add to Home Screen" on iOS.
 
 ## Share links
 

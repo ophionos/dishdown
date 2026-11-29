@@ -65,7 +65,11 @@
 
 <svelte:head>
 	<link rel="icon" href="/icon.svg" type="image/svg+xml" />
-	{#if !shared}<link rel="manifest" href="/manifest.webmanifest" />{/if}
+	{#if !shared}
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<!-- iOS ignores the manifest icons and does not take an SVG (#42). -->
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	{/if}
 	{#if theme === 'system'}
 		<meta name="theme-color" content={THEME_COLORS.light} media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content={THEME_COLORS.dark} media="(prefers-color-scheme: dark)" />
