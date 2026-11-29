@@ -1,0 +1,280 @@
+<script lang="ts">
+	import { capitalizeFirst, formatGroceryAmount } from '@dishdown/core';
+	import type { GroceryItem, ListOp } from '#lib/grocery-types.ts';
+	import type { ListGrouping } from '#lib/client/grocery-client.ts';
+	import { groupHref, sourceParts } from '#lib/client/list-sources.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import Icon from './Icon.svelte';
+
+	/** One aisle (or one recipe) of the shopping list, with its items. */
+	let {
+		name,
+		items,
+		grouping,
+		locale,
+		recipeSlugs,
+		onchecked,
+		run
+	}: {
+		/** The aisle or the recipe title; empty for "Added by hand" when grouped by recipe. */
+		name: string;
+		items: GroceryItem[];
+		grouping: ListGrouping;
+		/** The list's language. */
+		locale: string;
+		/** Recipe path -> slug (`GroceryListData.recipeSlugs`). */
+		recipeSlugs: Record<string, string>;
+		onchecked: (key: string, checked: boolean) => void;
+		/** Sends a list change. */
+		run: (op: ListOp) => unknown;
+	} = $props();
+
+	function itemSourceParts(item: GroceryItem) {
+		return sourceParts(item.sources, t().list.addedByHandLower, recipeSlugs);
+	}
+</script>
+
+<section class="group" aria-label={name || t().list.addedByHand}>
+	<h2 lang={grouping === 'category' ? locale : undefined}>
+		{#if grouping === 'recipe' && name === ''}
+			<span lang={currentLanguage()}>{t().list.addedByHand}</span>
+		{:else}
+			{@const href = grouping === 'recipe' ? groupHref(name, items, recipeSlugs) : null}
+			{#if href}
+				<a {href} target="_blank" rel="noopener" lang={locale} title={t().list.opensInNewTab}>{name}</a>
+			{:else}
+				{name}
+			{/if}
+		{/if}
+		<span class="count">{items.filter((i) => !i.checked).length}</span>
+	</h2>
+	<ul>
+		{#each items as item (item.key)}
+			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale)}
+			<li class:checked={item.checked}>
+				<label>
+					<input
+						type="checkbox"
+						checked={item.checked}
+						onchange={(e) => onchecked(item.key, e.currentTarget.checked)}
+					/>
+					<span class="text">
+						<span class="name" lang={locale}>{capitalizeFirst(item.name)}</span>
+						{#if amount}<span class="amount" lang={locale}>{amount}</span>{/if}
+						{#if item.pantry?.buyAnyway}
+							<span class="badge">{t().list.inPantry}</span>
+						{:else if item.pantry?.state === 'partial'}
+							<span class="badge">{t().list.partInPantry}</span>
+						{/if}
+						{#if item.pantry?.unitWarning && !item.pantry.buyAnyway}
+							<span class="badge warn">{t().list.unitsDiffer}</span>
+						{/if}
+						{#if grouping === 'category'}
+							<span class="sources">
+								{#each itemSourceParts(item) as part, i}
+									{#if i > 0}{' · '}{/if}
+									{#if part.href}
+										<a
+											href={part.href}
+											target="_blank"
+											rel="noopener"
+											lang={locale}
+											title={t().list.opensInNewTab}>{part.label}</a
+										>
+									{:else}
+										{part.label}
+									{/if}
+								{/each}
+							</span>
+						{/if}
+					</span>
+				</label>
+				{#if !item.pantry}
+					<button
+						type="button"
+						class="icon-btn row-action"
+						aria-label={t().list.addToPantryItem(item.name)}
+						title={t().list.addToPantry}
+						onclick={() => run({ op: 'pantryAdd', key: item.key })}
+					>
+						<Icon name="jar" />
+					</button>
+				{:else if item.pantry.buyAnyway}
+					<button
+						type="button"
+						class="icon-btn row-action"
+						aria-label={t().list.backToPantryItem(item.name)}
+						title={t().list.backToPantry}
+						onclick={() => run({ op: 'buyAnyway', key: item.key, on: false })}
+					>
+						<Icon name="jar" />
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="icon-btn remove"
+					aria-label={t().list.removeItem(item.name)}
+					title={t().list.removeFromList}
+					onclick={() => run({ op: 'remove', key: item.key })}
+				>
+					<Icon name="close" />
+				</button>
+			</li>
+		{/each}
+	</ul>
+</section>
+
+<style>
+	.group {
+		margin-bottom: 1rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-l);
+		background: var(--surface);
+		overflow: hidden;
+	}
+
+	.group h2 {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		margin: 0;
+		padding: 0.7rem 1rem 0.5rem;
+		font-size: 0.8rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text-muted);
+		background: var(--surface-2);
+	}
+
+	.count {
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0;
+	}
+
+	.group ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.group li {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding-right: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.group li:first-child {
+		border-top: 0;
+	}
+
+	.group label {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.85rem;
+		padding: 0.7rem 0 0.7rem 1rem;
+		cursor: pointer;
+	}
+
+	.group input[type='checkbox'] {
+		width: 1.4rem;
+		height: 1.4rem;
+		flex: none;
+		accent-color: var(--herb);
+	}
+
+	.text {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.1rem 0.6rem;
+		min-width: 0;
+	}
+
+	.name {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+
+	.amount {
+		color: var(--accent);
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.sources {
+		flex-basis: 100%;
+		font-size: 0.8rem;
+		color: var(--text-muted);
+		overflow-wrap: anywhere;
+	}
+
+	.sources a,
+	.group h2 a {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+		text-underline-offset: 0.15em;
+	}
+
+	.sources a:hover,
+	.group h2 a:hover {
+		color: var(--text);
+		text-decoration-color: currentColor;
+	}
+
+	.checked .name,
+	.checked .amount {
+		color: var(--text-muted);
+		text-decoration: line-through;
+		font-weight: 500;
+	}
+
+	.remove {
+		width: 2.25rem;
+		height: 2.25rem;
+		border-color: transparent;
+		background: none;
+		color: var(--text-muted);
+	}
+
+	.remove:hover {
+		color: var(--done);
+		background: var(--done-soft);
+	}
+
+	/* The pantry (#33). */
+	.row-action {
+		width: 2.25rem;
+		height: 2.25rem;
+		flex: none;
+		border-color: transparent;
+		background: none;
+		color: var(--text-muted);
+	}
+
+	.row-action:hover {
+		color: var(--accent);
+		background: var(--accent-soft);
+	}
+
+	.badge {
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		font-size: 0.75rem;
+		font-weight: 600;
+		background: var(--herb-soft);
+		color: var(--herb);
+		white-space: nowrap;
+	}
+
+	.badge.warn {
+		background: var(--warn-soft);
+		color: var(--warn);
+	}
+</style>

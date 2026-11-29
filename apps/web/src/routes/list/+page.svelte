@@ -1,13 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import {
-		capitalizeFirst,
-		exportGroceryList,
-		formatGroceryAmount,
-		formatPlanDate,
-		groupGroceryItems
-	} from '@dishdown/core';
+	import { exportGroceryList, groupGroceryItems } from '@dishdown/core';
 	import type { GroceryListData, ListAnswer, ListOp, PantryChoice } from '#lib/grocery-types.ts';
 	import {
 		GROUPING_STORAGE_KEY,
@@ -31,14 +25,15 @@
 		type PendingCheck
 	} from '#lib/client/list-queue.ts';
 	import { errorText } from '#lib/client/error-text.ts';
-	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
-	import { groupHref, sourceParts } from '#lib/client/list-sources.ts';
-	import { matchItems } from '#lib/client/item-match.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import { UNDO_VISIBLE_MS, isRemoval, removedWhat, type Removed } from '#lib/client/list-undo.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import ListAddField from '#lib/components/ListAddField.svelte';
+	import ListGroup from '#lib/components/ListGroup.svelte';
+	import ListPantry from '#lib/components/ListPantry.svelte';
+	import ListRecipes from '#lib/components/ListRecipes.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import type { PageProps } from './$types';
 
@@ -56,8 +51,6 @@
 
 	let grouping = $state<ListGrouping>('category');
 	let errorMessage = $state('');
-	let newItem = $state('');
-	let adding = $state(false);
 	let confirmClear = $state(false);
 	let copied = $state(false);
 	let live = $state<'connecting' | 'live' | 'offline'>('connecting');
@@ -201,55 +194,9 @@
 		void flush();
 	}
 
-	async function addItem(event?: SubmitEvent): Promise<void> {
-		event?.preventDefault();
-		const text = newItem.trim();
-		if (!text || adding) return;
-		closeSuggestions();
-		adding = true;
-		try {
-			if (await run({ op: 'add', text, requestId: addKey.idFor(text) }, addKey)) newItem = '';
-		} finally {
-			adding = false;
-		}
-	}
-
-	// Suggestions of the add field (#35): names typed before, most often first
-	// (ARIA combobox, list popup, as in TagInput.svelte). A pick adds the item at
-	// once, after the amount typed in front of it.
-	let suggestOpen = $state(false);
-	let suggestActive = $state(-1);
-	const suggestions = $derived(matchItems(data.frequent ?? [], newItem));
-	const suggestShown = $derived(suggestOpen && !adding && suggestions.names.length > 0);
-
-	function closeSuggestions(): void {
-		suggestOpen = false;
-		suggestActive = -1;
-	}
-
-	function pickSuggestion(name: string): void {
-		newItem = suggestions.prefix + name;
-		void addItem();
-	}
-
-	function addKeydown(event: KeyboardEvent): void {
-		if (event.isComposing) return;
-		const count = suggestions.names.length;
-		if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && count > 0) {
-			event.preventDefault();
-			if (!suggestShown) {
-				suggestOpen = true;
-				suggestActive = event.key === 'ArrowDown' ? 0 : count - 1;
-				return;
-			}
-			suggestActive = (suggestActive + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
-		} else if (event.key === 'Enter' && suggestShown && suggestActive >= 0) {
-			event.preventDefault();
-			pickSuggestion(suggestions.names[suggestActive]!);
-		} else if (event.key === 'Escape' && suggestShown) {
-			event.preventDefault();
-			closeSuggestions();
-		}
+	/** The add field (ListAddField): the text is trimmed and not empty. True when the server took it. */
+	async function addItem(text: string): Promise<boolean> {
+		return (await run({ op: 'add', text, requestId: addKey.idFor(text) }, addKey)) !== null;
 	}
 
 	async function clearAll(): Promise<void> {
@@ -279,10 +226,6 @@
 		} catch {
 			// Storage blocked: the choice lasts for this page only.
 		}
-	}
-
-	function itemSourceParts(item: GroceryListData['items'][number]) {
-		return sourceParts(item.sources, t().list.addedByHandLower, list.recipeSlugs);
 	}
 
 	onMount(() => {
@@ -365,55 +308,7 @@
 		{/if}
 	</header>
 
-	<form class="add" onsubmit={addItem}>
-		<label class="visually-hidden" for="new-item">{t().list.addItem}</label>
-		<div class="combo">
-			<input
-				id="new-item"
-				type="text"
-				role="combobox"
-				aria-autocomplete="list"
-				aria-expanded={suggestShown}
-				aria-controls="new-item-list"
-				aria-activedescendant={suggestShown && suggestActive >= 0 ? `new-item-opt-${suggestActive}` : undefined}
-				lang={list.locale}
-				placeholder={t().list.addItemPlaceholder}
-				autocomplete="off"
-				maxlength="500"
-				bind:value={newItem}
-				oninput={() => {
-					suggestOpen = true;
-					suggestActive = -1;
-				}}
-				onfocus={() => (suggestOpen = true)}
-				onblur={closeSuggestions}
-				onkeydown={addKeydown}
-			/>
-			{#if suggestShown}
-				<ul class="suggestions" id="new-item-list" role="listbox" aria-label={t().list.itemSuggestions} lang={list.locale}>
-					{#each suggestions.names as name, i (name)}
-						<!-- mousedown, not click: a click would blur the input first and close the list. -->
-						<li
-							id={`new-item-opt-${i}`}
-							role="option"
-							aria-selected={i === suggestActive}
-							class:active={i === suggestActive}
-							onmousedown={(event) => {
-								event.preventDefault();
-								pickSuggestion(name);
-							}}
-						>
-							{#if suggestions.prefix}<span class="muted">{suggestions.prefix.trim()}</span>{/if}
-							{name}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
-		<button type="submit" class="btn primary" disabled={adding || newItem.trim() === ''}>
-			<Icon name="plus" /> {t().list.add}
-		</button>
-	</form>
+	<ListAddField frequent={data.frequent ?? []} locale={list.locale} onadd={addItem} />
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
@@ -444,137 +339,26 @@
 		</div>
 
 		{#each groups as group (group.name)}
-			<section class="group" aria-label={group.name || t().list.addedByHand}>
-				<h2 lang={grouping === 'category' ? list.locale : undefined}>
-					{#if grouping === 'recipe' && group.name === ''}
-						<span lang={currentLanguage()}>{t().list.addedByHand}</span>
-					{:else}
-						{@const href = grouping === 'recipe' ? groupHref(group.name, group.items, list.recipeSlugs) : null}
-						{#if href}
-							<a {href} target="_blank" rel="noopener" lang={list.locale} title={t().list.opensInNewTab}>{group.name}</a>
-						{:else}
-							{group.name}
-						{/if}
-					{/if}
-					<span class="count">{group.items.filter((i) => !i.checked).length}</span>
-				</h2>
-				<ul>
-					{#each group.items as item (item.key)}
-						{@const amount = formatGroceryAmount(item.quantity, item.unit, list.locale)}
-						<li class:checked={item.checked}>
-							<label>
-								<input
-									type="checkbox"
-									checked={item.checked}
-									onchange={(e) => setChecked(item.key, e.currentTarget.checked)}
-								/>
-								<span class="text">
-									<span class="name" lang={list.locale}>{capitalizeFirst(item.name)}</span>
-									{#if amount}<span class="amount" lang={list.locale}>{amount}</span>{/if}
-									{#if item.pantry?.buyAnyway}
-										<span class="badge">{t().list.inPantry}</span>
-									{:else if item.pantry?.state === 'partial'}
-										<span class="badge">{t().list.partInPantry}</span>
-									{/if}
-									{#if item.pantry?.unitWarning && !item.pantry.buyAnyway}
-										<span class="badge warn">{t().list.unitsDiffer}</span>
-									{/if}
-									{#if grouping === 'category'}
-										<span class="sources">
-											{#each itemSourceParts(item) as part, i}
-												{#if i > 0}{' · '}{/if}
-												{#if part.href}
-													<a
-														href={part.href}
-														target="_blank"
-														rel="noopener"
-														lang={list.locale}
-														title={t().list.opensInNewTab}>{part.label}</a
-													>
-												{:else}
-													{part.label}
-												{/if}
-											{/each}
-										</span>
-									{/if}
-								</span>
-							</label>
-							{#if !item.pantry}
-								<button
-									type="button"
-									class="icon-btn row-action"
-									aria-label={t().list.addToPantryItem(item.name)}
-									title={t().list.addToPantry}
-									onclick={() => run({ op: 'pantryAdd', key: item.key })}
-								>
-									<Icon name="jar" />
-								</button>
-							{:else if item.pantry.buyAnyway}
-								<button
-									type="button"
-									class="icon-btn row-action"
-									aria-label={t().list.backToPantryItem(item.name)}
-									title={t().list.backToPantry}
-									onclick={() => run({ op: 'buyAnyway', key: item.key, on: false })}
-								>
-									<Icon name="jar" />
-								</button>
-							{/if}
-							<button
-								type="button"
-								class="icon-btn remove"
-								aria-label={t().list.removeItem(item.name)}
-								title={t().list.removeFromList}
-								onclick={() => run({ op: 'remove', key: item.key })}
-							>
-								<Icon name="close" />
-							</button>
-						</li>
-					{/each}
-				</ul>
-			</section>
+			<ListGroup
+				name={group.name}
+				items={group.items}
+				{grouping}
+				locale={list.locale}
+				recipeSlugs={list.recipeSlugs}
+				onchecked={setChecked}
+				{run}
+			/>
 		{/each}
 
 		{#if inPantry.length > 0}
-			<details class="group pantry">
-				<summary>{t().list.inPantryGroup(inPantry.length)}</summary>
-				{#if pantryAsk}
-					{@const ask = pantryAsk}
-					<div class="pantry-ask" role="group" aria-labelledby="pantry-ask-title">
-						<p id="pantry-ask-title">{t().list.pantryWhich(capitalizeFirst(ask.name))}</p>
-						<ul>
-							{#each ask.choices as choice (choice.index)}
-								<li>
-									<button type="button" class="btn choice" lang={list.locale} onclick={() => removeFromPantry(ask.key, ask.name, choice)}>
-										{choice.text}
-									</button>
-								</li>
-							{/each}
-						</ul>
-						<button type="button" class="link-btn" onclick={() => (pantryAsk = null)}>{t().common.cancel}</button>
-					</div>
-				{/if}
-				<ul>
-					{#each inPantry as item (item.key)}
-						{@const amount = formatGroceryAmount(item.quantity, item.unit, list.locale)}
-						<li class="pantry-row">
-							<span class="text">
-								<span class="name" lang={list.locale}>{capitalizeFirst(item.name)}</span>
-								{#if amount}<span class="amount" lang={list.locale}>{amount}</span>{/if}
-								{#if item.pantry?.unitWarning}<span class="badge warn">{t().list.unitsDiffer}</span>{/if}
-							</span>
-							<span class="pantry-actions">
-								<button type="button" class="link-btn" onclick={() => run({ op: 'buyAnyway', key: item.key, on: true })}>
-									{t().list.buyAnyway}
-								</button>
-								<button type="button" class="link-btn" onclick={() => removeFromPantry(item.key, item.name)}>
-									{t().list.removeFromPantry}
-								</button>
-							</span>
-						</li>
-					{/each}
-				</ul>
-			</details>
+			<ListPantry
+				items={inPantry}
+				locale={list.locale}
+				ask={pantryAsk}
+				oncancelask={() => (pantryAsk = null)}
+				onremove={removeFromPantry}
+				{run}
+			/>
 		{/if}
 	{:else}
 		<div class="empty">
@@ -584,56 +368,7 @@
 		</div>
 	{/if}
 
-	{#if list.plan.meals > 0}
-		<section class="recipes" aria-labelledby="plan-title">
-			<h2 id="plan-title">{t().list.fromPlan}</h2>
-			<p class="plan-line">
-				<a href={list.plan.from ? `/plan?week=${list.plan.from}` : '/plan'}>{t().list.plannedMeals(list.plan.meals)}</a>
-				{#if list.plan.from && list.plan.to}
-					<span class="muted"
-						>· {formatPlanDate(list.plan.from, currentLanguage())}{#if list.plan.to !== list.plan.from}&nbsp;– {formatPlanDate(
-								list.plan.to,
-								currentLanguage()
-							)}{/if}</span
-					>
-				{/if}
-				<button type="button" class="link-btn" onclick={() => run({ op: 'removePlan' })}>{t().list.remove}</button>
-			</p>
-		</section>
-	{/if}
-
-	{#if list.recipes.length > 0}
-		<section class="recipes" aria-labelledby="recipes-title">
-			<h2 id="recipes-title">{t().list.recipesOnList}</h2>
-			<ul>
-				{#each list.recipes as r (r.path)}
-					<li>
-						{#if r.slug}
-							<a
-								href={r.scale === 1 ? `/recipes/${r.slug}` : `/recipes/${r.slug}?scale=${r.scale}`}
-								target="_blank"
-								rel="noopener"
-								lang={list.locale}
-								title={t().list.opensInNewTab}>{r.title}</a
-							>
-						{:else}
-							<span lang={list.locale}>{r.title}</span> <span class="muted">{t().list.missingNote}</span>
-						{/if}
-						{#if r.scale !== 1}<span class="muted">{formatScaleLabel(r.scale, currentLanguage())}</span>{/if}
-						<span class="muted">· {t().list.items(r.keys.length)}</span>
-						<button
-							type="button"
-							class="link-btn"
-							aria-label={t().list.removeRecipe(r.title)}
-							onclick={() => run({ op: 'removeRecipe', path: r.path })}
-						>
-							{t().list.remove}
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
+	<ListRecipes plan={list.plan} recipes={list.recipes} locale={list.locale} {run} />
 </div>
 
 {#if undoable}
@@ -684,60 +419,6 @@
 	.live[data-state='offline'] {
 		background: var(--warn-soft);
 		color: var(--warn);
-	}
-
-	.add {
-		display: flex;
-		gap: 0.5rem;
-		margin: 1.25rem 0 0.75rem;
-	}
-
-	.add .combo {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-	}
-
-	.add input {
-		width: 100%;
-	}
-
-	.suggestions {
-		position: absolute;
-		z-index: 30;
-		top: calc(100% + 0.25rem);
-		left: 0;
-		right: 0;
-		margin: 0;
-		padding: 0.25rem;
-		list-style: none;
-		max-height: 18rem;
-		overflow-y: auto;
-		background: var(--surface);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow-l);
-	}
-
-	.suggestions li {
-		padding: 0.5rem 0.6rem;
-		border-radius: var(--radius-s);
-		cursor: pointer;
-	}
-
-	.suggestions li:hover,
-	.suggestions li.active {
-		background: var(--accent-soft);
-	}
-
-	/* eInk: --accent-soft is white, so the highlighted row needs another mark. */
-	.suggestions li.active {
-		outline: 1px solid var(--border-strong);
-		text-decoration: underline;
-	}
-
-	.suggestions .muted {
-		color: var(--text-muted);
 	}
 
 	.pending {
@@ -803,217 +484,8 @@
 		color: var(--done);
 	}
 
-	.group {
-		margin-bottom: 1rem;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-l);
-		background: var(--surface);
-		overflow: hidden;
-	}
-
-	.group h2 {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		margin: 0;
-		padding: 0.7rem 1rem 0.5rem;
-		font-size: 0.8rem;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--text-muted);
-		background: var(--surface-2);
-	}
-
-	.count {
-		font-variant-numeric: tabular-nums;
-		letter-spacing: 0;
-	}
-
-	.group ul,
-	.recipes ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.group li {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding-right: 0.5rem;
-		border-top: 1px solid var(--border);
-	}
-
-	.group li:first-child {
-		border-top: 0;
-	}
-
-	.group label {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.85rem;
-		padding: 0.7rem 0 0.7rem 1rem;
-		cursor: pointer;
-	}
-
-	.group input[type='checkbox'] {
-		width: 1.4rem;
-		height: 1.4rem;
-		flex: none;
-		accent-color: var(--herb);
-	}
-
-	.text {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.1rem 0.6rem;
-		min-width: 0;
-	}
-
-	.name {
-		font-weight: 600;
-		overflow-wrap: anywhere;
-	}
-
-	.amount {
-		color: var(--accent);
-		font-weight: 650;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-
-	.sources {
-		flex-basis: 100%;
-		font-size: 0.8rem;
-		color: var(--text-muted);
-		overflow-wrap: anywhere;
-	}
-
-	.sources a,
-	.group h2 a {
-		color: inherit;
-		text-decoration: underline;
-		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-		text-underline-offset: 0.15em;
-	}
-
-	.sources a:hover,
-	.group h2 a:hover {
-		color: var(--text);
-		text-decoration-color: currentColor;
-	}
-
-	.checked .name,
-	.checked .amount {
-		color: var(--text-muted);
-		text-decoration: line-through;
-		font-weight: 500;
-	}
-
-	.remove {
-		width: 2.25rem;
-		height: 2.25rem;
-		border-color: transparent;
-		background: none;
-		color: var(--text-muted);
-	}
-
-	.remove:hover {
-		color: var(--done);
-		background: var(--done-soft);
-	}
-
-	/* The pantry (#33). */
-	.row-action {
-		width: 2.25rem;
-		height: 2.25rem;
-		flex: none;
-		border-color: transparent;
-		background: none;
-		color: var(--text-muted);
-	}
-
-	.row-action:hover {
-		color: var(--accent);
-		background: var(--accent-soft);
-	}
-
-	.badge {
-		padding: 0.05rem 0.5rem;
-		border-radius: 999px;
-		font-size: 0.75rem;
-		font-weight: 600;
-		background: var(--herb-soft);
-		color: var(--herb);
-		white-space: nowrap;
-	}
-
-	.badge.warn {
-		background: var(--warn-soft);
-		color: var(--warn);
-	}
-
-	.pantry summary {
-		padding: 0.7rem 1rem 0.5rem;
-		font-size: 0.8rem;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--text-muted);
-		background: var(--surface-2);
-		cursor: pointer;
-	}
-
-	.pantry-row {
-		flex-wrap: wrap;
-		padding: 0.6rem 0.5rem 0.6rem 1rem;
-	}
-
-	.pantry-row .text {
-		flex: 1 1 12rem;
-	}
-
-	.pantry-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.75rem;
-	}
-
-	.pantry-ask {
-		padding: 0.75rem 1rem;
-		border-top: 1px solid var(--border);
-		background: var(--warn-soft);
-	}
-
-	.pantry-ask p {
-		margin: 0 0 0.5rem;
-		font-weight: 550;
-	}
-
-	.pantry-ask ul {
-		display: grid;
-		gap: 0.4rem;
-		margin-bottom: 0.4rem;
-	}
-
-	.pantry-ask li {
-		border-top: 0;
-		padding: 0;
-	}
-
-	.choice {
-		max-width: 100%;
-		font-family: var(--font-mono);
-		font-size: 0.875rem;
-		text-align: left;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-
+	/* The groups, the pantry, the add field and the recipes on the list have
+	   their own components (ListGroup, ListPantry, ListAddField, ListRecipes). */
 	.empty {
 		display: grid;
 		justify-items: center;
@@ -1035,36 +507,6 @@
 	.empty p {
 		margin: 0;
 		max-width: 26rem;
-	}
-
-	.recipes {
-		margin-top: 1.75rem;
-	}
-
-	.recipes h2 {
-		font-size: 1.05rem;
-		margin: 0 0 0.5rem;
-	}
-
-	.recipes li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.35rem;
-		padding: 0.35rem 0;
-	}
-
-	.plan-line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.35rem;
-		margin: 0;
-	}
-
-	.muted {
-		color: var(--text-muted);
-		font-size: 0.9rem;
 	}
 
 	@media (max-width: 30rem) {
