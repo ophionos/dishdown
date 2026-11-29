@@ -24,7 +24,7 @@ import {
 } from '#lib/nutrition-types.ts';
 import type { RecipeIndex } from '../recipe-index.ts';
 import { expandedLinesOf } from '../recipe-refs.ts';
-import { NutritionError, type NutritionStore } from './nutrition-store.ts';
+import { NutritionError, refOf, type NutritionStore } from './nutrition-store.ts';
 
 export interface NutritionOpStores {
 	nutrition: NutritionStore;
@@ -53,10 +53,6 @@ export async function applyNutritionOp(stores: NutritionOpStores, op: NutritionO
 		case 'sources':
 			return nutrition.setOrder(op.order);
 	}
-}
-
-function refOf(table: NutritionTable, id: string): NutritionSourceRef {
-	return { id, title: table.title, version: table.version, attribution: table.attribution };
 }
 
 /** True when the unit is a volume: a density (g per ml) gives grams, and a mass unit is not one. */

@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
+import { readJson } from '#lib/server/read-json.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ImportError } from '#lib/server/import/import-service.ts';
 import { parseImportRequest, type ImportResponse } from '#lib/import-types.ts';
@@ -10,12 +11,7 @@ import type { RequestHandler } from './$types';
  * A photo, and a text with `ai: true`, go to the configured AI endpoint (#43); without one they are `aiOff` (404).
  */
 export const POST: RequestHandler = async ({ request }) => {
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		error(400, 'The body must be JSON.', BAD_REQUEST);
-	}
+	const body = await readJson(request);
 	const req = parseImportRequest(body);
 	if (typeof req === 'string') error(400, req, BAD_REQUEST);
 	const { importer } = await getApp();

@@ -21,6 +21,7 @@ import {
 	appendPantryLine,
 	capitalizeFirst,
 	ingredientKey,
+	nameOfKey,
 	parsePantry,
 	removePantryLine,
 	type IngredientParserOptions,
@@ -39,12 +40,6 @@ export interface PantryRemoveResult {
 	changed: boolean;
 	/** Several lines match and no line was named: the page asks which one. Nothing was written. */
 	choices: PantryChoice[] | null;
-}
-
-/** The name part of a grocery key: "azeite|c. sopa" → "azeite". */
-export function nameOfKey(key: string): string {
-	const bar = key.lastIndexOf('|');
-	return bar < 0 ? key : key.slice(0, bar);
 }
 
 function nameOfLine(line: PantryLine): string {
