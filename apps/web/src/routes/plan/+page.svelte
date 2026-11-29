@@ -15,7 +15,7 @@
 	import type { PlanAnswer, PlanData, PlanDay, PlanEntryView, PlanOp, PlanSkippedMeal } from '#lib/plan-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
-	import { formatScaleLabel } from '#lib/client/scale.ts';
+	import { formatNumber, formatScaleLabel } from '#lib/client/scale.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { isScaleInRange, MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
@@ -394,13 +394,24 @@
 			</span>
 			<button
 				type="button"
+				class="icon-btn quick-remove"
+				aria-label={e.redomPortions !== null ? t().plan.removeEntryAndLeftovers(entryTitle(e)) : t().plan.removeEntry(entryTitle(e))}
+				title={t().plan.removeFromPlan}
+				disabled={busy}
+				onclick={() => remove(e)}
+			>
+				<Icon name="trash" />
+			</button>
+			<button
+				type="button"
 				class="icon-btn edit"
+				class:open={editId === e.id}
 				aria-expanded={editId === e.id}
-				aria-label={t().plan.changeEntry(entryTitle(e))}
-				title={t().plan.change}
+				aria-label={editId === e.id ? t().plan.closeEditor(entryTitle(e)) : t().plan.changeEntry(entryTitle(e))}
+				title={editId === e.id ? t().plan.closeEditorShort : t().plan.change}
 				onclick={() => openEdit(e)}
 			>
-				<Icon name={editId === e.id ? 'close' : 'pencil'} />
+				{#if editId === e.id}<span class="arrow up"><Icon name="back" /></span>{:else}<Icon name="pencil" />{/if}
 			</button>
 		</div>
 		{#if fit === 'too-long' && window?.kind === 'home'}
@@ -420,6 +431,15 @@
 							<input type="number" min={MIN_SCALE} max={MAX_SCALE} step="0.05" bind:value={editScale} />
 						</label>
 						<button type="button" class="btn small" disabled={busy} onclick={() => saveScale(e)}>{t().plan.setScale}</button>
+						{#if e.recipe.servings}
+							{@const base = e.recipe.servings * e.recipe.multiplier}
+							<span class="hint">
+								<Icon name="users" />
+								{isScaleInRange(editScale) && editScale !== 1
+									? t().plan.servesScaled(formatNumber(base, currentLanguage()), formatNumber(base * editScale, currentLanguage()))
+									: t().plan.serves(formatNumber(base, currentLanguage()))}
+							</span>
+						{/if}
 					</div>
 					<div class="field-row">
 						<label class="check">
@@ -434,6 +454,7 @@
 						{/if}
 						<button type="button" class="btn small" disabled={busy} onclick={() => saveRedom(e)}>{t().plan.save}</button>
 					</div>
+					<p class="hint">{t().plan.redomHelp}</p>
 				{/if}
 				<div class="field-row">
 					<label>
@@ -453,8 +474,9 @@
 						<button type="button" class="btn small" disabled={busy} onclick={() => move(e, true)}>{t().plan.toQueue}</button>
 					{/if}
 				</div>
-				<div class="field-row">
-					<button type="button" class="link-btn danger" disabled={busy} onclick={() => remove(e)}>
+				<div class="field-row remove-row">
+					<button type="button" class="btn small danger" disabled={busy} onclick={() => remove(e)}>
+						<Icon name="trash" />
 						{t().plan.removeFromPlan}{#if e.redomPortions !== null}&nbsp;{t().plan.andLeftovers}{/if}
 					</button>
 				</div>
@@ -634,7 +656,7 @@
 	<section class="panel" aria-labelledby="queue-title">
 		<div class="panel-head">
 			<h2 id="queue-title">{t().plan.queue} <span class="count">{plan.queue.length}</span></h2>
-			<button type="button" class="btn small" onclick={() => openAdd(null, plan.leftoversMealTypeId)}>
+			<button type="button" class="btn small" onclick={() => openAdd(null, null)}>
 				<Icon name="plus" /> {t().plan.add}
 			</button>
 		</div>
@@ -646,7 +668,7 @@
 				{/each}
 			</ul>
 		{/if}
-		{@render addForm(null, plan.leftoversMealTypeId)}
+		{@render addForm(null, null)}
 	</section>
 
 	<section class="panel" aria-labelledby="to-list-title">
@@ -692,12 +714,12 @@
 					</button>
 					<label class="check">
 						<input
-							type="radio"
-							name="leftovers-type"
-							checked={plan.leftoversMealTypeId === mt.id}
-							onchange={() => run({ op: 'setLeftoversMealType', id: mt.id })}
+							type="checkbox"
+							checked={mt.takesLeftovers}
+							disabled={busy}
+							onchange={(event) => run({ op: 'setTakesLeftovers', id: mt.id, takesLeftovers: event.currentTarget.checked })}
 						/>
-						{t().plan.leftovers}
+						{t().plan.takesLeftovers}
 					</label>
 					<button
 						type="button"
@@ -1025,10 +1047,29 @@
 		color: var(--warn);
 	}
 
+	.quick-remove,
 	.edit {
-		margin-left: auto;
 		width: var(--control-h-s);
 		height: var(--control-h-s);
+	}
+
+	/* The row's two buttons sit together on the right. */
+	.quick-remove {
+		margin-left: auto;
+		color: var(--text-muted);
+	}
+
+	.quick-remove:hover {
+		color: var(--done);
+		background: var(--done-soft);
+	}
+
+	/* Open: the pressed style, as .btn[aria-pressed='true']. */
+	.edit.open,
+	.edit.open:hover {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
 	}
 
 	.warn {
@@ -1064,9 +1105,17 @@
 		gap: 0.5rem;
 	}
 
+	/* A badge, so the number reads as a count and not as part of the heading. */
 	.count {
+		display: inline-block;
+		margin-left: 0.5rem;
+		padding: 0.05rem 0.55rem;
+		border-radius: 999px;
+		background: var(--surface-2);
 		color: var(--text-muted);
-		font-weight: 500;
+		font-size: 0.8rem;
+		font-weight: 600;
+		vertical-align: middle;
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -1126,22 +1175,34 @@
 		background: var(--done-soft);
 	}
 
-	.link-btn {
-		border: 0;
-		background: none;
-		color: var(--accent);
-		font-size: 0.875rem;
-		font-weight: 600;
-		padding: 0.25rem;
-		cursor: pointer;
-		border-radius: var(--radius-s);
+	/* The delete action of the editor: its own row, on the right. */
+	.remove-row {
+		justify-content: flex-end;
+		margin-top: 0.6rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--border);
 	}
 
-	.link-btn.danger {
+	.btn.danger {
 		color: var(--done);
+		border-color: var(--done);
 	}
 
-	.link-btn:hover {
-		text-decoration: underline;
+	.btn.danger:hover {
+		background: var(--done-soft);
+	}
+
+	.hint {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		margin: 0.2rem 0 0;
+		font-size: 0.85rem;
+		color: var(--text-muted);
+	}
+
+	.hint :global(svg) {
+		width: 1rem;
+		height: 1rem;
 	}
 </style>

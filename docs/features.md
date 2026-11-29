@@ -61,8 +61,14 @@ The README has the short list. This page describes each part as it works today.
   Dinner; Almoço and Jantar for `pt-PT`), each with an optional time window
   (`13h30~15h`) or "not at home". A recipe that takes longer than its window gets a
   warning.
-- A "Redom" meal makes extra portions: the next day gets a leftovers entry, or the
-  unscheduled queue when nobody is at home then.
+- A "Redom" meal makes extra portions. Its leftovers entry goes to the first free meal
+  after it, up to the end of the next day (a lunch feeds the same day's dinner). A free
+  meal has nothing planned, is not "not at home", and is of a meal type marked "Takes
+  leftovers" (all types by default). With no free meal, the leftovers go to the
+  unscheduled queue. Moving the Redom meal, or marking the leftovers' meal "not at home",
+  places them again.
+- A meal's editor shows the recipe's servings next to the scale, and the servings at the
+  new scale.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
 - "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new

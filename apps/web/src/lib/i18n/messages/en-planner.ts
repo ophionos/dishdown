@@ -49,12 +49,18 @@ const area = {
 		onList: 'On the list',
 		change: 'Change',
 		changeEntry: (title: string) => `Change ${title}`,
+		closeEditor: (title: string) => `Close the changes for ${title}`,
+		closeEditorShort: 'Close',
+		serves: (n: string) => `The recipe serves ${n}.`,
+		servesScaled: (n: string, scaled: string) => `The recipe serves ${n}. At this scale: ${scaled}.`,
 		tooLong: (recipe: string, window: string) => `This recipe takes ${recipe}. The window is ${window}.`,
 		nobodyHome: 'Nobody is at home for this meal.',
 		scale: 'Scale',
 		setScale: 'Set scale',
 		scaleRange: (min: number, max: number) => `The scale must be from ${min} to ${max}.`,
 		redomCheck: 'Redom: make extra for leftovers',
+		redomHelp:
+			'The leftovers go to the next free meal, up to the end of the next day, in a meal type that takes leftovers. If no meal is free, they go to the queue.',
 		extraPortions: 'Extra portions',
 		extraPortionsRange: 'The extra portions must be above 0 and at most 100.',
 		save: 'Save',
@@ -64,10 +70,12 @@ const area = {
 		toQueue: 'To the queue',
 		chooseDate: 'Choose a date, or move the meal to the queue.',
 		removeFromPlan: 'Remove from the plan',
+		removeEntry: (title: string) => `Remove ${title} from the plan`,
+		removeEntryAndLeftovers: (title: string) => `Remove ${title} and its leftovers from the plan`,
 		andLeftovers: '(and its leftovers)',
 		// Queue
 		queue: 'Queue',
-		queueHelp: 'Meals without a date. Leftovers go here when nobody is at home for their meal.',
+		queueHelp: 'Meals without a date. Leftovers go here when no meal is free for them.',
 		// Shopping list
 		toListTitle: 'Add days to the shopping list',
 		toListHelp:
@@ -84,7 +92,9 @@ const area = {
 		moveTypeUp: (name: string) => `Move ${name} up`,
 		moveTypeDown: (name: string) => `Move ${name} down`,
 		removeType: (name: string) => `Remove ${name}`,
-		leftoversTypeHelp: 'Redom leftovers go to the next day, in the meal type marked “Leftovers”.',
+		takesLeftovers: 'Takes leftovers',
+		leftoversTypeHelp:
+			'Redom leftovers go to the next free meal after the Redom meal, up to the end of the next day, and only to meal types marked “Takes leftovers”. A free meal has nothing planned and is not marked “Not at home”.',
 		newMealType: 'New meal type'
 	},
 	list: {
