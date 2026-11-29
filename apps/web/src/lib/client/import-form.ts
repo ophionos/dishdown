@@ -24,6 +24,8 @@ export interface NewRecipeForm {
 	protein: string;
 	fat: string;
 	carbs: string;
+	/** The tags without `#`, in order. */
+	tags: string[];
 }
 
 export const NUTRIENTS = ['calories', 'protein', 'fat', 'carbs'] as const;
@@ -46,14 +48,15 @@ export function emptyNewRecipeForm(): NewRecipeForm {
 		calories: '',
 		protein: '',
 		fat: '',
-		carbs: ''
+		carbs: '',
+		tags: []
 	};
 }
 
 /** True when a text field has content. The folder and the format are choices, not content. */
 export function hasContent(form: NewRecipeForm): boolean {
-	const { folder: _folder, recipeMd: _recipeMd, ...texts } = form;
-	return Object.values(texts).some((v) => v.trim() !== '');
+	const { folder: _folder, recipeMd: _recipeMd, tags, ...texts } = form;
+	return tags.length > 0 || Object.values(texts).some((v) => v.trim() !== '');
 }
 
 const numText = (n: number | null): string => (n === null ? '' : String(n));
@@ -113,6 +116,7 @@ export function createRequestFromForm(form: NewRecipeForm, m: Messages['recipeFo
 		notes: form.notes,
 		image: form.image.trim(),
 		sourceUrl: form.sourceUrl.trim(),
+		tags: [...form.tags],
 		...nutrition
 	};
 }

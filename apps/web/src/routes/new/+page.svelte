@@ -4,6 +4,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { takeHandoff } from '#lib/client/import-handoff.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import TagInput from '#lib/components/TagInput.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { createRequestFromForm, emptyNewRecipeForm, formFromImport, hasContent, NUTRIENTS, type NewRecipeForm } from '#lib/client/import-form.ts';
 	import { errorText } from '#lib/client/error-text.ts';
@@ -217,6 +218,11 @@
 			<span class="field-label">{t().newRecipe.description}</span>
 			<textarea rows="3" bind:value={form.description}></textarea>
 		</label>
+
+		<div class="field">
+			<label class="field-label" for="new-tags">{t().recipeForm.tags}</label>
+			<TagInput id="new-tags" bind:tags={form.tags} known={data.knownTags} />
+		</div>
 
 		<fieldset>
 			<legend>{t().recipeForm.timesAndServings}</legend>

@@ -299,6 +299,12 @@ export class RecipeEditStore {
 		};
 		let note = buildRecipeNote(recipe, this.settings, { useRecipeMd: req.recipeMd, today: todayPlanDate(new Date(), this.timeZone) });
 		if (req.notes) note = `${note.replace(/\n*$/, '\n')}\n## ${this.settings.notesHeading}\n\n${req.notes}\n`;
+		if (req.tags.length > 0) {
+			// The same writer as a save: it drops repeats without regard to case and
+			// changes only the `tags` lines.
+			const tags = fieldEditKeyChanges(parseFrontmatter(note).data, this.settings, { tags: req.tags });
+			if (Object.keys(tags).length > 0) note = setFrontmatterKeys(note, tags);
+		}
 		return note;
 	}
 

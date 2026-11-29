@@ -22,9 +22,45 @@ function recipe(over: Partial<EditableRecipe> = {}): EditableRecipe {
 		totalTime: '',
 		servings: '8',
 		nutrition: { caloriesProperty: '', proteinProperty: '', fatProperty: '', carbsProperty: '' },
+		tags: [],
 		...over
 	};
 }
+
+describe('edit form: tags', () => {
+	const fieldsOf = (r: EditableRecipe, tags: string[]) => {
+		const form = initialForm(r);
+		form.tags = tags;
+		return buildSaveOp(r, form)?.fields;
+	};
+
+	it('starts from the recipe tags and sends nothing when they are unchanged', () => {
+		const r = recipe({ tags: ['Food', 'Sides'] });
+		expect(initialForm(r).tags).toEqual(['Food', 'Sides']);
+		expect(buildSaveOp(r, initialForm(r))).toBeNull();
+	});
+
+	it('sends the whole list when a tag is added or removed, or all are removed', () => {
+		const r = recipe({ tags: ['Food', 'Sides'] });
+		expect(fieldsOf(r, ['Food', 'Sides', 'Vegan'])).toEqual({ tags: ['Food', 'Sides', 'Vegan'] });
+		expect(fieldsOf(r, ['Food'])).toEqual({ tags: ['Food'] });
+		expect(fieldsOf(r, [])).toEqual({ tags: [] });
+	});
+
+	it('counts a reorder as a change', () => {
+		expect(fieldsOf(recipe({ tags: ['Food', 'Sides'] }), ['Sides', 'Food'])).toEqual({ tags: ['Sides', 'Food'] });
+	});
+
+	it('adds the first tag to a recipe with none, and sends a tag typed with # without it', () => {
+		expect(fieldsOf(recipe(), ['#Dessert'])).toEqual({ tags: ['Dessert'] });
+	});
+
+	it('does not mutate the recipe tags when the form changes', () => {
+		const r = recipe({ tags: ['Food'] });
+		initialForm(r).tags.push('x');
+		expect(r.tags).toEqual(['Food']);
+	});
+});
 
 describe('edit form', () => {
 	it('sends nothing when nothing changed', () => {

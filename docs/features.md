@@ -36,9 +36,12 @@ The README has the short list. This page describes each part as it works today.
 
 ## Editing
 
-- "Edit" on a recipe page opens a form with the times, servings, ingredients, steps,
-  notes, image and nutrition. A section is a list with one item per line and `## Name`
-  lines for groups. Only the changed parts of the note are rewritten, so the rest of the
+- "Edit" on a recipe page opens a form with the tags, times, servings, ingredients,
+  steps, notes, image and nutrition. The tag field shows each tag as a chip. Enter or a
+  comma adds the typed tag, and the field suggests the tags of all recipes. A tag cannot
+  hold a space or a comma. Category tags such as Meat or Dessert are normal tags. A tag
+  that was already in the note keeps its spelling, so `#Food` stays `#Food`. A section
+  is a list with one item per line and `## Name` lines for groups. Only the changed parts of the note are rewritten, so the rest of the
   file keeps its bytes and line endings. RecipeMD notes are edited the same way.
 - "Edit as Markdown" (CodeMirror) edits the whole note. A save is refused when the file
   changed since the page opened (in Obsidian or a sync tool, for example).
@@ -46,6 +49,7 @@ The README has the short list. This page describes each part as it works today.
   list. Links in other notes are not changed. A rename made outside Dishdown is followed
   too, when the file content did not change.
 - "New recipe" on the gallery creates a note in a folder, in RecipeMD format by default.
+  It has the same tag field as the edit form, and adds no tags of its own.
 - Editing needs a connection.
 
 ## Import

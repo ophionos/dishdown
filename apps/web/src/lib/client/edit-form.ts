@@ -8,6 +8,7 @@ import {
 	DEFAULT_STYLE,
 	groupsEqual,
 	groupsToTextarea,
+	normaliseTag,
 	textareaToGroups,
 	type EditableRecipe,
 	type FieldEdits,
@@ -26,6 +27,8 @@ export interface EditFormState {
 	notes: string;
 	fields: Record<(typeof FIELD_KEYS)[number], string>;
 	nutrition: Record<(typeof NUTRITION_KEYS)[number], string>;
+	/** The tags without `#`, in order. */
+	tags: string[];
 	/** The new title when the rename box is checked, else null. */
 	renameTo: string | null;
 }
@@ -43,6 +46,7 @@ export function initialForm(edit: EditableRecipe): EditFormState {
 			image: edit.image.value
 		},
 		nutrition: { ...edit.nutrition },
+		tags: [...edit.tags],
 		renameTo: null
 	};
 }
@@ -79,6 +83,11 @@ function notesEdit(edit: EditableRecipe, text: string): SectionEdit | null {
 	return { kind: 'notes', snapshot: edit.notes.snapshot, style: DEFAULT_STYLE, notesText: now };
 }
 
+/** The same tags in the same order (compared as normalised text): a reorder is a change. */
+function sameTags(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((tag, i) => (normaliseTag(tag) ?? tag) === (normaliseTag(b[i]!) ?? b[i]));
+}
+
 /** The save to send, or null when nothing changed. */
 export function buildSaveOp(edit: EditableRecipe, form: EditFormState): Extract<EditOp, { op: 'save' }> | null {
 	const sections = [
@@ -98,6 +107,7 @@ export function buildSaveOp(edit: EditableRecipe, form: EditFormState): Extract<
 		if (form.nutrition[key].trim() !== start.nutrition[key].trim()) nutrition[key] = form.nutrition[key].trim();
 	}
 	if (Object.keys(nutrition).length > 0) fields.nutrition = nutrition;
+	if (!sameTags(form.tags, start.tags)) fields.tags = form.tags.map((tag) => normaliseTag(tag) ?? tag);
 
 	const renameTo = form.renameTo?.trim() || null;
 	if (sections.length === 0 && Object.keys(fields).length === 0 && renameTo === null) return null;

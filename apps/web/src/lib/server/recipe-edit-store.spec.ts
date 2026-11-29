@@ -220,7 +220,20 @@ describe('RecipeEditStore: create', () => {
 		protein: null,
 		fat: null,
 		carbs: null,
+		tags: [],
 		...over
+	});
+
+	it('writes the tags as a block list, without repeats, and the edit form reads them back', async () => {
+		const { slug } = await app.editor.create(req({ tags: ['Dessert', 'dessert', 'Vegan'] }));
+		const text = await readFile(file('Sobremesas/Bolo de bolacha.md'), 'utf8');
+		expect(text).toMatch(/^tags:\r?\n {2}- Dessert\r?\n {2}- Vegan\r?\n/m);
+		expect((await app.editor.load(slug)).edit.tags).toEqual(['Dessert', 'Vegan']);
+	});
+
+	it('writes no tags key when there are no tags', async () => {
+		await app.editor.create(req());
+		expect(await readFile(file('Sobremesas/Bolo de bolacha.md'), 'utf8')).not.toContain('tags:');
 	});
 
 	it('writes a RecipeMD note that the index reads as a recipe', async () => {
@@ -267,6 +280,7 @@ describe('RecipeEditStore: create', () => {
 describe('file import: uploaded images and numbered names', () => {
 	const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 	const req = (over: Partial<CreateRequest> = {}): CreateRequest => ({
+		tags: [],
 		title: 'Bolo importado',
 		folder: '',
 		recipeMd: true,
@@ -385,6 +399,7 @@ describe('file import: uploaded images and numbered names', () => {
 });
 
 const createReq = (): CreateRequest => ({
+	tags: [],
 	title: 'Bolo',
 	folder: '',
 	recipeMd: true,

@@ -37,7 +37,14 @@ const area = {
 		},
 		unsavedChanges: 'You have changes that are not saved.',
 		leaveWithoutSaving: 'Leave without saving',
-		stay: 'Stay'
+		stay: 'Stay',
+		/** The tag field (lib/components/TagInput.svelte). Tag names themselves are never translated. */
+		tags: 'Tags',
+		tagPlaceholder: 'Add a tag',
+		removeTag: (name: string) => `Remove tag ${name}`,
+		tagInvalid: 'A tag cannot be empty or hold a space or a comma.',
+		tagHint: 'Enter or comma adds a tag',
+		tagSuggestions: 'Tag suggestions'
 	},
 	editor: {
 		pageTitle: (title: string) => `Edit ${title} · Dishdown: Redom Kitchen`,

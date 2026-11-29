@@ -4,6 +4,7 @@
 	import { beforeNavigate, goto, invalidate } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
+	import TagInput from '#lib/components/TagInput.svelte';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
 	import { errorText } from '#lib/client/error-text.ts';
@@ -212,6 +213,11 @@
 
 	{#if tab === 'form'}
 		<div id="panel-form" role="tabpanel" aria-labelledby="tab-form">
+			<div class="field">
+				<label class="field-label" for="edit-tags">{t().recipeForm.tags}</label>
+				<TagInput id="edit-tags" bind:tags={form.tags} known={data.knownTags} />
+			</div>
+
 			<fieldset>
 				<legend>{t().recipeForm.timesAndServings}</legend>
 				<div class="grid">
