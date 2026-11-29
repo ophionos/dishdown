@@ -164,6 +164,16 @@ Each rule was found through a wrong-amount bug. Each has tests; keep them.
   made from the unscaled name, so a scale never splits an item; the list's name shows the
   scaled amount, and merged rows add up their second amounts when the rest of the name is
   the same.
+- **A recipe reference is a whole-name wiki-link with no unit** (#36). `[[X]]` is one
+  batch, `*½* [[X]]` half of one; the parser sets `recipeRef` and leaves the name and
+  key as they were. A unit needs a yield the notes do not have, so `*150 g* [[X]]` stays
+  a normal line. Core expands references with a resolver the caller gives
+  (`expandRecipeRefs`): a sub-recipe is one batch as written (its multiplier is not
+  applied), the batches multiply down the chain, and the depth limit is 4. A target that
+  does not resolve to exactly one note (by path, else by unique file name; no title
+  fallback), or a note already on the path, keeps the line. Expanded rows are stored as
+  rows of the parent contribution. A share view never expands, so it does not show the
+  contents of other notes.
 - **Grocery categories match whole words** on folded text (no accents, no hyphens), with
   plurals. Never substrings: `alecrim` once matched "ale" and went to Alcohol.
 - **CRLF.** 26 of the 71 corpus notes are CRLF. Every parser and writer fixture set has a

@@ -16,7 +16,7 @@ change its behaviour. The plugin repository is read-only.
 | `src/frontmatter.ts` | Reads frontmatter with `yaml` (core's only runtime dependency) | Replaces Obsidian's metadata cache. `frontmatterTags` removes a leading `#` |
 | `src/settings/`, `src/types.ts` | Only the settings and types the ported code reads | |
 | `src/recipe-export/` | `rescaleIngredientLine` | |
-| `src/grocery/` | `consolidateGrocery`, `categorize`, `pantry.ts` | pt-PT names and keywords in `category-dictionary-pt.ts` |
+| `src/grocery/` | `consolidateGrocery`, `categorize`, `pantry.ts`, `recipe-refs.ts` (`expandRecipeRefs`, #36) | pt-PT names and keywords in `category-dictionary-pt.ts` |
 | `src/timer/`, `src/gallery/` | Duration and gallery maths for the client | |
 | `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `redomFactor`) | |
 | `src/note-write/` | `setFrontmatterKeys` | |

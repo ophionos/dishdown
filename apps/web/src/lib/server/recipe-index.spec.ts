@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, formatScaledIngredient } from '@dishdown/core';
 import { startApp } from './app-state.ts';
 import { parseRecipeText } from './recipe-parse.ts';
 import { galleryPageData, recipePageView } from './recipe-view.ts';
-import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
 async function examples(locale = 'pt-PT') {
 	const log = capturingLogger();
@@ -141,5 +141,60 @@ describe('the CRLF example recipe', () => {
 		expect(view.instructionGroups[0]!.steps[1]!.html).toContain('data-min-seconds="1200" data-max-seconds="1500"');
 		expect(view.sections.map((s) => s.heading)).toEqual(['Notas']);
 		expect(JSON.stringify(view)).not.toContain('\\r');
+	});
+});
+
+describe('recipe references (#36): resolveRecipeRef', () => {
+	const HOL = 'Molho holandês';
+	let ctx: Awaited<ReturnType<typeof startNotesApp>>;
+
+	beforeAll(async () => {
+		ctx = await startNotesApp({
+			'Molhos/Molho holandês.md': note(['- *3* gemas']),
+			'Sopas/Doce.md': note(['- *1* ovo']),
+			'Sobremesas/Doce.md': note(['- *2* ovos']),
+			'Prato.md': note(['- *½* [[Molho holandês]]'])
+		});
+	});
+	afterAll(() => ctx.cleanup());
+
+	it('finds a note by its unique basename, even in a subfolder', () => {
+		expect(ctx.app.index.resolveRecipeRef(HOL)?.path).toBe('Molhos/Molho holandês.md');
+	});
+
+	it('finds a note by its path', () => {
+		expect(ctx.app.index.resolveRecipeRef('Molhos/Molho holandês')?.path).toBe('Molhos/Molho holandês.md');
+	});
+
+	it('ignores case and a ".md" suffix', () => {
+		expect(ctx.app.index.resolveRecipeRef('MOLHO HOLANDÊS')?.path).toBe('Molhos/Molho holandês.md');
+		expect(ctx.app.index.resolveRecipeRef('molhos/molho holandês.md')?.path).toBe('Molhos/Molho holandês.md');
+		expect(ctx.app.index.resolveRecipeRef('Molho holandês.MD')?.path).toBe('Molhos/Molho holandês.md');
+	});
+
+	it('treats a decomposed accent like a composed one', () => {
+		expect(ctx.app.index.resolveRecipeRef('Molho holandês')?.path).toBe('Molhos/Molho holandês.md');
+	});
+
+	it('returns null for an ambiguous basename, but a path still resolves', () => {
+		expect(ctx.app.index.resolveRecipeRef('Doce')).toBeNull();
+		expect(ctx.app.index.resolveRecipeRef('Sopas/Doce')?.path).toBe('Sopas/Doce.md');
+	});
+
+	it('returns null for a missing note', () => {
+		expect(ctx.app.index.resolveRecipeRef('Molho inglês')).toBeNull();
+		expect(ctx.app.index.resolveRecipeRef('Outra/Molho holandês')).toBeNull();
+		expect(ctx.app.index.resolveRecipeRef('  ')).toBeNull();
+	});
+
+	it('does not use the heading of a note as a name', () => {
+		// Every note above starts with "# Nota", but the name is the file name.
+		expect(ctx.app.index.resolveRecipeRef('Nota')).toBeNull();
+	});
+
+	it('resolveWikilink resolves a unique basename in a subfolder, and an ambiguous one by shortest path', () => {
+		expect(ctx.app.index.resolveWikilink(HOL)?.path).toBe('Molhos/Molho holandês.md');
+		// Ambiguous: the page link keeps the title fallback (the shortest path), a reference does not expand.
+		expect(ctx.app.index.resolveWikilink('Doce')?.path).toBe('Sopas/Doce.md');
 	});
 });

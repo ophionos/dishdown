@@ -78,6 +78,7 @@ const area: typeof en = {
 		add: 'Adicionar à lista',
 		viewList: 'Ver lista',
 		pantry: 'Despensa',
+		fromRecipe: (title: string) => `de ${title}`,
 		updateTitle: 'Atualizar a lista de compras',
 		addTitle: 'Adicionar à lista de compras',
 		scaleNote: (listScale: string) => `Está na lista com ${listScale}. Ao guardar, usam-se as quantidades mostradas aqui.`,

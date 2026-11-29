@@ -22,7 +22,7 @@ import {
 	ingredientKey,
 	ingredientParserOptions,
 	parseIngredientLine,
-	recipeContributionLines,
+	expandedContributionLines,
 	type GroceryCheck,
 	type GroceryContribution,
 	type RecipeBoxSettings
@@ -32,6 +32,7 @@ import type { GroceryListData, ListOp, ListPlanSummary, ListRecipe } from '#lib/
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { transaction } from './db.ts';
 import { claimRequest } from './op-request.ts';
+import { expandedLinesOf } from './recipe-refs.ts';
 
 interface ContributionRow {
 	id: number;
@@ -312,7 +313,7 @@ export class GroceryStore {
 					const selected = new Set(op.keys);
 					// Recomputed from the index, never taken from the client: the
 					// amounts always match the note as it is now.
-					const lines = recipeLines(recipe, factor, this.locale).filter((l) => selected.has(l.key));
+					const lines = recipeLines(this.index, recipe, factor, this.locale).filter((l) => selected.has(l.key));
 					const previous = new Set(
 						(
 							this.db
@@ -459,7 +460,7 @@ export class GroceryStore {
 			 VALUES ('plan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		);
 		const uncheck = this.db.prepare('DELETE FROM grocery_check WHERE key = ?');
-		const lines = recipeLines(recipe, factor, this.locale);
+		const lines = recipeLines(this.index, recipe, factor, this.locale);
 		for (const l of lines) {
 			insert.run(entryId, recipe.path, recipe.title, l.key, l.name, l.unit, l.quantity, factor, now, userId);
 			if (!previous.has(l.key)) uncheck.run(l.key);
@@ -476,10 +477,7 @@ export class GroceryStore {
 	}
 }
 
-function recipeLines(recipe: IndexedRecipe, factor: number, locale: string) {
-	return recipeContributionLines(
-		recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed)),
-		factor,
-		{ locale }
-	);
+/** The lines a recipe adds to the list; a recipe reference (#36) is expanded into the linked recipe's lines. */
+function recipeLines(index: RecipeIndex, recipe: IndexedRecipe, factor: number, locale: string) {
+	return expandedContributionLines(expandedLinesOf(index, recipe), factor, { locale });
 }

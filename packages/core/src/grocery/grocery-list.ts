@@ -17,6 +17,7 @@ import type {
 	ParsedIngredient,
 } from "../types";
 import { ingredientKey } from "../parser/ingredient-clean";
+import type { ExpandedIngredient } from "./recipe-refs";
 import { formatQuantity } from "../parser/quantity-format";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
 import { unitForAmount } from "../parser/locales/unit-plurals";
@@ -82,11 +83,27 @@ export function recipeContributionLines(
 	factor: number,
 	options: { locale: string },
 ): ContributionLine[] {
-	const f = factor > 0 && Number.isFinite(factor) ? factor : 1;
+	const own: ExpandedIngredient[] = [];
+	for (const p of lines) if (p) own.push({ parsed: p, factor: 1, via: null });
+	return expandedContributionLines(own, factor, options);
+}
+
+/**
+ * Dishdown (#36): the same, for lines that `expandRecipeRefs` gave. Each line
+ * is scaled by the recipe factor times its own factor (the batches of a
+ * linked recipe), and lines with one key add up across the linked recipes.
+ */
+export function expandedContributionLines(
+	lines: readonly ExpandedIngredient[],
+	factor: number,
+	options: { locale: string },
+): ContributionLine[] {
+	const base = factor > 0 && Number.isFinite(factor) ? factor : 1;
 	const nameOptions = nameAmountOptions(options.locale);
 	const byKey = new Map<string, ContributionLine>();
-	for (const p of lines) {
-		if (!p || !p.name) continue;
+	for (const { parsed: p, factor: own } of lines) {
+		if (!p.name) continue;
+		const f = base * own;
 		// Dishdown (#1): the key comes from the unscaled name, so a second amount
 		// ("ovos + 2 gemas") never splits one item by scale; the name shows it scaled.
 		const key = ingredientKey(p.name, p.unit);

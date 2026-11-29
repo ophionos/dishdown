@@ -8,7 +8,7 @@ import { parsePlanOp, type PlanData, type PlanOp } from '#lib/plan-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { migrate, SCHEMA_VERSION } from './db.ts';
 import { PlanOpError, RECIPE_FILE_MISSING } from './plan-store.ts';
-import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
 let app: AppState;
 
@@ -438,5 +438,29 @@ describe('PlanStore: request ids', () => {
 		expect(parsePlanOp({ op: 'addMealType', name: 'Lanche', requestId: 'x' })).toMatch(/requestId/);
 		const entry = parsePlanOp({ op: 'addEntry', date: MON, mealTypeId: 1, slug: SOPA, requestId: ID });
 		expect(entry).toMatchObject({ op: 'addEntry', requestId: ID });
+	});
+});
+
+describe('PlanStore: recipe references (#36)', () => {
+	it('stores the expanded rows of a planned parent, and removes them with the meal', async () => {
+		app.close();
+		const ctx = await startNotesApp({
+			'Molho holandês.md': note(['- *3* gemas', '- *100 g* de manteiga']),
+			'Prato.md': note(['- *½* [[Molho holandês]]', '- *4* ovos'])
+		});
+		app = ctx.app;
+		try {
+			const dinner = addDinner(MON, 'prato');
+			apply({ op: 'setScale', id: dinner, scale: 2 });
+			apply({ op: 'addToList', from: MON, to: MON });
+			expect(quantity(ingredientKey('gemas', ''))).toBe(3);
+			expect(quantity(ingredientKey('manteiga', 'g'))).toBe(100);
+			expect(quantity(ingredientKey('ovos', ''))).toBe(8);
+			apply({ op: 'removeEntry', id: dinner });
+			expect(app.grocery.list().items).toEqual([]);
+		} finally {
+			await ctx.cleanup();
+			app = await start();
+		}
 	});
 });

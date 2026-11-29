@@ -158,6 +158,9 @@ export function parseIngredientLine(line: string, options: IngredientParserOptio
 	// Strip trailing punctuation
 	text = text.replace(/[,;:.]+$/, "").trim();
 
+	// Dishdown (#36): read before normaliseName, so the target keeps its case.
+	const refTarget = !unit && !alt ? recipeRefTarget(text) : null;
+
 	// Qualifiers move to the note so the grocery list merges on what is bought,
 	// while the recipe view still shows how to prepare it.
 	const split = extractQualifiers(normaliseName(text, options.preserveNameCase), vocabulary.qualifiers);
@@ -175,5 +178,19 @@ export function parseIngredientLine(line: string, options: IngredientParserOptio
 	// toEqual comparisons on plain ingredients are unaffected.
 	if (min !== undefined) result.quantityMin = min;
 	if (alt) result.alt = alt;
+	if (refTarget !== null) {
+		const batches = quantity ?? 1;
+		if (batches > 0 && Number.isFinite(batches)) result.recipeRef = { target: refTarget, batches };
+	}
 	return result;
+}
+
+// One whole wiki-link, not an embed: [[target]], [[target|alias]], [[target#heading]].
+// No `.`, so a stray "\r" cannot end up inside the target.
+const RECIPE_REF_RE = /^\[\[([^\]|#\r\n]+)(?:#[^\]|\r\n]*)?(?:\|[^\]\r\n]*)?\]\]$/;
+
+function recipeRefTarget(text: string): string | null {
+	const m = RECIPE_REF_RE.exec(text.trim());
+	const target = m?.[1]?.trim();
+	return target ? target : null;
 }

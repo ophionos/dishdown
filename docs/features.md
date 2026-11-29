@@ -14,6 +14,13 @@ The README has the short list. This page describes each part as it works today.
   ingredient checkboxes. The scaler changes every amount in a line ("6 ovos + 2 gemas"
   becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item,
   and its name shows the second amount scaled and added up.
+- Recipe references: an ingredient line that is only a wiki-link to another recipe uses
+  that recipe as an ingredient. `- [[Molho holandês]]` is one batch of it, and
+  `- *½* [[Molho holandês]]` is half a batch. The line links to the recipe's page. The
+  link finds a note by its file name, as Obsidian does, or by its path
+  (`[[Molhos/Molho holandês]]`). A line with a unit (`- *150 g* [[Molho holandês]]`)
+  also links, but it is a normal ingredient, because a note does not say how much one
+  batch makes.
 - Timers started from duration phrases in the steps ("cozer 10 minutos", "bake for
   25-30 minutes"). Several can run at once. They survive navigation and a reload.
 - Cook mode, which keeps the screen awake (Screen Wake Lock API, needs HTTPS or
@@ -112,6 +119,11 @@ The README has the short list. This page describes each part as it works today.
   list is cleared. Items from recipes and the plan are not counted.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
+- A recipe reference adds the linked recipe's ingredients, at the batches times the
+  scale. The dialog marks those rows "from <recipe>". They belong to the recipe that has
+  the reference, so removing that recipe removes them. References inside the linked
+  recipe are followed four levels deep. A reference to a missing note, a file name that
+  two notes share, or a loop back to a recipe already on the path stays one normal line.
 - Items are grouped by supermarket aisle (in Portuguese for `pt-PT`) or by recipe.
 - Check-offs appear on other open devices at once (Server-Sent Events).
 - "Copy" puts the list on the clipboard as text.

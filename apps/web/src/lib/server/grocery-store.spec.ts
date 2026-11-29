@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { startApp, type AppState } from './app-state.ts';
 import { migrate, openDatabase, SCHEMA_VERSION } from './db.ts';
 import { ListOpError } from './grocery-store.ts';
 import { changeStream } from './sse.ts';
-import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
 let app: AppState;
 
@@ -309,5 +310,85 @@ describe('GroceryStore: frequent items (#35)', () => {
 		apply({ op: 'clear' });
 		expect(app.grocery.list().items).toEqual([]);
 		expect(app.grocery.frequentItems()).toEqual(['leite']);
+	});
+});
+
+describe('GroceryStore: recipe references (#36)', () => {
+	const GEMAS = ingredientKey('gemas', '');
+	const MANTEIGA = ingredientKey('manteiga', 'g');
+	const OVOS = ingredientKey('ovos', '');
+	const MOLHO = ['- *3* gemas', '- *100 g* de manteiga'];
+	let ctx: Awaited<ReturnType<typeof startNotesApp>>;
+
+	afterEach(() => ctx.cleanup());
+
+	const listOf = () => ctx.app.grocery.list();
+	const qty = (key: string) => listOf().items.find((i) => i.key === key)?.quantity;
+	const keysOf = () => listOf().items.map((i) => i.key);
+	const add = (slug: string, scale: number) => {
+		ctx.app.grocery.apply({ op: 'setRecipe', slug, scale, keys: [GEMAS, MANTEIGA, OVOS, ingredientKey('molho holandês', '')] }, null);
+		return listOf();
+	};
+
+	it('stores the linked recipe scaled by the parent scale times the batches, merged with the parent line', async () => {
+		ctx = await startNotesApp({
+			'Molho holandês.md': note(MOLHO),
+			'Prato.md': note(['- *½* [[Molho holandês]]', '- *2* gemas', '- *4* ovos'])
+		});
+		add('prato', 2);
+		// 2 x 1/2 = one batch of the sauce, plus the parent's own 2 x 2 yolks.
+		expect(qty(GEMAS)).toBe(7);
+		expect(qty(MANTEIGA)).toBe(100);
+		expect(qty(OVOS)).toBe(8);
+		expect(keysOf()).not.toContain(ingredientKey('molho holandês', ''));
+	});
+
+	it('removes the expanded rows with the parent', async () => {
+		ctx = await startNotesApp({
+			'Molho holandês.md': note(MOLHO),
+			'Prato.md': note(['- [[Molho holandês]]', '- *4* ovos'])
+		});
+		add('prato', 1);
+		expect(keysOf()).toEqual(expect.arrayContaining([GEMAS, MANTEIGA, OVOS]));
+		ctx.app.grocery.apply({ op: 'removeRecipe', path: 'Prato.md' }, null);
+		expect(listOf().items).toEqual([]);
+	});
+
+	it('keeps a reference to a missing note as one row', async () => {
+		ctx = await startNotesApp({ 'Prato.md': note(['- *½* [[Molho holandês]]', '- *4* ovos']) });
+		const list = add('prato', 1);
+		expect(list.items.map((i) => i.key).sort()).toEqual([OVOS, ingredientKey('molho holandês', '')].sort());
+		expect(qty(ingredientKey('molho holandês', ''))).toBe(0.5);
+	});
+
+	it('keeps a line with a unit as one row', async () => {
+		ctx = await startNotesApp({
+			'Molho holandês.md': note(MOLHO),
+			'Prato.md': note(['- *150 g* [[Molho holandês]]'])
+		});
+		const keys = [ingredientKey('molho holandês', 'g')];
+		ctx.app.grocery.apply({ op: 'setRecipe', slug: 'prato', scale: 1, keys }, null);
+		expect(keysOf()).toEqual(keys);
+		expect(qty(keys[0]!)).toBe(150);
+	});
+
+	it('expands in a CRLF parent', async () => {
+		ctx = await startNotesApp({
+			'Molho holandês.md': note(MOLHO),
+			'Prato.md': note(['- *½* [[Molho holandês]]', '- *4* ovos'], '\r\n')
+		});
+		expect(ctx.app.index.bySlug('prato')!.hash).toBe(createHash('sha256').update(note(['- *½* [[Molho holandês]]', '- *4* ovos'], '\r\n'), 'utf8').digest('hex'));
+		add('prato', 2);
+		expect(qty(GEMAS)).toBe(3);
+		expect(qty(OVOS)).toBe(8);
+	});
+
+	it('keeps only the selected keys of the expansion', async () => {
+		ctx = await startNotesApp({
+			'Molho holandês.md': note(MOLHO),
+			'Prato.md': note(['- [[Molho holandês]]'])
+		});
+		ctx.app.grocery.apply({ op: 'setRecipe', slug: 'prato', scale: 1, keys: [MANTEIGA] }, null);
+		expect(keysOf()).toEqual([MANTEIGA]);
 	});
 });

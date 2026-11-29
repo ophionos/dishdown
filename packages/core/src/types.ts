@@ -26,6 +26,19 @@ export interface ParsedIngredient {
 	note: string | null;
 	tags: string[];
 	raw: string;
+	/** Set only when the name is one wiki-link and the line has no unit (#36). */
+	recipeRef?: RecipeRef;
+}
+
+/**
+ * Dishdown (#36): an ingredient line that stands for another recipe.
+ * `[[Molho holandês]]` is one batch, `*½* [[Molho holandês]]` half of one.
+ */
+export interface RecipeRef {
+	/** The link target as written, without the alias or the heading. */
+	target: string;
+	/** Batches of the linked recipe at the parent's own scale; always > 0. */
+	batches: number;
 }
 
 export interface RecipeIngredient extends ParsedIngredient {

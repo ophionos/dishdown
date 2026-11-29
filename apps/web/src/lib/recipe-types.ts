@@ -7,7 +7,7 @@
  * `{@html}`. Every image URL is either `/images/...` (served by this app) or an
  * external `http(s)://` URL from the note.
  */
-import type { GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
+import type { ExpandedIngredient, GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
 import type { CodedMessage } from './error-codes.ts';
 import type { ListRecipe } from './grocery-types.ts';
 import type { CookHistoryView } from './history-types.ts';
@@ -106,6 +106,11 @@ export interface RecipeView {
 	/** Description between the title and the ingredients. "" when there is none. */
 	introHtml: string;
 	ingredientGroups: IngredientGroupView[];
+	/**
+	 * The lines "Add to list" stores (#36): a recipe reference expanded into the
+	 * linked recipe's lines. On a share, the recipe's own lines only.
+	 */
+	listLines: ExpandedIngredient[];
 	/** Prose between ingredients and steps, or a method written without list markers. Durations marked. */
 	methodHtml: string;
 	instructionGroups: InstructionGroupView[];
