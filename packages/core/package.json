@@ -1,6 +1,6 @@
 {
 	"name": "@dishdown/core",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"private": true,
 	"license": "AGPL-3.0-only",
 	"description": "Dishdown domain logic: pure TypeScript, no framework. One runtime dependency: yaml (pure JS).",
