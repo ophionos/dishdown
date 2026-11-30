@@ -10,7 +10,6 @@ export interface FactTexts {
 	madeYesterday: string;
 	madeDaysAgo: (n: number) => string;
 	favorite: string;
-	neverCooked: string;
 	madeTimes: (n: number) => string;
 	prep: (time: string) => string;
 	cook: (time: string) => string;
@@ -27,7 +26,8 @@ function factText(fact: InfoFact, texts: FactTexts, minutes: (n: number) => stri
 		case 'favorite':
 			return texts.favorite;
 		case 'cookedCount':
-			return fact.count === 0 ? texts.neverCooked : texts.madeTimes(fact.count);
+			// A count of 0 is also a missing count: one wording for "never" (#94).
+			return fact.count === 0 ? texts.neverMade : texts.madeTimes(fact.count);
 		case 'field':
 			return `${fact.field}: ${fact.value}`;
 		case 'prepTime':
@@ -38,13 +38,14 @@ function factText(fact: InfoFact, texts: FactTexts, minutes: (n: number) => stri
 }
 
 /**
- * The facts joined with " · ". "Never cooked" is left out next to "Never made":
- * the two say the same thing (UX pass, 2026-11-28).
+ * The facts joined with " · ". A count of 0 is left out next to any last-made
+ * fact: next to "Never made" it says the same thing (UX pass, 2026-11-28), and
+ * next to a date it is a missing count, not a fact (#94).
  */
 export function factsLine(facts: readonly InfoFact[], texts: FactTexts, minutes: (n: number) => string): string {
-	const neverMade = facts.some((f) => f.kind === 'lastMade' && f.days === null);
+	const hasLastMade = facts.some((f) => f.kind === 'lastMade');
 	return facts
-		.filter((f) => !(neverMade && f.kind === 'cookedCount' && f.count === 0))
+		.filter((f) => !(hasLastMade && f.kind === 'cookedCount' && f.count === 0))
 		.map((f) => factText(f, texts, minutes))
 		.join(' · ');
 }
