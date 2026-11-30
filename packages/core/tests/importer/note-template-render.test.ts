@@ -33,7 +33,7 @@ describe("buildRecipeNote", () => {
 	it("renders the default template with substituted frontmatter and body content", async () => {
 		const note = buildRecipeNote(recipe(), S, { today: "2026-11-09" });
 		expect(note).toContain("source: https://example.com");
-		expect(note).toContain("servings: 4");
+		expect(note).toContain('servings: "4"');
 		expect(note).toContain(`## ${DEFAULT_SETTINGS.ingredientsHeading}`);
 		expect(note).toContain("- flour");
 		expect(note).toContain("- sugar");
@@ -69,7 +69,7 @@ describe("buildRecipeNote", () => {
 	it("writes frontmatter keys using the configured property names", async () => {
 		const note = buildRecipeNote(recipe(), S, { today: "2026-11-09" });
 		expect(note).toContain(`${DEFAULT_SETTINGS.imageProperty}: hero.jpg`);
-		expect(note).toContain(`${DEFAULT_SETTINGS.servingsProperty}: 4`);
+		expect(note).toContain(`${DEFAULT_SETTINGS.servingsProperty}: "4"`);
 		expect(note).toContain(`${DEFAULT_SETTINGS.prepTimeProperty}: 10`);
 		expect(note).toContain(`${DEFAULT_SETTINGS.cookTimeProperty}: 20`);
 		expect(note).toContain(`${DEFAULT_SETTINGS.totalTimeProperty}: 30`);
@@ -86,7 +86,7 @@ describe("buildRecipeNote", () => {
 		};
 		const note = buildRecipeNote(recipe(), { ...settings, recipeLocale: "en" }, { today: "2026-11-09" });
 		expect(note).toContain("cover: hero.jpg");
-		expect(note).toContain("yield: 4");
+		expect(note).toContain('yield: "4"');
 		expect(note).toContain("prep_time: 10");
 		expect(note).toContain("cook_time: 20");
 		expect(note).toContain("total_time: 30");

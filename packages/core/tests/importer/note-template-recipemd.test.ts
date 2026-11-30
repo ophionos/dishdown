@@ -57,8 +57,10 @@ describe("buildRecipeNote with useRecipeMd", () => {
 	it("keeps the same frontmatter as the heading template", async () => {
 		const note = buildRecipeNote(recipe(), S, { useRecipeMd: true, today: "2026-11-09" });
 		expect(note).toContain("source: https://example.com");
-		expect(note).toContain("servings: 4");
-		expect(note).toContain("prep: 10");
+		expect(note).toContain('servings: "4"');
+		// #97: the configured name, not the old literal `prep:`.
+		expect(note).toContain(`${DEFAULT_SETTINGS.prepTimeProperty}: 10`);
+		expect(note).not.toMatch(/^prep: /m);
 		expect(note).toContain(`${DEFAULT_SETTINGS.caloriesProperty}: 300`);
 	});
 

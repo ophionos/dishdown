@@ -21,6 +21,7 @@ import {
 	buildRecipeNote,
 	fieldEditKeyChanges,
 	loadRecipeForEdit,
+	localDateTime,
 	parseFrontmatter,
 	sectionHeadings,
 	setFrontmatterKeys,
@@ -297,14 +298,16 @@ export class RecipeEditStore {
 			fat: req.fat,
 			carbs: req.carbs
 		};
-		let note = buildRecipeNote(recipe, this.settings, { useRecipeMd: req.recipeMd, today: todayPlanDate(new Date(), this.timeZone) });
+		// The documented note shape (#97): core writes the frontmatter, the tags
+		// with the edit form's writer, and `created` in the server's time zone.
+		const now = new Date();
+		let note = buildRecipeNote(recipe, this.settings, {
+			useRecipeMd: req.recipeMd,
+			today: todayPlanDate(now, this.timeZone),
+			created: localDateTime(now, this.timeZone),
+			tags: req.tags
+		});
 		if (req.notes) note = `${note.replace(/\n*$/, '\n')}\n## ${this.settings.notesHeading}\n\n${req.notes}\n`;
-		if (req.tags.length > 0) {
-			// The same writer as a save: it drops repeats without regard to case and
-			// changes only the `tags` lines.
-			const tags = fieldEditKeyChanges(parseFrontmatter(note).data, this.settings, { tags: req.tags });
-			if (Object.keys(tags).length > 0) note = setFrontmatterKeys(note, tags);
-		}
 		return note;
 	}
 

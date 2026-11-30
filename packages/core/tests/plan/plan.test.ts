@@ -9,6 +9,7 @@ import {
 	formatClock,
 	formatTimeWindow,
 	isPlanDate,
+	localDateTime,
 	makeTimeWindow,
 	mondayOf,
 	parseClock,
@@ -69,6 +70,13 @@ describe("plan dates", () => {
 		expect(todayPlanDate(lateEvening, "UTC")).toBe("2026-11-09");
 		expect(todayPlanDate(lateEvening, "Asia/Tokyo")).toBe("2026-11-10");
 		expect(todayPlanDate(lateEvening, "America/New_York")).toBe("2026-11-09");
+	});
+
+	it("gives the local date and time for a note's created key (#97)", () => {
+		const lateEvening = new Date("2026-11-09T23:30:00Z");
+		expect(localDateTime(lateEvening, "UTC")).toBe("2026-11-09 23:30");
+		expect(localDateTime(lateEvening, "Asia/Tokyo")).toBe("2026-11-10 08:30");
+		expect(localDateTime(new Date("2026-11-09T00:05:00Z"), "UTC")).toBe("2026-11-09 00:05");
 	});
 
 	it("formats the weekday of the date itself in any time zone", () => {

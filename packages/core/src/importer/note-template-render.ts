@@ -9,28 +9,18 @@
 import type { ExtractedRecipe, ImportedGroup } from "./recipe-extract-types";
 import type { RecipeBoxSettings } from "../settings/settings-types";
 import { buildTokenTable } from "./note-template-tokens";
+import { emphasiseAmount } from "./amount-emphasis";
+import { ingredientParserOptions } from "../parser/ingredient-parse";
+import { setFrontmatterKeys } from "../note-write/frontmatter-write";
+import { fieldEditKeyChanges } from "../recipe-edit/apply-frontmatter-edits";
 
-// Every frontmatter key here goes through a {{...Property}} token so new
-// notes use the user's configured property names. image/servings/prep/cook/
-// total used to be literal keys ("prep:", "cook:"), which wrote names the
-// settings didn't control; readers only coped because the alias lists in
-// recipe-meta-aliases.ts happen to include them. `source` stays literal
-// because there is no configurable setting for it yet.
-const DEFAULT_TEMPLATE = `---
-{{recipeTypePropertyName}}: {{recipeType}}
-{{imageProperty}}: {{image}}
-source: {{sourceUrl}}
-{{servingsProperty}}: {{servings}}
-{{prepTimeProperty}}: {{prepTime}}
-{{cookTimeProperty}}: {{cookTime}}
-{{totalTimeProperty}}: {{totalTime}}
-{{caloriesProperty}}: {{calories}}
-{{proteinProperty}}: {{protein}}
-{{fatProperty}}: {{fat}}
-{{carbsProperty}}: {{carbs}}
-{{allergensProperty}}:
----
-
+// Dishdown (#97): the built-in templates are the body only. The frontmatter is
+// written by builtInFrontmatter below, in the order of docs/architecture.md
+// § "Recipe note shape", with the configured property names, and without the
+// keys that have no value. The plugin's templates wrote every key, empty ones
+// too, and the RecipeMD one hard-coded `image`, `servings`, `prep`, `cook` and
+// `total`.
+const DEFAULT_TEMPLATE = `
 {{description}}
 
 ## {{ingredientsHeading}}
@@ -52,21 +42,7 @@ source: {{sourceUrl}}
 // heading ends the method in this plugin's reader, so it survives the round
 // trip. The blank line above each fence is load-bearing: a `---` directly under
 // a text line is a setext heading, not a break.
-const RECIPEMD_TEMPLATE = `---
-{{recipeTypePropertyName}}: {{recipeType}}
-image: {{image}}
-source: {{sourceUrl}}
-servings: {{servings}}
-prep: {{prepTime}}
-cook: {{cookTime}}
-total: {{totalTime}}
-{{caloriesProperty}}: {{calories}}
-{{proteinProperty}}: {{protein}}
-{{fatProperty}}: {{fat}}
-{{carbsProperty}}: {{carbs}}
-{{allergensProperty}}:
----
-
+const RECIPEMD_TEMPLATE = `
 # {{title}}
 
 {{description}}
@@ -116,11 +92,11 @@ function subGroupHeadingPrefix(template: string, tokenPos: number): string {
 	return "###";
 }
 
-function flattenIngredients(groups: ImportedGroup[], subPrefix: string): string {
+function flattenIngredients(groups: ImportedGroup[], subPrefix: string, item: (text: string) => string = (text) => text): string {
 	const lines: string[] = [];
 	for (const group of groups) {
 		if (group.name !== null) lines.push(`${subPrefix} ${group.name}`);
-		for (const item of group.items) lines.push(`- ${item}`);
+		for (const text of group.items) lines.push(`- ${item(text)}`);
 	}
 	return lines.join("\n");
 }
@@ -138,7 +114,12 @@ function flattenInstructions(groups: ImportedGroup[], subPrefix: string): string
 	return lines.join("\n");
 }
 
-function renderTemplate(template: string, recipe: ExtractedRecipe, tokens: Record<string, string>): string {
+function renderTemplate(
+	template: string,
+	recipe: ExtractedRecipe,
+	tokens: Record<string, string>,
+	ingredientItem?: (text: string) => string,
+): string {
 	let result = template;
 
 	// Render grouped content tokens with heading-depth detection
@@ -157,7 +138,7 @@ function renderTemplate(template: string, recipe: ExtractedRecipe, tokens: Recor
 		const rendered =
 			tokenName === "instructions"
 				? flattenInstructions(groups, subPrefix)
-				: flattenIngredients(groups, subPrefix);
+				: flattenIngredients(groups, subPrefix, tokenName === "ingredients" ? ingredientItem : undefined);
 
 		if (tokenName === "notes" && rendered.trim() === "") {
 			// Notes are optional and frequently absent -- unlike ingredients/
@@ -197,6 +178,50 @@ export interface BuildNoteOptions {
 	template?: string;
 	/** "YYYY-MM-DD" for the {{today}} token. */
 	today: string;
+	/** "YYYY-MM-DD HH:mm" for the `created` key of a built-in template; left out when absent. */
+	created?: string;
+	/** The note's tags, written by the edit form's tag writer. Built-in templates only. */
+	tags?: readonly string[];
+}
+
+/** A number token as a number, so YAML writes it bare; "" is no value. */
+function numberValue(token: string): number | undefined {
+	if (token === "") return undefined;
+	const n = Number(token);
+	return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * The frontmatter of a built-in template, as key edits in the documented order
+ * (docs/architecture.md § "Recipe note shape"). A key without a value is left
+ * out. `servings` is a string, so YAML quotes a bare number ("4").
+ */
+function builtInFrontmatter(
+	recipe: ExtractedRecipe,
+	settings: RecipeBoxSettings,
+	tokens: Record<string, string>,
+	options: BuildNoteOptions,
+): Record<string, unknown> {
+	const edits: Record<string, unknown> = {};
+	const put = (key: string, value: unknown) => {
+		if (value === undefined || value === null || value === "") return;
+		edits[key] = value;
+	};
+	// The same tag writer as a save: repeats dropped without regard to case, no "#".
+	if (options.tags && options.tags.length > 0) Object.assign(edits, fieldEditKeyChanges({}, settings, { tags: [...options.tags] }));
+	put("source", recipe.sourceUrl.trim());
+	put(settings.imageProperty, recipe.heroImage?.trim());
+	put(settings.servingsProperty, recipe.servings?.trim());
+	put(settings.prepTimeProperty, recipe.prepTime);
+	put(settings.cookTimeProperty, recipe.cookTime);
+	put(settings.totalTimeProperty, recipe.totalTime);
+	put("created", options.created);
+	put(settings.carbsProperty, numberValue(tokens.carbs ?? ""));
+	put(settings.fatProperty, numberValue(tokens.fat ?? ""));
+	put(settings.proteinProperty, numberValue(tokens.protein ?? ""));
+	put(settings.caloriesProperty, numberValue(tokens.calories ?? ""));
+	put(settings.recipeTypePropertyName, settings.recipeType.trim());
+	return edits;
 }
 
 /**
@@ -205,11 +230,22 @@ export interface BuildNoteOptions {
  * deliberate choice about the note's whole shape, so a format checkbox should
  * not quietly override it.
  *
- * Dishdown: synchronous; the caller reads a custom template, if any.
+ * Dishdown: synchronous; the caller reads a custom template, if any. A built-in
+ * template writes the documented note shape (#97): see builtInFrontmatter, and
+ * the RecipeMD one writes each amount in emphasis (emphasiseAmount).
  */
 export function buildRecipeNote(recipe: ExtractedRecipe, settings: RecipeBoxSettings, options: BuildNoteOptions): string {
-	let template = options.useRecipeMd ? RECIPEMD_TEMPLATE : DEFAULT_TEMPLATE;
-	if (options.template) template = options.template;
 	const tokens = buildTokenTable(recipe, settings, options.today);
-	return renderTemplate(template, recipe, tokens);
+	if (options.template) return renderTemplate(options.template, recipe, tokens);
+
+	const parserOptions = ingredientParserOptions(settings);
+	let template = options.useRecipeMd ? RECIPEMD_TEMPLATE : DEFAULT_TEMPLATE;
+	// No description: no empty block between the title and the ingredients.
+	if (recipe.description.trim() === "") template = template.replace("{{description}}\n\n", "");
+	const body = options.useRecipeMd
+		? renderTemplate(template, recipe, tokens, (text) => emphasiseAmount(text, parserOptions))
+		: renderTemplate(template, recipe, tokens);
+	const edits = builtInFrontmatter(recipe, settings, tokens, options);
+	if (Object.keys(edits).length === 0) return body.replace(/^\n+/, "");
+	return setFrontmatterKeys(`---\n---\n${body}`, edits);
 }
