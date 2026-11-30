@@ -53,7 +53,8 @@ The README has the short list. This page describes each part as it works today.
 - "Edit as Markdown" (CodeMirror) edits the whole note. A save is refused when the file
   changed since the page opened (in Obsidian or a sync tool, for example).
 - An optional rename changes the file name and keeps the recipe on the plan and the
-  list. Links in other notes are not changed. A rename made outside Dishdown is followed
+  list. When the note's `# Title` heading had the old name, the heading changes too.
+  Links in other notes are not changed. A rename made outside Dishdown is followed
   too, when the file content did not change.
 - "New recipe" on the gallery creates a note in a folder, in RecipeMD format by default.
   It has the same tag field as the edit form, and adds no tags of its own. The note gets

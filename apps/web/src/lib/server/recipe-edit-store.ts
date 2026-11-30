@@ -9,7 +9,8 @@
  *   whole file.
  * A rename (opt-in, Decided) moves the file and rewrites `recipe_path` and
  * `recipe_title` in the plan and the shopping list in one transaction. When
- * that transaction fails, the file is moved back.
+ * that transaction fails, the file is moved back. It also renames the note's
+ * `# Title` heading when that heading had the old name (#93).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
@@ -23,6 +24,7 @@ import {
 	loadRecipeForEdit,
 	localDateTime,
 	parseFrontmatter,
+	renameTitleHeading,
 	sectionHeadings,
 	setFrontmatterKeys,
 	titleToFilename,
@@ -30,6 +32,7 @@ import {
 	type ExtractedRecipe,
 	type RecipeBoxSettings
 } from '@dishdown/core';
+import { titleFromPath } from './recipe-parse.ts';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '#lib/history-types.ts';
 import {
@@ -156,7 +159,9 @@ export class RecipeEditStore {
 				} catch {
 					throw new EditError('recipeNotFound', 'Recipe not found.', 404);
 				}
-				const out = op.op === 'save' ? this.applySave(text, op) : this.applyMarkdown(text, op);
+				let out = op.op === 'save' ? this.applySave(text, op) : this.applyMarkdown(text, op);
+				// The page hides the # Title heading only while it matches the file name (#93).
+				if (newPath !== path) out = renameTitleHeading(out, titleFromPath(path), titleFromPath(newPath));
 				if (out !== text) await this.store.write(path, out);
 				if (newPath !== path) await this.move(path, newPath);
 				return newPath;

@@ -221,6 +221,11 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   delete) runs in one per-note queue.
 - **Nothing is erased.** A delete moves the note to `trash/`. A create never overwrites a
   note.
+- **A rename renames the title heading too** (#93). The page takes the title from the file
+  name and hides the `# Title` heading that matches it. In the same turn as the move, the
+  rename rewrites that heading's text (core `renameTitleHeading`): the first heading that
+  matches the old title by the page's rule, only at level 1, never inside a code block or
+  the frontmatter. The rest of the note keeps its bytes. Any other heading stays.
 - **References follow renames.** A rename in Dishdown rewrites `recipe_path` in every table
   that holds one. A note renamed outside Dishdown is followed when exactly one
   unreferenced note has the missing note's SHA-256. Nothing is matched by title.
