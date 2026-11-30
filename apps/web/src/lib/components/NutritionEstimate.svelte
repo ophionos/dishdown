@@ -7,7 +7,7 @@
 	// type="button", and Enter in its inputs runs its own action, not the save.
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
-	import { attributionRefs, estimateFormValues, shownValues } from '#lib/client/nutrition-estimate.ts';
+	import { attributionRefs, estimateFormValues, lineText, shownValues } from '#lib/client/nutrition-estimate.ts';
 	import type { NUTRITION_KEYS } from '#lib/client/edit-form.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import {
@@ -201,7 +201,7 @@
 			<ul class="lines">
 				{#each answer.lines as line, i (i)}
 					<li class={line.status}>
-						<span class="text">{line.text}</span>
+						<span class="text">{lineText(line.text)}</span>
 						{#if line.status === 'counted'}
 							<span class="status">
 								{t().nutrition.counted(number(line.grams ?? 0, 1))}

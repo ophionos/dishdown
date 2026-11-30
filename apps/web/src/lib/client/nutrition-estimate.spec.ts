@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NutrientValues, NutritionAnswer } from '#lib/nutrition-types.ts';
-import { attributionRefs, estimateFormValues, shownValues } from './nutrition-estimate.ts';
+import { attributionRefs, estimateFormValues, lineText, shownValues } from './nutrition-estimate.ts';
 
 const values = (v: Partial<NutrientValues>): NutrientValues => ({ energyKcal: null, protein: null, fat: null, carbs: null, fibre: null, salt: null, ...v });
 
@@ -26,5 +26,29 @@ describe('attributionRefs', () => {
 		} as unknown as NutritionAnswer;
 		expect(attributionRefs(answer, []).map((r) => r.id)).toEqual(['b', 'a']);
 		expect(attributionRefs(answer, ['c']).map((r) => r.id)).toEqual(['b', 'a', 'c']);
+	});
+});
+
+describe('lineText', () => {
+	it('shows a RecipeMD line without the list marker and the emphasis (#92)', () => {
+		expect(lineText('- *1* cebola (picada)')).toBe('1 cebola (picada)');
+		expect(lineText('- *2 dentes* de alho')).toBe('2 dentes de alho');
+		expect(lineText('* **200 g** de farinha')).toBe('200 g de farinha');
+	});
+
+	it('keeps a plain line as written', () => {
+		expect(lineText('1 cebola picada')).toBe('1 cebola picada');
+		expect(lineText('2*3 cups flour')).toBe('2*3 cups flour');
+	});
+
+	it('drops the line break of a CRLF note', () => {
+		expect(lineText('- *1* [[Molho]]\r')).toBe('1 Molho');
+		expect(lineText('- *1* cebola\r')).toBe('1 cebola');
+	});
+
+	it('shows the label of a wikilink or a Markdown link', () => {
+		expect(lineText('- *½* [[Molho holandês]]')).toBe('½ Molho holandês');
+		expect(lineText('- *1* [[molho-holandes|Molho holandês]]')).toBe('1 Molho holandês');
+		expect(lineText('- *1* [Molho](molho.md)')).toBe('1 Molho');
 	});
 });
