@@ -113,6 +113,7 @@ export * from './plan/time-window.ts';
 
 // Note writes: frontmatter keys in place, and the cook history.
 export * from './note-write/frontmatter-write.ts';
+export * from './note-write/title-heading.ts';
 export * from './cook-history/cook-history.ts';
 
 // Meal suggester: named modes (filters and positional scoring rules).

@@ -124,7 +124,10 @@ describe('RecipeEditStore: rename', () => {
 		const result = await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa da avó' });
 		expect(result.slug).toBe('sopa-da-avo');
 		expect(existsSync(file('Sopa de legumes.md'))).toBe(false);
-		expect(await readFile(file('Sopa da avó.md'), 'utf8')).toBe(data.markdown.replace(/\n/g, '\r\n'));
+		// Only the # Title line changes (#93); the rest keeps its bytes and CRLF.
+		const renamed = data.markdown.replace('\n# Sopa de legumes\n', '\n# Sopa da avó\n');
+		expect(renamed).not.toBe(data.markdown);
+		expect(await readFile(file('Sopa da avó.md'), 'utf8')).toBe(renamed.replace(/\n/g, '\r\n'));
 		const week = app.plan.week('2026-11-09');
 		const entry = week.days.flatMap((d) => d.entries)[0]!;
 		expect(entry.recipe).toMatchObject({ title: 'Sopa da avó', path: 'Sopa da avó.md', slug: 'sopa-da-avo' });
@@ -153,6 +156,23 @@ describe('RecipeEditStore: rename', () => {
 		const result = await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa De Legumes' });
 		expect(result.slug).toBe(SOPA);
 		expect(app.index.bySlug(SOPA)!.title).toBe('Sopa De Legumes');
+		expect(await readFile(file('Sopa De Legumes.md'), 'utf8')).toContain('\r\n# Sopa De Legumes\r\n');
+	});
+
+	it('shows one title on the page after a rename (#93)', async () => {
+		await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa da avó' });
+		const view = recipePageView(app.index, 'sopa-da-avo', 'pt-PT')!;
+		expect(JSON.stringify(view)).not.toContain('Sopa de legumes');
+	});
+
+	it('keeps a heading that is not the old title', async () => {
+		const path = file('Sopa de legumes.md');
+		const before = await readFile(path, 'utf8');
+		await writeFile(path, before.replace('# Sopa de legumes', '# A sopa da casa'));
+		await app.index.sync();
+		const data = await app.editor.load(SOPA);
+		await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa da avó' });
+		expect(await readFile(file('Sopa da avó.md'), 'utf8')).toBe(data.markdown.replace(/\n/g, '\r\n'));
 	});
 });
 
