@@ -161,6 +161,11 @@ The README has the short list. This page describes each part as it works today.
 - "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
   recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
   the `favorite` field. Recipes longer than that meal's time window are left out.
+- A meal's add field suggests recipe titles as you type, and matching ignores accents and
+  case. While the text starts the first suggestion's title, that suggestion is
+  highlighted and Enter takes it. The arrow keys move the highlight. Escape closes the
+  list; Enter then adds the text as a meal without a recipe. Text that does not start the
+  first title also adds a meal without a recipe.
 - `/settings` edits the modes: add one, change its filters and scoring rules, reorder,
   delete, or pick the default. A built-in mode can be reset but not deleted.
 

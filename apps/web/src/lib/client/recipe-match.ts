@@ -44,3 +44,14 @@ export function findByTitle<T extends TitleOption>(options: readonly T[], text: 
 	if (folded === '') return undefined;
 	return options.find((o) => foldForSearch(o.title) === folded);
 }
+
+/**
+ * The suggestion to highlight by default: 0 when the text (trimmed, folded) is
+ * a prefix of the first match's title, else -1. Enter then picks that title;
+ * otherwise Enter keeps the typed text as a meal without a recipe.
+ */
+export function defaultActive(matches: readonly TitleOption[], text: string): 0 | -1 {
+	const query = foldForSearch(text.trim());
+	if (query === '' || matches.length === 0) return -1;
+	return foldForSearch(matches[0]!.title).startsWith(query) ? 0 : -1;
+}
