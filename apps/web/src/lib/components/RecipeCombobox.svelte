@@ -3,7 +3,7 @@
 	// list popup). Any text is allowed: the field also takes a meal that is not a
 	// recipe. Matching ignores accents (#lib/client/recipe-match.ts).
 	import { onMount } from 'svelte';
-	import { matchRecipes } from '#lib/client/recipe-match.ts';
+	import { defaultActive, matchRecipes } from '#lib/client/recipe-match.ts';
 
 	interface Option {
 		slug: string;
@@ -49,6 +49,11 @@
 		input?.focus();
 	}
 
+	// The first match is highlighted while the text starts its title; else none.
+	function resetActive(text: string): void {
+		active = defaultActive(matchRecipes(options, text), text);
+	}
+
 	function minutes(n: number): string {
 		return n < 60 ? `${n} min` : `${Math.floor(n / 60)}h${n % 60 === 0 ? '' : String(n % 60).padStart(2, '0')}`;
 	}
@@ -65,6 +70,7 @@
 			active = (active + step + matches.length) % matches.length;
 		} else if (event.key === 'Enter' && shown && active >= 0) {
 			// Enter picks the highlighted title; the next Enter submits the form.
+			// After Escape the list is closed, so Enter submits the text as typed.
 			event.preventDefault();
 			pick(matches[active]!);
 		} else if (event.key === 'Escape' && shown) {
@@ -92,11 +98,14 @@
 		autocomplete="off"
 		maxlength="200"
 		bind:value
-		oninput={() => {
+		oninput={(event) => {
 			open = true;
-			active = -1;
+			resetActive(event.currentTarget.value);
 		}}
-		onfocus={() => (open = true)}
+		onfocus={() => {
+			open = true;
+			resetActive(value);
+		}}
 		onblur={() => (open = false)}
 		onkeydown={keydown}
 	/>

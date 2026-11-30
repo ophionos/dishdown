@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findByTitle, matchRecipes } from './recipe-match.ts';
+import { defaultActive, findByTitle, matchRecipes } from './recipe-match.ts';
 
 const options = [
 	{ slug: 'bacalhau-a-bras', title: 'Bacalhau à Brás' },
@@ -48,5 +48,35 @@ describe('findByTitle', () => {
 	it('does not match part of a title', () => {
 		expect(findByTitle(options, 'Arroz doce')).toBeUndefined();
 		expect(findByTitle(options, '')).toBeUndefined();
+	});
+});
+
+describe('defaultActive', () => {
+	const pick = (text: string) => defaultActive(matchRecipes(options, text), text);
+
+	it('highlights the first match when the text starts its title', () => {
+		expect(pick('arroz d')).toBe(0);
+		expect(pick('Bacalhau')).toBe(0);
+	});
+
+	it('ignores accents and case in the prefix', () => {
+		expect(defaultActive([{ slug: 's', title: 'Salada de grão e atum' }], 'salada de grao')).toBe(0);
+		expect(pick('BRAS')).toBe(0);
+	});
+
+	it('highlights nothing when the text is inside the title, not at its start', () => {
+		expect(pick('legumes')).toBe(-1);
+		expect(pick('oce')).toBe(-1);
+	});
+
+	it('highlights nothing for empty text or no matches', () => {
+		expect(pick('')).toBe(-1);
+		expect(pick('   ')).toBe(-1);
+		expect(pick('zzz')).toBe(-1);
+		expect(defaultActive([], 'arroz')).toBe(-1);
+	});
+
+	it('ignores leading and trailing spaces', () => {
+		expect(pick('  arroz d  ')).toBe(0);
 	});
 });
