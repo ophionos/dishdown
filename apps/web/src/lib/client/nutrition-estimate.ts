@@ -4,10 +4,25 @@
  * must show (INSA requires its line wherever its data is shown, so a source
  * whose foods are only proposed or found by a search is named too).
  */
+import { stripListMarkers, stripMarkdownEmphasis } from '@dishdown/core';
 import type { NutrientValues, NutritionAnswer, NutritionSourceRef } from '#lib/nutrition-types.ts';
 import type { NUTRITION_KEYS } from './edit-form.ts';
 
 type FormKey = (typeof NUTRITION_KEYS)[number];
+
+// `[[target|label]]` or `[[target]]`, and `[label](target)`: the panel shows the label.
+const WIKILINK = /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g;
+const MD_LINK = /\[([^\]]*)\]\([^)]*\)/g;
+
+/**
+ * A source line as plain text, as the recipe page shows it (#92): no list
+ * marker, no emphasis, the label of a link. The answer's `text` is the line as
+ * written, with its Markdown.
+ */
+export function lineText(raw: string): string {
+	const links = raw.replace(WIKILINK, (_m, target: string, label?: string) => label ?? target).replace(MD_LINK, '$1');
+	return stripMarkdownEmphasis(stripListMarkers(links));
+}
 
 /** The values the panel shows: per serving, or the total when the note has no servings. */
 export function shownValues(answer: Pick<NutritionAnswer, 'perServing' | 'total'>): { values: NutrientValues; perServing: boolean } {
