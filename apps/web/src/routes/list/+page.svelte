@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { exportGroceryList, groupGroceryItems } from '@dishdown/core';
+	import { capitalizeFirst, exportGroceryList, groupGroceryItems } from '@dishdown/core';
 	import type { GroceryListData, ListAnswer, ListOp, PantryChoice } from '#lib/grocery-types.ts';
 	import {
 		GROUPING_STORAGE_KEY,
@@ -59,6 +59,11 @@
 	let flushing = $state(false);
 
 	const status = $derived(reachable ? live : 'offline');
+
+	// The offline error goes when the connection returns; the typed text stays (#96).
+	$effect(() => {
+		if (status === 'live' && errorMessage === t().list.offlineAction) errorMessage = '';
+	});
 	// The pantry (#33): covered items leave the aisles for their own group; a
 	// partly covered item stays with the amount left to buy.
 	const toBuy = $derived(itemsToBuy(list.items));
@@ -134,7 +139,8 @@
 	function removedText(r: Removed): string {
 		switch (r.kind) {
 			case 'item':
-				return t().list.removedItem(r.name);
+				// As the row shows it (#96).
+				return t().list.removedItem(capitalizeFirst(r.name));
 			case 'items':
 				return t().list.removedItems(r.count);
 			case 'recipe':

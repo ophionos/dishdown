@@ -94,7 +94,7 @@ const area: typeof en = {
 		import: 'Importar',
 		importHint: 'Uma página com dados de receita (a maioria dos sites de receitas), ou um vídeo do YouTube ou do TikTok com a receita na descrição.',
 		importFiles: 'Importar ficheiros (JSON, Mealie)',
-		pasteInstead: 'Colar antes o texto da receita',
+		pasteInstead: 'Ou cole o texto da receita',
 		recipeText: 'Texto da receita',
 		recipeTextHint: 'Títulos como "Ingredientes" e "Preparação" dividem o texto em ingredientes e passos.',
 		titleOptional: 'Título (opcional)',

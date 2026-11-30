@@ -35,7 +35,13 @@
 		}
 	}
 
-	const onRecipes = $derived(page.url.pathname === '/' || page.url.pathname === '/new' || page.url.pathname.startsWith('/recipes/'));
+	// `/import` is reached from New recipe, so it counts as Recipes too (#96).
+	const onRecipes = $derived(
+		page.url.pathname === '/' ||
+			page.url.pathname === '/new' ||
+			page.url.pathname === '/import' ||
+			page.url.pathname.startsWith('/recipes/')
+	);
 	// The public page of a share link has no way into the app.
 	const shared = $derived(isSharePath(page.url.pathname));
 
