@@ -23,6 +23,11 @@
  *   create, the index and the recipe page are saved afresh; after a rename,
  *   the old address is removed and `/list` and `/plan` (which show the title)
  *   are saved afresh.
+ * - An update never takes over by itself: `install` does not call
+ *   `skipWaiting()`, so a new worker waits until every page of the old one is
+ *   closed. The layout (lib/client/sw-update.ts) offers "Reload"; the button
+ *   posts `{ type: 'skip-waiting' }`, and only then does the worker skip the
+ *   wait. The user picks the moment, so an edit or cook mode is not cut off.
  */
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
@@ -71,6 +76,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
 	const data = event.data as { type?: unknown } | null;
 	if (data?.type === 'warm') event.waitUntil(warm(false).catch(() => undefined));
+	// Sent by the layout when the user taps "Reload" on the update notice.
+	if (data?.type === 'skip-waiting') void self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {

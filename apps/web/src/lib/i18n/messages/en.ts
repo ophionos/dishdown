@@ -43,6 +43,8 @@ const en = {
 		list: 'List',
 		settings: 'Settings'
 	},
+	/** The notice that a new version of the app is waiting (routes/+layout.svelte). */
+	update: { ready: 'A new version is ready', reload: 'Reload' },
 	/** The time picker of the plan windows (lib/components/ClockInput.svelte). */
 	clockInput: { hour: 'Hour', minute: 'Minutes', meridiem: 'AM/PM' },
 	common: {

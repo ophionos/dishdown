@@ -189,6 +189,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   (old slug) or a delete (`slug: null`).
 - The worker never saves `/new`, `/import` and `*/edit`; offline they show "You are
   offline". It never handles `/s/`.
+- Updates (#98): no `skipWaiting()` in `install`; the worker skips the wait only on the
+  message `{ type: 'skip-waiting' }` (`lib/client/sw-update.ts`). Trap: `activate` calls
+  `clients.claim()`, so a first install fires `controllerchange` too; reload only after
+  `applyUpdate()`, once.
 - Offline check-offs: `lib/client/list-queue.ts`. Only `check` is queued: `add` is not
   idempotent.
 - To go offline in a test, stop the server. CDP offline emulation does not cover the
