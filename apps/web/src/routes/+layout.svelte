@@ -8,6 +8,8 @@
 	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { isSharePath } from '#lib/share-types.ts';
 	import { THEME_COLORS } from '#lib/theme.ts';
+	import Toast from '#lib/components/Toast.svelte';
+	import { watchUpdate, type UpdateWatch } from '#lib/client/sw-update.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { themeChoice } from '#lib/client/theme.svelte.ts';
 	import { syncLanguageFromCookie, t } from '#lib/i18n/use.svelte.ts';
@@ -49,6 +51,10 @@
 		untrack(syncLanguageFromCookie);
 	});
 
+	// Set after mount only, so the server HTML matches the first render.
+	let updateWaiting = $state(false);
+	let watch: UpdateWatch | null = null;
+
 	// Ask the service worker to refresh its offline copy of the pages. It skips
 	// the request when its last pass is recent.
 	// The worker is registered here, not by SvelteKit (`serviceWorker.register` is
@@ -56,10 +62,28 @@
 	// household's pages on their device.
 	$effect(() => {
 		if (shared || !('serviceWorker' in navigator)) return;
-		void navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => undefined);
+		const container = navigator.serviceWorker;
+		let cancelled = false;
+		// A new worker waits; the notice below lets the user choose the moment
+		// to switch (lib/client/sw-update.ts).
+		void container
+			.register('/service-worker.js', { type: 'module' })
+			.then((registration) => {
+				if (cancelled) return;
+				watch = watchUpdate(registration, container, {
+					onWaiting: () => (updateWaiting = true),
+					reload: () => location.reload()
+				});
+			})
+			.catch(() => undefined);
 		void userChange
 			.then(() => navigator.serviceWorker.ready)
 			.then((registration) => registration.active?.postMessage({ type: 'warm' }));
+		return () => {
+			cancelled = true;
+			watch?.stop();
+			watch = null;
+		};
 	});
 </script>
 
@@ -111,6 +135,10 @@
 </main>
 
 <TimerTray />
+
+{#if updateWaiting && !shared}
+	<Toast message={t().update.ready} actionLabel={t().update.reload} onaction={() => watch?.applyUpdate()} />
+{/if}
 
 <style>
 	.skip-link {

@@ -316,6 +316,11 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 - **A service worker** caches the app, the recipes, the list and the plan. Offline
   check-offs are queued and sent later. Only check-offs are queued, because they set a
   state and are idempotent. The editor pages are never cached.
+- **A service worker update waits.** The worker does not call `skipWaiting()` in
+  `install`. The layout shows "A new version is ready" with a Reload button when a
+  worker is waiting and the page has a controller. The button posts
+  `{ type: 'skip-waiting' }`, and the page reloads on `controllerchange`. There is no
+  silent update, so an edit or cook mode is not cut off (#98).
 - **Live updates use Server-Sent Events**, not WebSockets.
 
 ## Deployment

@@ -25,6 +25,7 @@ const messages: Messages = {
 		list: 'Lista',
 		settings: 'Definições'
 	},
+	update: { ready: 'Há uma nova versão.', reload: 'Recarregar' },
 	clockInput: { hour: 'Hora', minute: 'Minutos', meridiem: 'AM/PM' },
 	common: {
 		chooseFile: 'Escolher um ficheiro',

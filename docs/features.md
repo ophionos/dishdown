@@ -212,6 +212,8 @@ The README has the short list. This page describes each part as it works today.
 - With no connection, saved pages open and check-offs still work. They are saved on the
   device and sent when the connection returns. Adding or removing items needs a
   connection.
+- After an update of the app, a notice "A new version is ready" with a "Reload" button
+  appears. The new version starts only when you tap it, so a recipe you edit is not cut off.
 - A service worker runs only over HTTPS or on `localhost`, so serve Dishdown with
   `tailscale serve` or another HTTPS proxy.
 - The app can be installed: the web manifest has the SVG icon and 192 and 512 px PNG
