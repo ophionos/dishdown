@@ -311,9 +311,6 @@
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
 	{/if}
-	{#if notice}
-		<p class="notice" role="status">{notice} <a href="/list">{t().plan.openList}</a></p>
-	{/if}
 
 	{#if plan.mealTypes.length === 0}
 		<p class="empty">{@html t().plan.noMealTypesHtml}</p>
@@ -362,6 +359,13 @@
 			<label>{t().plan.dateTo} <input type="date" bind:value={listTo} required /></label>
 			<button type="submit" class="btn primary" disabled={busy}><Icon name="cart" /> {t().plan.addToList}</button>
 		</form>
+		<!-- Next to the form, not at the top of the page: the form is at the bottom (#91).
+		     The region stays in the DOM so a screen reader announces the new text. -->
+		<div role="status">
+			{#if notice}
+				<p class="notice">{notice} <a href="/list">{t().plan.openList}</a></p>
+			{/if}
+		</div>
 	</section>
 
 	<PlanMealTypes mealTypes={plan.mealTypes} {clockFormat} {busy} {run} onerror={showError} onadd={addMealType} />
