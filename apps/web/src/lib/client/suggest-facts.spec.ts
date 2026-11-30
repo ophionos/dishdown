@@ -26,12 +26,18 @@ describe('factsLine', () => {
 		expect(factsLine(facts, pt.suggest.facts, min)).toBe('Nunca feita');
 	});
 
-	it('keeps "never cooked" when the recipe has a last date', () => {
+	it('phrases a count of 0 with the same words as "never made" (#94)', () => {
+		const facts: InfoFact[] = [{ kind: 'cookedCount', count: 0 }];
+		expect(factsLine(facts, pt.suggest.facts, min)).toBe('Nunca feita');
+		expect(factsLine(facts, en.suggest.facts, min)).toBe('Never made');
+	});
+
+	it('leaves out a count of 0 next to a last date: the count is missing (#94)', () => {
 		const facts: InfoFact[] = [
 			{ kind: 'lastMade', days: 1 },
 			{ kind: 'cookedCount', count: 0 }
 		];
-		expect(factsLine(facts, en.suggest.facts, min)).toBe('Made yesterday · Never cooked');
+		expect(factsLine(facts, en.suggest.facts, min)).toBe('Made yesterday');
 	});
 
 	it('reads today and a future date as today, and keeps a generic field as written', () => {

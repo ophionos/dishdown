@@ -187,7 +187,6 @@ const area: typeof en = {
 			madeYesterday: 'Feita ontem',
 			madeDaysAgo: (n: number) => `Feita há ${n} ${plural('pt-PT', n, { one: 'dia', other: 'dias' })}`,
 			favorite: 'Favorita',
-			neverCooked: 'Nunca cozinhada',
 			madeTimes: (n: number) => `Feita ${n} ${plural('pt-PT', n, { one: 'vez', other: 'vezes' })}`,
 			prep: (time: string) => `Preparação ${time}`,
 			cook: (time: string) => `Cozedura ${time}`

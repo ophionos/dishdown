@@ -193,7 +193,6 @@ const area = {
 			madeYesterday: 'Made yesterday',
 			madeDaysAgo: (n: number) => `Last made ${n} ${plural('en', n, { one: 'day', other: 'days' })} ago`,
 			favorite: 'Favorite',
-			neverCooked: 'Never cooked',
 			madeTimes: (n: number) => `Made ${n} ${plural('en', n, { one: 'time', other: 'times' })}`,
 			prep: (time: string) => `Prep ${time}`,
 			cook: (time: string) => `Cook ${time}`
