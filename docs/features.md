@@ -56,7 +56,9 @@ The README has the short list. This page describes each part as it works today.
   list. Links in other notes are not changed. A rename made outside Dishdown is followed
   too, when the file content did not change.
 - "New recipe" on the gallery creates a note in a folder, in RecipeMD format by default.
-  It has the same tag field as the edit form, and adds no tags of its own.
+  It has the same tag field as the edit form, and adds no tags of its own. The note gets
+  the household's shape: only the fields that have a value, a `created:` date and time,
+  and each amount in RecipeMD emphasis (`- *200 g* de aveia`).
 - Editing needs a connection.
 
 ## Nutrition estimates

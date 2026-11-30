@@ -231,6 +231,30 @@ describe('RecipeEditStore: create', () => {
 		expect((await app.editor.load(slug)).edit.tags).toEqual(['Dessert', 'Vegan']);
 	});
 
+	it('writes the documented note shape from pasted text (#97)', async () => {
+		await app.editor.create(
+			req({
+				title: 'Bolachas de aveia',
+				description: '',
+				servings: '',
+				prepTime: '',
+				notes: '',
+				ingredients: [{ name: null, items: ['200 g de flocos de aveia', '100 g de manteiga', 'Sal q.b.'] }],
+				tags: ['Dessert']
+			})
+		);
+		const text = await readFile(file('Sobremesas/Bolachas de aveia.md'), 'utf8');
+		expect(text).toMatch(/^---\ntags:\n {2}- Dessert\ncreated: \d{4}-\d\d-\d\d \d\d:\d\d\n---\n\n# Bolachas de aveia\n/);
+		expect(text).toContain('\n- *200 g* de flocos de aveia\n- *100 g* de manteiga\n- Sal q.b.\n');
+	});
+
+	it('writes prepTime and a quoted servings, not prep or empty keys (#97)', async () => {
+		await app.editor.create(req());
+		const text = await readFile(file('Sobremesas/Bolo de bolacha.md'), 'utf8');
+		expect(text).toContain('\nservings: "8"\nprepTime: 30\ncreated: ');
+		expect(text).not.toMatch(/^(prep|cook|total|type|allergens|calories):/m);
+	});
+
 	it('writes no tags key when there are no tags', async () => {
 		await app.editor.create(req());
 		expect(await readFile(file('Sobremesas/Bolo de bolacha.md'), 'utf8')).not.toContain('tags:');

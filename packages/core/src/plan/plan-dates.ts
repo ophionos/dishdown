@@ -64,6 +64,21 @@ export function todayPlanDate(now: Date = new Date(), timeZone?: string): string
 	return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** "YYYY-MM-DD HH:mm" in a time zone: the `created` key of a new note (#97). */
+export function localDateTime(now: Date = new Date(), timeZone?: string): string {
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(now);
+	const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+	return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
+}
+
 /** "seg., 9 de nov." / "Mon 9 Nov": weekday and day for a plan date, in the locale. */
 export function formatPlanDate(date: string, locale: string, style: "short" | "long" = "short"): string {
 	return new Intl.DateTimeFormat(locale, {

@@ -107,7 +107,8 @@ One volume (`/data`) is the full backup.
 
 ### Recipe note shape
 
-The household's notes have this shape. New notes and imports produce it, except the tags:
+The household's notes have this shape. New notes and imports produce it (#97), except
+that the app adds no tag of its own:
 
 ```
 ---
@@ -116,7 +117,8 @@ tags:
 source: <url>
 image: <url>
 servings: "4"     # quoted string, bare integer
-created: 2026-08-09 23:30
+prepTime: / cookTime: / totalTime:     # minutes, the configured names, when known
+created: 2026-08-09 23:30              # new notes: the server's time zone (TZ)
 carbs: / fat: / protein: / calories:   # in this order, omitted when unknown
 ---
 # Title
@@ -142,7 +144,13 @@ optional description
   tags have no `#`, a `tag:` key merges into `tags:`, and an empty list removes the key.
 - `*amount*` emphasis is part of RecipeMD. A writer splits the leading amount span and
   keeps both halves byte-identical. It never rebuilds the line from the parser output,
-  because the parser canonicalises units.
+  because the parser canonicalises units. A new RecipeMD note gets the emphasis from
+  core `emphasiseAmount`: a leading number in digits (a range or a fraction too), plus a
+  recognised unit after it. A spelled-out number stays plain, and so does a line that
+  would parse differently with the emphasis. The heading format keeps plain amounts.
+- The built-in templates write only the body; core `buildRecipeNote` writes the
+  frontmatter through `setFrontmatterKeys`, in the order above, and leaves out every
+  key without a value. A custom template is written as it is.
 - Sub-group headings inside a RecipeMD body are `###`. A level-2 heading ends the method.
   This differs from the RecipeMD spec, which has no notes section and treats everything
   after the second divider as instructions.
