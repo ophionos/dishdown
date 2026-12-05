@@ -218,7 +218,12 @@ The README has the short list. This page describes each part as it works today.
 - A service worker saves the app, every recipe page, the shopping list and the meal
   plan of this week and the next. Images are saved after they are viewed once.
 - With no connection, saved pages open and check-offs still work. They are saved on the
-  device and sent when the connection returns. Adding or removing items needs a
+  device and sent when the connection returns.
+- An item typed on the list with no connection is saved on the device too. It shows in
+  an "Added offline" group, marked "Waiting to send", and moves to its aisle when the
+  server takes it. "Remove" takes it out before it is sent. If the server answered too
+  late the first time, the item is not added twice.
+- Adding a recipe or planned meals, removing items and pantry changes need a
   connection.
 - After an update of the app, a notice "A new version is ready" with a "Reload" button
   appears. The new version starts only when you tap it, so a recipe you edit is not cut off.

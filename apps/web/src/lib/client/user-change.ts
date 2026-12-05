@@ -11,7 +11,7 @@
  * A device that never saw a user (no saved value) counts as "no user": a first
  * visit in `none` or `basic` mode clears nothing.
  */
-import { QUEUE_STORAGE_KEY } from './list-queue.ts';
+import { LEGACY_QUEUE_STORAGE_KEY, QUEUE_STORAGE_KEY } from './list-queue.ts';
 
 export const USER_STORAGE_KEY = 'dishdown.user.v1';
 export const PAGE_CACHE_PREFIX = 'dishdown-pages-';
@@ -49,7 +49,10 @@ export function noteUser(userId: string | null, deps: { storage: UserStorage | n
 	let changed = false;
 	try {
 		changed = savedUser(storage) !== userId;
-		if (changed) storage.removeItem(QUEUE_STORAGE_KEY);
+		if (changed) {
+			storage.removeItem(QUEUE_STORAGE_KEY);
+			storage.removeItem(LEGACY_QUEUE_STORAGE_KEY);
+		}
 		storage.setItem(USER_STORAGE_KEY, JSON.stringify(userId));
 	} catch {
 		// Storage is blocked: there is no queue and no saved user to compare.

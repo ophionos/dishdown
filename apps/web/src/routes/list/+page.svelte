@@ -14,15 +14,20 @@
 		type ListGrouping
 	} from '#lib/client/grocery-client.ts';
 	import {
+		LEGACY_QUEUE_STORAGE_KEY,
 		QUEUE_STORAGE_KEY,
 		applyPending,
+		enqueueAdd,
 		enqueueCheck,
 		flushQueue,
+		isAdd,
+		pendingAdds,
+		pendingChecks,
 		readQueue,
 		removeSent,
 		singleFlight,
 		writeQueue,
-		type PendingCheck
+		type PendingOp
 	} from '#lib/client/list-queue.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { newestOf } from '#lib/client/newest.ts';
@@ -31,6 +36,7 @@
 	import { UNDO_VISIBLE_MS, isRemoval, removedWhat, type Removed } from '#lib/client/list-undo.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import ListAddField from '#lib/components/ListAddField.svelte';
+	import ListAddedOffline from '#lib/components/ListAddedOffline.svelte';
 	import ListGroup from '#lib/components/ListGroup.svelte';
 	import ListPantry from '#lib/components/ListPantry.svelte';
 	import ListRecipes from '#lib/components/ListRecipes.svelte';
@@ -44,10 +50,12 @@
 	// load started by an SSE event can finish after the POST (newestOf).
 	let posted = $state<GroceryListData | null>(null);
 	const serverList = $derived(newestOf(data.list, posted));
-	// Check-offs not on the server yet. They load after mount (hydration).
-	let pending = $state<PendingCheck[]>([]);
+	// Check-offs and offline adds not on the server yet (#112). They load after mount (hydration).
+	let pending = $state<PendingOp[]>([]);
 	// What the page shows: the server's list with the pending check-offs on top.
 	const list = $derived(applyPending(serverList, pending));
+	const queuedAdds = $derived(pendingAdds(pending));
+	const queuedChecks = $derived(pendingChecks(pending).length);
 
 	let grouping = $state<ListGrouping>('category');
 	let errorMessage = $state('');
@@ -88,7 +96,7 @@
 		}
 	}
 
-	function setPending(next: PendingCheck[]): void {
+	function setPending(next: PendingOp[]): void {
 		pending = next;
 		writeQueue(storage(), next);
 	}
@@ -100,12 +108,18 @@
 		try {
 			while (pending.length > 0) {
 				const seq = ++requestSeq;
-				const result = await flushQueue(pending, (c) =>
-					postListOp({ op: 'check', key: c.key, checked: c.checked })
+				const result = await flushQueue(pending, (p) =>
+					postListOp(
+						isAdd(p)
+							? { op: 'add', text: p.text, requestId: p.requestId }
+							: { op: 'check', key: p.key, checked: p.checked }
+					)
 				);
 				if (result.list && seq === requestSeq) posted = result.list;
 				setPending(removeSent(pending, result.done));
-				if (result.refused > 0) errorMessage = t().list.refusedCheck;
+				const refusedAdds = result.refused.filter(isAdd).length;
+				if (refusedAdds > 0) errorMessage = t().list.refusedAdd(refusedAdds);
+				else if (result.refused.length > 0) errorMessage = t().list.refusedCheck;
 				if (result.offline) {
 					reachable = false;
 					break;
@@ -200,9 +214,28 @@
 		void flush();
 	}
 
-	/** The add field (ListAddField): the text is trimmed and not empty. True when the server took it. */
+	/**
+	 * The add field (ListAddField): the text is trimmed and not empty. True when
+	 * the server took it or the add went into the queue (#112); false keeps the text.
+	 */
 	async function addItem(text: string): Promise<boolean> {
-		return (await run({ op: 'add', text, requestId: addKey.idFor(text) }, addKey)) !== null;
+		const requestId = addKey.idFor(text);
+		if (reachable) {
+			if ((await run({ op: 'add', text, requestId }, addKey)) !== null) return true;
+			// Refused (a reason is shown), not offline: the text stays to fix.
+			if (reachable) return false;
+		}
+		// No connection, or no answer: the server may have applied it, and the
+		// queue sends it again with the same id, which the server then skips.
+		setPending(enqueueAdd(pending, text, requestId));
+		addKey.settle();
+		if (errorMessage === t().list.offlineAction) errorMessage = '';
+		void flush();
+		return true;
+	}
+
+	function cancelAdd(requestId: string): void {
+		setPending(pending.filter((p) => !isAdd(p) || p.requestId !== requestId));
 	}
 
 	async function clearAll(): Promise<void> {
@@ -246,7 +279,7 @@
 
 		// Another tab changed the queue.
 		const onStorage = (event: StorageEvent) => {
-			if (event.key === QUEUE_STORAGE_KEY) pending = readQueue(storage());
+			if (event.key === QUEUE_STORAGE_KEY || event.key === LEGACY_QUEUE_STORAGE_KEY) pending = readQueue(storage());
 		};
 		const onOnline = () => void flush();
 		const onOffline = () => (reachable = false);
@@ -319,8 +352,12 @@
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
 	{/if}
-	{#if pending.length > 0 && !flushing}
-		<p class="pending" role="status">{t().list.pending(pending.length)}</p>
+	{#if queuedChecks > 0 && !flushing}
+		<p class="pending" role="status">{t().list.pending(queuedChecks)}</p>
+	{/if}
+
+	{#if queuedAdds.length > 0}
+		<ListAddedOffline adds={queuedAdds} locale={list.locale} sending={flushing} oncancel={cancelAdd} />
 	{/if}
 
 	{#if list.items.length > 0}

@@ -51,7 +51,7 @@ with a week of plan entries. The photos are CC0 from Wikimedia Commons:
   English only.
 - **Small and offline-first.** One Node process with SQLite, about 80 MiB of memory. The
   recipes, the list and this week's plan stay available with no connection, and check-offs
-  sync when it returns.
+  and typed items sync when it returns.
 
 Mealie and Tandoor are good apps with their own databases. Dishdown is for people who want
 the Markdown files to stay the source of truth.
@@ -76,7 +76,7 @@ the Markdown files to stay the source of truth.
 - **Shopping list:** merged and grouped by aisle, recipe names that link to their recipes,
   recipe references expanded into their ingredients, a `pantry.md` that covers what you
   already have, suggestions from earlier items, live check-offs across devices, offline
-  check-offs.
+  check-offs and offline adds.
 - **Sharing:** read-only links to one recipe, with an expiry and revoke.
 - **API and MCP:** token access to the list and the plan for other programs
   ([`docs/api.md`](docs/api.md)), and the same operations as MCP tools for an AI assistant.
@@ -238,7 +238,7 @@ In Docker, use the address that the proxy connects from (for example the bridge
 network, `172.17.0.1`).
 
 When the signed-in user on a device changes, Dishdown deletes the earlier user's offline
-pages and unsent check-offs on that device. There is no sign-out button: sign out at the
+pages and unsent check-offs and items on that device. There is no sign-out button: sign out at the
 proxy, or close the browser in `basic` mode.
 
 ## Docker

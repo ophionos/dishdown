@@ -122,8 +122,15 @@ const area: typeof en = {
 		itemSuggestions: 'Artigos adicionados antes',
 		add: 'Adicionar',
 		offlineAction:
-			'Sem ligação, ou o servidor não respondeu. Os artigos marcados ficam guardados neste dispositivo; as outras alterações precisam de ligação.',
+			'Sem ligação, ou o servidor não respondeu. As marcações e os artigos escritos ficam guardados neste dispositivo; as outras alterações precisam de ligação.',
 		refusedCheck: 'O servidor recusou uma marcação guardada. Foi descartada.',
+		// Artigos escritos sem ligação (#112).
+		addedOffline: 'Adicionados sem ligação',
+		addedOfflineHelp: 'Guardados neste dispositivo. Entram na lista quando a ligação voltar.',
+		waitingToSend: 'À espera de envio',
+		cancelAdd: (name: string) => `Não adicionar ${name}`,
+		refusedAdd: (n: number) =>
+			`O servidor recusou ${n} ${plural('pt-PT', n, { one: 'artigo adicionado', other: 'artigos adicionados' })} sem ligação. ${plural('pt-PT', n, { one: 'Foi descartado', other: 'Foram descartados' })}.`,
 		copyBlocked: 'O navegador não permitiu copiar. Copiar precisa de HTTPS ou localhost.',
 		pending: (n: number) =>
 			`${n} ${plural('pt-PT', n, { one: 'marcação guardada', other: 'marcações guardadas' })} neste dispositivo. ${plural('pt-PT', n, { one: 'É enviada', other: 'São enviadas' })} quando a ligação voltar.`,

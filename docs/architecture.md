@@ -327,8 +327,13 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 - **Render on the server.** Only the interactive parts run on the client.
 - **Images are resized in the browser** before upload. The server does not resize.
 - **A service worker** caches the app, the recipes, the list and the plan. Offline
-  check-offs are queued and sent later. Only check-offs are queued, because they set a
-  state and are idempotent. The editor pages are never cached.
+  check-offs and typed items are queued on the device and sent later, in order. A
+  check-off sets a state, so a resend is harmless. A typed item (#112) keeps its request
+  id in the queue, and the server skips an id it applied before, so a resend does not
+  add it twice. No other change is queued: adding a recipe or a planned range, removals
+  and pantry changes need a connection. The queue is `dishdown.list.queue.v2`; v1
+  (check-offs only) is read once and removed, because a page of an older version would
+  drop the adds it does not know. The editor pages are never cached.
 - **A service worker update waits.** The worker does not call `skipWaiting()` in
   `install`. The layout shows "A new version is ready" with a Reload button when a
   worker is waiting and the page has a controller. The button posts
