@@ -11,6 +11,12 @@ const area = {
 		previousWeek: 'Previous week',
 		nextWeek: 'Next week',
 		thisWeek: 'This week',
+		// Copy a week (#111)
+		copyWeek: 'Copy this week to…',
+		copyWeekTarget: 'Copy into the week of',
+		weekOf: (date: string) => `Week of ${date}`,
+		copyWeekGo: 'Copy',
+		copyWeekSame: 'Choose another week than the one shown.',
 		liveHint: 'Changes from other devices appear here automatically.',
 		live: 'Live',
 		connecting: 'Connecting…',

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { invalidate } from '$app/navigation';
-	import { addDays, formatPlanDate, formatTimeWindow, todayPlanDate, type TimeWindow } from '@dishdown/core';
+	import { goto, invalidate } from '$app/navigation';
+	import { addDays, formatPlanDate, formatTimeWindow, isPlanDate, mondayOf, todayPlanDate, type TimeWindow } from '@dishdown/core';
 	import type { PlanAnswer, PlanData, PlanDay, PlanEntryView, PlanOp, PlanSkippedMeal } from '#lib/plan-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
@@ -193,6 +193,26 @@
 		}
 	}
 
+	// --- Copy this week to another week (#111) ---
+
+	let copyOpen = $state(false);
+	// Defaults to the next week; another week shown resets it (as listFrom does).
+	let copyDate = $derived(addDays(plan.from, 7));
+	const copyTarget = $derived(isPlanDate(copyDate) ? mondayOf(copyDate) : null);
+	const copyTargetValid = $derived(copyTarget !== null && copyTarget !== plan.from);
+	const copyKey = retryKey();
+
+	async function copyWeek(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (copyTarget === null || !copyTargetValid) return;
+		const to = copyTarget;
+		const requestId = copyKey.idFor(JSON.stringify(['copyWeek', plan.from, to]));
+		if (await run({ op: 'copyWeek', from: plan.from, to, requestId }, copyKey)) {
+			copyOpen = false;
+			await goto(`/plan?week=${to}`);
+		}
+	}
+
 	// --- Meal types ---
 
 	/** The name is trimmed and not empty (PlanMealTypes). */
@@ -307,6 +327,23 @@
 			</a>
 		</nav>
 	</header>
+
+	<div class="copy-week">
+		{#if !copyOpen}
+			<button type="button" class="btn small" onclick={() => (copyOpen = true)}>{t().plan.copyWeek}</button>
+		{:else}
+			<form class="field-row" onsubmit={copyWeek}>
+				<label>{t().plan.copyWeekTarget} <input type="date" bind:value={copyDate} required /></label>
+				<span class="muted-inline" aria-live="polite">
+					{#if copyTarget !== null}
+						{copyTargetValid ? t().plan.weekOf(formatPlanDate(copyTarget, currentLanguage())) : t().plan.copyWeekSame}
+					{/if}
+				</span>
+				<button type="submit" class="btn small primary" disabled={busy || !copyTargetValid}>{t().plan.copyWeekGo}</button>
+				<button type="button" class="btn small" onclick={() => (copyOpen = false)}>{t().common.cancel}</button>
+			</form>
+		{/if}
+	</div>
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
@@ -435,6 +472,19 @@
 
 	.week-nav .next :global(svg) {
 		transform: rotate(180deg);
+	}
+
+	.copy-week {
+		margin-top: 0.75rem;
+	}
+
+	.copy-week .field-row {
+		margin: 0;
+	}
+
+	.muted-inline {
+		color: var(--text-muted);
+		font-size: 0.9rem;
 	}
 
 	.error,

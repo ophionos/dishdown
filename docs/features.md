@@ -153,6 +153,13 @@ The README has the short list. This page describes each part as it works today.
   new scale. With Redom on, it also shows the split: eaten at the meal, leftovers, and
   cooked in total (for example 8 + 2 = 10 at servings 4, scale 2, 2 extra). A recipe
   with no servings value is doubled by Redom, and the editor says so.
+- "Copy this week to…" copies the meals of the week shown into another week (any date
+  picks its week; the default is the next week), then opens that week. Each meal keeps
+  its recipe or name, its scale and its Redom portions, on the same weekday and meal
+  type. Time windows, "not at home" and the unscheduled queue are not copied; the target
+  week keeps its own windows. Leftovers entries are not copied: each copied Redom meal
+  gets its leftovers placed again by the rule above. Meals the target week already has
+  stay, and the copies come after them. Nothing is added to the shopping list.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
 - Calendar feed: `/settings` makes a private address (`/feed/<token>.ics`) that a phone

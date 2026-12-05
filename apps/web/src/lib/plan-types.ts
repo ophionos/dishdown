@@ -102,6 +102,8 @@ export type PlanOp =
 	| { op: 'setWindows'; mealTypeId: number; dates: string[]; window: TimeWindow | null }
 	/** Puts every planned recipe meal from `from` to `to` on the shopping list. */
 	| { op: 'addToList'; from: string; to: string }
+	/** Copies the meals of the week of Monday `from` into the week of Monday `to` (#111). */
+	| { op: 'copyWeek'; from: string; to: string; requestId?: string }
 	| { op: 'addMealType'; name: string; requestId?: string }
 	| { op: 'renameMealType'; id: number; name: string }
 	| { op: 'moveMealType'; id: number; offset: -1 | 1 }
@@ -247,6 +249,18 @@ export function parsePlanOp(input: unknown): PlanOp | string {
 			const days = (Date.parse(o.to) - Date.parse(o.from)) / 86_400_000 + 1;
 			if (days > MAX_LIST_RANGE_DAYS) return `The range can cover at most ${MAX_LIST_RANGE_DAYS} days.`;
 			return { op: 'addToList', from: o.from, to: o.to };
+		}
+		case 'copyWeek': {
+			if (typeof o.from !== 'string' || !isPlanDate(o.from) || mondayOf(o.from) !== o.from) {
+				return '"from" must be the Monday of a week, YYYY-MM-DD.';
+			}
+			if (typeof o.to !== 'string' || !isPlanDate(o.to) || mondayOf(o.to) !== o.to) {
+				return '"to" must be the Monday of a week, YYYY-MM-DD.';
+			}
+			if (o.from === o.to) return '"to" must be another week than "from".';
+			const requestId = parseRequestId(o.requestId);
+			if (requestId === false) return REQUEST_ID_MESSAGE;
+			return requestId === undefined ? { op: 'copyWeek', from: o.from, to: o.to } : { op: 'copyWeek', from: o.from, to: o.to, requestId };
 		}
 		case 'addMealType': {
 			const name = text(o.name, MAX_NAME);

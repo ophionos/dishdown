@@ -12,6 +12,11 @@ const area: typeof en = {
 		previousWeek: 'Semana anterior',
 		nextWeek: 'Semana seguinte',
 		thisWeek: 'Esta semana',
+		copyWeek: 'Copiar esta semana para…',
+		copyWeekTarget: 'Copiar para a semana de',
+		weekOf: (date: string) => `Semana de ${date}`,
+		copyWeekGo: 'Copiar',
+		copyWeekSame: 'Escolha outra semana que não a que está a ver.',
 		earlierDays: (days: number, meals: number) =>
 			`Antes, nesta semana: ${plural('pt-PT', days, { one: '1 dia', other: `${days} dias` })}, ${plural('pt-PT', meals, { one: '1 refeição', other: `${meals} refeições` })}`,
 		liveHint: 'As alterações de outros dispositivos aparecem aqui automaticamente.',
