@@ -8,7 +8,7 @@
 import { expandRecipeRefs, type ExpandedIngredient, type ParsedIngredient } from '@dishdown/core';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 
-function flatParsed(recipe: IndexedRecipe): (ParsedIngredient | null)[] {
+export function flatParsed(recipe: IndexedRecipe): (ParsedIngredient | null)[] {
 	return recipe.ingredientGroups.flatMap((g) => g.lines.map((l) => l.parsed));
 }
 

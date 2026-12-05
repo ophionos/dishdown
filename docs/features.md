@@ -40,6 +40,9 @@ The README has the short list. This page describes each part as it works today.
   stored in the note's frontmatter, so it stays with the recipe. A photo file is deleted
   when its entry is deleted or its photo is replaced. The Obsidian plugin's
   `## Cook History` body section is hidden on the page when the frontmatter has a history.
+- A recipe that other recipes use as an ingredient (a line such as `- [[Molho holandês]]`)
+  lists those recipes under "Used in" on its page. The section is hidden when there are none,
+  and a share link page never shows it.
 
 ## Editing
 

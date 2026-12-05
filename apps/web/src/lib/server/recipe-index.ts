@@ -13,6 +13,7 @@ import type { RecipeStore } from './recipe-store.ts';
 import { assignSlugs } from './slug.ts';
 import { parseRecipeText, type ParsedRecipe } from './recipe-parse.ts';
 import type { AttachmentIndex } from './attachments.ts';
+import { flatParsed } from './recipe-refs.ts';
 
 export interface IndexedRecipe extends ParsedRecipe {
 	slug: string;
@@ -60,6 +61,8 @@ export class RecipeIndex {
 	private byLinkPath = new Map<string, IndexedRecipe>();
 	/** Lower-cased NFC file name without ".md" -> every recipe with it, for recipe references. */
 	private byBasename = new Map<string, IndexedRecipe[]>();
+	/** Path of a recipe -> the recipes that use it as an ingredient (#128), sorted by title. */
+	private usedInMap = new Map<string, IndexedRecipe[]>();
 	/** Size and mtime of files that failed, so they are not retried until they change. */
 	private failedStamp = new Map<string, string>();
 	private running: Promise<SyncResult> | null = null;
@@ -121,6 +124,14 @@ export class RecipeIndex {
 		if (!key) return null;
 		if (key.includes('/')) return this.byLinkPath.get(key) ?? null;
 		return this.uniqueByBasename(key);
+	}
+
+	/**
+	 * The recipes whose ingredient lines reference the recipe at `path` (#128),
+	 * resolved like the shopping list. Not the recipe itself; each one once.
+	 */
+	usedIn(path: string): readonly IndexedRecipe[] {
+		return this.usedInMap.get(path) ?? [];
 	}
 
 	private uniqueByBasename(key: string): IndexedRecipe | null {
@@ -240,6 +251,20 @@ export class RecipeIndex {
 			const list = this.byTitle.get(titleKey) ?? [];
 			list.push(recipe);
 			this.byTitle.set(titleKey, list);
+		}
+		this.usedInMap = new Map();
+		for (const user of this.all()) {
+			const targets = new Set<string>();
+			for (const parsed of flatParsed(user)) {
+				if (!parsed?.recipeRef) continue;
+				const found = this.resolveRecipeRef(parsed.recipeRef.target);
+				if (found && found.path !== user.path) targets.add(found.path);
+			}
+			for (const path of targets) {
+				const list = this.usedInMap.get(path) ?? [];
+				list.push(user);
+				this.usedInMap.set(path, list);
+			}
 		}
 	}
 }

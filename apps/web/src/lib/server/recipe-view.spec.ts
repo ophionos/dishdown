@@ -36,3 +36,26 @@ describe('recipe view: listLines (#36)', () => {
 		]);
 	});
 });
+
+describe('recipe view: usedIn (#128)', () => {
+	let ctx: Awaited<ReturnType<typeof startNotesApp>>;
+
+	beforeAll(async () => {
+		ctx = await startNotesApp({
+			'Molho holandês.md': note(['- *3* gemas']),
+			'Prato.md': note(['- *½* [[Molho holandês]]'])
+		});
+	});
+	afterAll(() => ctx.cleanup());
+
+	it('lists the users on a normal view', () => {
+		const view = recipePageView(ctx.app.index, 'molho-holandes', 'pt-PT')!;
+		expect(view.usedIn).toEqual([{ slug: 'prato', title: 'Prato' }]);
+	});
+
+	it('is empty on a share view', () => {
+		const recipe = ctx.app.index.bySlug('molho-holandes')!;
+		const view = buildRecipeView(ctx.app.index, recipe, 'pt-PT', { mapImage: (u) => u });
+		expect(view.usedIn).toEqual([]);
+	});
+});

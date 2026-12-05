@@ -200,6 +200,76 @@ describe('recipe references (#36): resolveRecipeRef', () => {
 	});
 });
 
+describe('recipe references (#128): usedIn', () => {
+	const paths = (list: readonly { path: string }[]) => list.map((r) => r.path);
+
+	it('lists every recipe that uses a note, sorted by title, once each', async () => {
+		const ctx = await startNotesApp({
+			'Molhos/Molho.md': note(['- *3* gemas']),
+			'Zebra.md': note(['- *½* [[Molho]]'], '\r\n'),
+			'Arroz.md': note(['- *1* [[Molhos/Molho]]', '- *2* [[Molho]]']),
+			'Solto.md': note(['- *1* ovo'])
+		});
+		try {
+			const { index } = ctx.app;
+			expect(paths(index.usedIn('Molhos/Molho.md'))).toEqual(['Arroz.md', 'Zebra.md']);
+			expect(index.usedIn('Solto.md')).toEqual([]);
+			expect(index.usedIn('Missing.md')).toEqual([]);
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+
+	it('gives nothing for a bare name that two notes share', async () => {
+		const ctx = await startNotesApp({
+			'Sopas/Doce.md': note(['- *1* ovo']),
+			'Sobremesas/Doce.md': note(['- *2* ovos']),
+			'Prato.md': note(['- *½* [[Doce]]'])
+		});
+		try {
+			expect(ctx.app.index.usedIn('Sopas/Doce.md')).toEqual([]);
+			expect(ctx.app.index.usedIn('Sobremesas/Doce.md')).toEqual([]);
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+
+	it('ignores a line with a unit, a link in prose and a link in the method', async () => {
+		const ctx = await startNotesApp({
+			'Molho.md': note(['- *3* gemas']),
+			'Unidade.md': note(['- *200 g* [[Molho]]']),
+			'Prosa.md': note(['- *1* ovo com [[Molho]]']),
+			'Metodo.md': ['# Nota', '', '---', '', '- *1* ovo', '', '---', '', '1. Sirva com [[Molho]].', ''].join('\n')
+		});
+		try {
+			expect(ctx.app.index.usedIn('Molho.md')).toEqual([]);
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+
+	it('excludes a recipe that links itself', async () => {
+		const ctx = await startNotesApp({ 'Molho.md': note(['- *1* [[Molho]]']), 'Prato.md': note(['- *1* [[Molho]]']) });
+		try {
+			expect(paths(ctx.app.index.usedIn('Molho.md'))).toEqual(['Prato.md']);
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+
+	it('drops a user after its link is removed and the index syncs', async () => {
+		const ctx = await startNotesApp({ 'Molho.md': note(['- *3* gemas']), 'Prato.md': note(['- *1* [[Molho]]']) });
+		try {
+			expect(paths(ctx.app.index.usedIn('Molho.md'))).toEqual(['Prato.md']);
+			await writeFile(join(ctx.dir, 'recipes', 'Prato.md'), note(['- *1* ovo e mais']));
+			await ctx.app.index.sync();
+			expect(ctx.app.index.usedIn('Molho.md')).toEqual([]);
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+});
+
 describe('the sorted recipe list', () => {
 	it('is the same array until the index changes, then a new sorted one', async () => {
 		const { app, dir, cleanup } = await startNotesApp({ 'Zebra.md': note(['- *1* ovo']), 'Maçã.md': note(['- *1* ovo']) });

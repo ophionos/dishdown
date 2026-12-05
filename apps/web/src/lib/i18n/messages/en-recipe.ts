@@ -52,6 +52,7 @@ const area = {
 		method: 'Method',
 		notes: 'Notes',
 		history: 'History',
+		usedIn: 'Used in',
 		uncheckAll: 'Uncheck all'
 	},
 	history: {

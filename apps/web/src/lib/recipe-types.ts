@@ -119,6 +119,8 @@ export interface RecipeView {
 	warnings: CodedMessage[];
 	/** Cook history from the frontmatter, newest first. */
 	history: CookHistoryView[];
+	/** Recipes that use this one as an ingredient (#128), by title. Empty on a share. */
+	usedIn: { slug: string; title: string }[];
 	/** File modification time, epoch ms. */
 	modified: number;
 }
