@@ -3,6 +3,7 @@
 	import { formatPlanDate, formatTimeWindow, makeTimeWindow, type ClockFormat, type TimeWindow } from '@dishdown/core';
 	import type { PlanDay, PlanEntryView, PlanMealType, PlanOp } from '#lib/plan-types.ts';
 	import { slotKey } from '#lib/client/plan-view.ts';
+	import { slotDropValue } from '#lib/client/plan-drag.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import ClockInput from './ClockInput.svelte';
 	import Icon from './Icon.svelte';
@@ -132,6 +133,7 @@
 		<section
 			class="slot"
 			class:away={window?.kind === 'away'}
+			data-plan-drop={slotDropValue(day.date, mt.id)}
 			aria-label={t().plan.slotLabel(mt.name, formatPlanDate(day.date, currentLanguage()))}
 		>
 			<div class="slot-head">
@@ -202,6 +204,7 @@
 		</section>
 	{/each}
 	{#if otherEntries(day).length > 0}
+		<!-- Not a drop target (#134): "Other" is no meal type. -->
 		<section class="slot" aria-label={t().plan.otherMeals(formatPlanDate(day.date, currentLanguage()))}>
 			<div class="slot-head"><h3>{t().plan.other}</h3></div>
 			<ul class="entries">

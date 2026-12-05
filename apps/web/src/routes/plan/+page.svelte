@@ -7,6 +7,8 @@
 	import { errorText } from '#lib/client/error-text.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { slotKey } from '#lib/client/plan-view.ts';
+	import { QUEUE_DROP } from '#lib/client/plan-drag.ts';
+	import { createPlanDrag } from '#lib/client/plan-drag-dom.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -106,6 +108,15 @@
 			inFlight--;
 		}
 	}
+
+	// Drag and drop of meals (#134): the same moveEntry op as the editor's move
+	// form, so a Redom meal places its leftovers again. As the form, a move that
+	// the server applied closes the meal's editor.
+	const drag = createPlanDrag((op) => {
+		void run(op).then((ok) => {
+			if (ok && editId === op.id) editId = null;
+		});
+	});
 
 	function showError(message: string): void {
 		errorMessage = message;
@@ -260,6 +271,7 @@
 		onedit={(id) => (editId = id)}
 		{run}
 		onerror={showError}
+		{drag}
 	/>
 {/snippet}
 
@@ -370,7 +382,7 @@
 		{/each}
 	</ol>
 
-	<section class="panel" aria-labelledby="queue-title">
+	<section class="panel" aria-labelledby="queue-title" data-plan-drop={QUEUE_DROP}>
 		<div class="panel-head">
 			<h2 id="queue-title">{t().plan.queue} <span class="count">{plan.queue.length}</span></h2>
 			<button type="button" class="btn small" onclick={() => openAdd(null, null)}>
@@ -650,5 +662,43 @@
 		min-width: 0;
 		overflow-wrap: anywhere;
 		font-weight: 550;
+	}
+
+	/* Drag and drop of meals (#134). lib/client/plan-drag-dom.ts sets these
+	   classes; global, because the rows are in other components and the
+	   floating title is on <body>. */
+	:global(.plan-drag-pending) {
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	:global(.plan-drag-source) {
+		opacity: 0.4;
+	}
+
+	/* A dashed outline, not only a colour: the eInk theme has no colours. */
+	:global(.plan-drop-target) {
+		outline: 2px dashed var(--accent);
+		outline-offset: -4px;
+	}
+
+	:global(.plan-drag-ghost) {
+		position: fixed;
+		z-index: 70;
+		top: 0;
+		left: 0;
+		max-width: min(18rem, 70vw);
+		padding: 0.35rem 0.75rem;
+		overflow: hidden;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--control-radius);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-l);
+		font-weight: 600;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		pointer-events: none;
 	}
 </style>
