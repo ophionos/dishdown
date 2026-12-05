@@ -43,6 +43,11 @@ function shippedNutrition(): Plugin {
 // SvelteKit 3 takes its config as options of the sveltekit() plugin and no longer
 // supports svelte.config.js. Do not create one.
 export default defineConfig({
+	// The app version (#126), for MCP's serverInfo. Only the string goes into the
+	// bundle, and a release changes package.json alone.
+	define: {
+		__DISHDOWN_VERSION__: JSON.stringify((JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version)
+	},
 	plugins: [
 		shippedNutrition(),
 		sveltekit({
