@@ -3,6 +3,7 @@
 	import type { PlanEntryView, PlanMealType, PlanOp } from '#lib/plan-types.ts';
 	import { formatNumber, formatScaleLabel } from '#lib/client/scale.ts';
 	import { entryTitle, formatMealMinutes, recipeHref } from '#lib/client/plan-view.ts';
+	import type { PlanDragAttach } from '#lib/client/plan-drag-dom.ts';
 	import { isScaleInRange, MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -17,7 +18,8 @@
 		editing,
 		onedit,
 		run,
-		onerror
+		onerror,
+		drag
 	}: {
 		entry: PlanEntryView;
 		/** The time window of the slot, or null (queue, other meals). */
@@ -34,6 +36,8 @@
 		/** Sends a plan change; true when the server applied it. */
 		run: (op: PlanOp) => Promise<boolean>;
 		onerror: (message: string) => void;
+		/** Drag and drop of the row (#134); the editor's move form stays. */
+		drag: PlanDragAttach;
 	} = $props();
 
 	let editScale = $state(1);
@@ -97,7 +101,8 @@
 	}
 </script>
 
-<li class="entry" class:leftovers={e.leftoversOf !== null}>
+<!-- Getters, so a new entry object or busy value does not remake the attachment mid-drag. -->
+<li class="entry" class:leftovers={e.leftoversOf !== null} {@attach drag(() => e, () => busy)}>
 	<div class="entry-main">
 		<span class="entry-title" lang={locale}>
 			{#if href}<a {href}>{entryTitle(e)}</a>{:else}{entryTitle(e)}{/if}
@@ -158,7 +163,7 @@
 	{/if}
 
 	{#if editing}
-		<div class="editor">
+		<div class="editor" data-plan-editor>
 			{#if e.recipe && e.leftoversOf === null}
 				<div class="field-row">
 					<label>
