@@ -9,6 +9,14 @@ describe('parseSettingsOp', () => {
 		expect(parseSettingsOp({ op: 'setClockFormat', format: '24h', extra: 1 })).toEqual({ op: 'setClockFormat', format: '24h' });
 	});
 
+	it('reads setFeature', () => {
+		expect(parseSettingsOp({ op: 'setFeature', feature: 'pantry', on: false })).toEqual({ op: 'setFeature', feature: 'pantry', on: false });
+		bad({ op: 'setFeature', feature: 'recipes', on: false });
+		bad({ op: 'setFeature', feature: 'pantry', on: 'no' });
+		bad({ op: 'setFeature', feature: 'pantry' });
+		bad({ op: 'setFeature', on: true });
+	});
+
 	it('refuses anything else', () => {
 		bad(null);
 		bad([]);

@@ -449,6 +449,18 @@ describe('GroceryStore: the pantry (#33)', () => {
 		expect(byKey(BATATAS)!.pantry).toBeUndefined();
 	});
 
+	it('does not apply the pantry while the Pantry feature is off (#124)', () => {
+		const options = ingredientParserOptions(app.settings);
+		const pantry = { lines: () => parsePantry(PANTRY, options) };
+		let on = false;
+		const store = new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, pantry, () => on);
+		fill(store);
+		expect(store.list().items.every((i) => i.pantry === undefined)).toBe(true);
+		expect(store.list().items.find((i) => i.key === AZEITE)).toBeDefined();
+		on = true;
+		expect(store.list().items.find((i) => i.key === AZEITE)?.pantry?.state).toBe('covered');
+	});
+
 	it('lists without a pantry as before', () => {
 		const store = new GroceryStore(openDatabase(':memory:'), app.settings, app.index);
 		fill(store);

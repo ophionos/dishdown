@@ -81,6 +81,8 @@ export const ERROR_CODES = [
 	'importTiktokShort',
 	'importTextFallback',
 	'aiCheck',
+	// A feature the household turned off in Settings (#124).
+	'featureOff',
 	// Made on the client or by the service worker.
 	'offline',
 	'noAnswer',

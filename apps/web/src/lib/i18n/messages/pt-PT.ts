@@ -137,6 +137,31 @@ const messages: Messages = {
 		clock: 'Relógio',
 		clockIntro: 'Aplica-se a toda a casa, em todos os dispositivos.',
 		clockFormats: { '24h': '24 horas (13h30)', '12h': '12 horas (1:30 PM)' },
+		features: 'Funcionalidades',
+		featuresIntro:
+			'Desative o que a sua casa não usa. As receitas estão sempre ativas. Desativar uma funcionalidade esconde-a e mantém os seus dados: ative-a de novo para recuperar tudo. Aplica-se a toda a casa, em todos os dispositivos.',
+		featureLabels: {
+			plan: 'Plano de refeições',
+			list: 'Lista de compras',
+			pantry: 'Despensa',
+			nutrition: 'Nutrição',
+			cookHistory: 'Histórico de confeção',
+			suggest: 'Sugestões',
+			share: 'Ligações de partilha',
+			aiImport: 'Importação com IA'
+		},
+		featureHints: {
+			plan: 'Refeições planeadas, sobras e o calendário.',
+			list: 'A lista de compras e "Adicionar à lista" nas receitas e no plano.',
+			pantry: 'O que já tem em casa, retirado da lista de compras.',
+			nutrition: 'Estimativas de nutrição no editor de receitas.',
+			cookHistory: 'Notas, classificações e fotos de cada vez que cozinhou uma receita.',
+			suggest: 'Receitas sugeridas ao planear uma refeição.',
+			share: 'Ligações públicas para uma receita.',
+			aiImport: 'Ler uma receita de uma foto ou de um texto com o servidor de IA.'
+		},
+		featureNeeds: (name: string) => `Precisa de: ${name}.`,
+		featureNoAi: 'A importação com IA não está configurada neste servidor.',
 		modes: 'Modos de sugestão',
 		modesIntro:
 			'"Sugerir", no plano de refeições, ordena as receitas com um modo. Os filtros restringem as receitas; as regras de pontuação ordenam as restantes, e a primeira regra é a mais importante. Os modos incorporados podem ser alterados e repostos, mas não eliminados.',

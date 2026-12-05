@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { PlanRecipeOption } from '#lib/plan-types.ts';
 	import { slotKey } from '#lib/client/plan-view.ts';
 	import { t } from '#lib/i18n/use.svelte.ts';
@@ -64,12 +65,14 @@
 		bind:value={text}
 	/>
 	<button type="submit" class="btn small primary" disabled={busy || text.trim() === ''}>{t().plan.add}</button>
-	<button type="button" class="btn small" aria-expanded={suggesting} onclick={() => onsuggest(!suggesting)}>
-		{t().plan.suggest}
-	</button>
+	{#if page.data.features.suggest}
+		<button type="button" class="btn small" aria-expanded={suggesting} onclick={() => onsuggest(!suggesting)}>
+			{t().plan.suggest}
+		</button>
+	{/if}
 	<button type="button" class="btn small" onclick={onclose}>{t().common.cancel}</button>
 </form>
-{#if suggesting}
+{#if suggesting && page.data.features.suggest}
 	<SuggestPanel
 		{date}
 		mealTypeId={date === null ? null : mealTypeId}

@@ -288,6 +288,15 @@ The README has the short list. This page describes each part as it works today.
   another on `/settings`.
 - Themes: System, Light, Dark, AMOLED (pure black) and eInk (black on white, no
   transitions, grayscale images), per device.
+- Features: `/settings`, "Features", turns the Meal plan, Shopping list, Pantry,
+  Nutrition, Cook history, Suggestions, Share links and AI import on or off for the whole
+  household. Recipes are always on. A feature that is off leaves the menu and its buttons,
+  and its pages, API routes, MCP tools and the calendar feed answer "not found". Nothing
+  is deleted: turn it on again and its data is back.
+  - The Pantry needs the Shopping list, and Suggestions need the Meal plan. With the List
+    off, the Pantry is off too; its checkbox is greyed out with the reason.
+  - With the Pantry off, the shopping list does not subtract what `pantry.md` holds.
+  - With the Meal plan off, items already added from the plan stay on the list.
 
 ## Sign-in (optional)
 

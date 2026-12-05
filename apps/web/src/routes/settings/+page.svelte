@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
+	import { invalidate, invalidateAll } from '$app/navigation';
 	import { MAX_MODE_NAME, type ModeOp, type ModesData, type ModeView } from '#lib/suggest-types.ts';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
@@ -15,6 +15,7 @@
 	import { THEMES } from '#lib/theme.ts';
 	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
 	import { applyLanguage, currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import { FEATURES, FEATURE_NEEDS, type Feature } from '#lib/feature-types.ts';
 	import { CLOCK_FORMATS, type ClockFormat, type SettingsOp } from '#lib/settings-types.ts';
 	import type { PageProps } from './$types';
 
@@ -73,6 +74,34 @@
 		}
 		// Also after a failure: the radios go back to what the server holds.
 		await invalidate('dishdown:display');
+	}
+
+	// The features fieldset's own error and busy flag (#124).
+	let featureFailure = $state<unknown>(null);
+	const featureErrorMessage = $derived(failureText(featureFailure));
+	let featureBusy = $state(false);
+
+	/** Why a feature's checkbox is disabled, or null: a need that is not effective, or AI import without a server setting. */
+	function featureReason(feature: Feature): string | null {
+		const need = FEATURE_NEEDS[feature].find((n) => !data.features[n]);
+		if (need !== undefined) return t().settings.featureNeeds(t().settings.featureLabels[need]);
+		if (feature === 'aiImport' && !data.aiAvailable) return t().settings.featureNoAi;
+		return null;
+	}
+
+	async function setFeature(feature: Feature, on: boolean): Promise<void> {
+		featureBusy = true;
+		featureFailure = null;
+		try {
+			const op: SettingsOp = { op: 'setFeature', feature, on };
+			await postOp('/api/settings', op);
+		} catch (e) {
+			featureFailure = e;
+		} finally {
+			featureBusy = false;
+		}
+		// Also after a failure: the checkboxes go back to what the server holds, and the nav follows.
+		await invalidateAll();
 	}
 
 	async function create(event: SubmitEvent): Promise<void> {
@@ -148,113 +177,143 @@
 		</fieldset>
 	</section>
 
-	<section aria-labelledby="modes-title">
-		<h2 id="modes-title">{t().settings.modes}</h2>
-		<p class="intro">{t().settings.modesIntro}</p>
+	<section aria-labelledby="features-title">
+		<h2 id="features-title">{t().settings.features}</h2>
+		<p class="intro">{t().settings.featuresIntro}</p>
+		<div class="features">
+			{#each FEATURES as feature (feature)}
+				{@const reason = featureReason(feature)}
+				<label class="theme-option feature-option" class:disabled={reason !== null}>
+					<input
+						type="checkbox"
+						checked={data.ownFeatures[feature]}
+						disabled={featureBusy || reason !== null}
+						aria-describedby={`feature-${feature}-hint`}
+						onchange={(e) => setFeature(feature, e.currentTarget.checked)}
+					/>
+					<span class="feature-text">
+						<span>{t().settings.featureLabels[feature]}</span>
+						<span class="hint" id={`feature-${feature}-hint`}>{reason ?? t().settings.featureHints[feature]}</span>
+					</span>
+				</label>
+			{/each}
+		</div>
+		{#if featureErrorMessage}<p class="error" role="alert">{featureErrorMessage}</p>{/if}
+	</section>
 
-		{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+	{#if data.features.suggest}
+		<section aria-labelledby="modes-title">
+			<h2 id="modes-title">{t().settings.modes}</h2>
+			<p class="intro">{t().settings.modesIntro}</p>
 
-		<ol class="modes">
-			{#each suggester.modes as m, i (m.id)}
-				{@const shownName = modeName(m, t().modes.builtinNames)}
-				<li class="mode">
-					<div class="head">
-						<div class="title">
-							<strong>{shownName}</strong>
-							{#if m.isDefault}<span class="badge">{t().settings.defaultMode}</span>{/if}
-							{#if m.isBuiltin}<span class="badge muted">{t().settings.builtIn}</span>{/if}
-							<p class="summary">{summary(m)}</p>
-						</div>
-						<div class="actions">
-							<button
-								type="button"
-								class="icon-btn ghost small"
-								aria-label={t().settings.moveModeUp(shownName)}
-								title={t().common.moveUp}
-								disabled={busy || i === 0}
-								onclick={() => run({ op: 'moveMode', id: m.id, offset: -1 })}
-							>
-								<span class="arrow up"><Icon name="back" /></span>
-							</button>
-							<button
-								type="button"
-								class="icon-btn ghost small"
-								aria-label={t().settings.moveModeDown(shownName)}
-								title={t().common.moveDown}
-								disabled={busy || i === suggester.modes.length - 1}
-								onclick={() => run({ op: 'moveMode', id: m.id, offset: 1 })}
-							>
-								<span class="arrow down"><Icon name="back" /></span>
-							</button>
-							<button
-								type="button"
-								class="btn small"
-								aria-expanded={editing === m.id}
-								onclick={() => (editing = editing === m.id ? null : m.id)}
-							>
-								{t().common.edit}
-							</button>
-							{#if m.isBuiltin}
+			{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+
+			<ol class="modes">
+				{#each suggester.modes as m, i (m.id)}
+					{@const shownName = modeName(m, t().modes.builtinNames)}
+					<li class="mode">
+						<div class="head">
+							<div class="title">
+								<strong>{shownName}</strong>
+								{#if m.isDefault}<span class="badge">{t().settings.defaultMode}</span>{/if}
+								{#if m.isBuiltin}<span class="badge muted">{t().settings.builtIn}</span>{/if}
+								<p class="summary">{summary(m)}</p>
+							</div>
+							<div class="actions">
+								<button
+									type="button"
+									class="icon-btn ghost small"
+									aria-label={t().settings.moveModeUp(shownName)}
+									title={t().common.moveUp}
+									disabled={busy || i === 0}
+									onclick={() => run({ op: 'moveMode', id: m.id, offset: -1 })}
+								>
+									<span class="arrow up"><Icon name="back" /></span>
+								</button>
+								<button
+									type="button"
+									class="icon-btn ghost small"
+									aria-label={t().settings.moveModeDown(shownName)}
+									title={t().common.moveDown}
+									disabled={busy || i === suggester.modes.length - 1}
+									onclick={() => run({ op: 'moveMode', id: m.id, offset: 1 })}
+								>
+									<span class="arrow down"><Icon name="back" /></span>
+								</button>
 								<button
 									type="button"
 									class="btn small"
-									disabled={busy}
-									onclick={() => twoClick(m.id, { op: 'resetMode', id: m.id })}
-									onblur={() => (confirm = null)}
+									aria-expanded={editing === m.id}
+									onclick={() => (editing = editing === m.id ? null : m.id)}
 								>
-									{confirm === `resetMode:${m.id}` ? t().settings.confirmReset : t().common.reset}
+									{t().common.edit}
 								</button>
-							{:else}
-								<button
-									type="button"
-									class="btn small danger"
-									disabled={busy}
-									onclick={() => twoClick(m.id, { op: 'deleteMode', id: m.id })}
-									onblur={() => (confirm = null)}
-								>
-									{confirm === `deleteMode:${m.id}` ? t().settings.confirmDelete : t().common.delete}
-								</button>
-							{/if}
+								{#if m.isBuiltin}
+									<button
+										type="button"
+										class="btn small"
+										disabled={busy}
+										onclick={() => twoClick(m.id, { op: 'resetMode', id: m.id })}
+										onblur={() => (confirm = null)}
+									>
+										{confirm === `resetMode:${m.id}` ? t().settings.confirmReset : t().common.reset}
+									</button>
+								{:else}
+									<button
+										type="button"
+										class="btn small danger"
+										disabled={busy}
+										onclick={() => twoClick(m.id, { op: 'deleteMode', id: m.id })}
+										onblur={() => (confirm = null)}
+									>
+										{confirm === `deleteMode:${m.id}` ? t().settings.confirmDelete : t().common.delete}
+									</button>
+								{/if}
+							</div>
 						</div>
-					</div>
-					{#if editing === m.id}
-						{#key m.id}
-							<ModeEditor
-								mode={m}
-								fields={suggester.fields}
-								tags={suggester.tags}
-								{busy}
-								onsave={async (change) => {
-									if (await run({ op: 'updateMode', id: m.id, ...change })) editing = null;
-								}}
-								oncancel={() => (editing = null)}
-							/>
-						{/key}
-					{/if}
-				</li>
-			{/each}
-		</ol>
+						{#if editing === m.id}
+							{#key m.id}
+								<ModeEditor
+									mode={m}
+									fields={suggester.fields}
+									tags={suggester.tags}
+									{busy}
+									onsave={async (change) => {
+										if (await run({ op: 'updateMode', id: m.id, ...change })) editing = null;
+									}}
+									oncancel={() => (editing = null)}
+								/>
+							{/key}
+						{/if}
+					</li>
+				{/each}
+			</ol>
 
-		<form class="create" onsubmit={create}>
-			<label>
-				<span class="visually-hidden">{t().settings.newModeName}</span>
-				<input type="text" placeholder={t().settings.newModeName} maxlength={MAX_MODE_NAME} bind:value={newName} />
-			</label>
-			<button type="submit" class="btn primary" disabled={busy || newName.trim() === ''}>{t().settings.addMode}</button>
-		</form>
-	</section>
+			<form class="create" onsubmit={create}>
+				<label>
+					<span class="visually-hidden">{t().settings.newModeName}</span>
+					<input type="text" placeholder={t().settings.newModeName} maxlength={MAX_MODE_NAME} bind:value={newName} />
+				</label>
+				<button type="submit" class="btn primary" disabled={busy || newName.trim() === ''}>{t().settings.addMode}</button>
+			</form>
+		</section>
+	{/if}
 
-	<section class="shares" aria-labelledby="shares-title">
-		<h2 id="shares-title">{t().settings.shares}</h2>
-		<p class="intro">{t().settings.sharesIntro}</p>
-		<ShareLinks slug={null} links={data.shares} />
-	</section>
+	{#if data.features.share}
+		<section class="shares" aria-labelledby="shares-title">
+			<h2 id="shares-title">{t().settings.shares}</h2>
+			<p class="intro">{t().settings.sharesIntro}</p>
+			<ShareLinks slug={null} links={data.shares} />
+		</section>
+	{/if}
 
-	<section aria-labelledby="feed-title">
-		<h2 id="feed-title">{t().settings.feed}</h2>
-		<p class="intro">{t().settings.feedIntro}</p>
-		<FeedTokens tokens={data.feedTokens} />
-	</section>
+	{#if data.features.plan}
+		<section aria-labelledby="feed-title">
+			<h2 id="feed-title">{t().settings.feed}</h2>
+			<p class="intro">{t().settings.feedIntro}</p>
+			<FeedTokens tokens={data.feedTokens} />
+		</section>
+	{/if}
 
 	<section aria-labelledby="api-title">
 		<h2 id="api-title">{t().settings.api}</h2>
@@ -262,11 +321,13 @@
 		<ApiTokens tokens={data.apiTokens} />
 	</section>
 
-	<section aria-labelledby="nutrition-title">
-		<h2 id="nutrition-title">{t().nutritionSources.title}</h2>
-		<p class="intro">{t().nutritionSources.intro}</p>
-		<NutritionSources data={data.nutrition} />
-	</section>
+	{#if data.features.nutrition && data.nutrition}
+		<section aria-labelledby="nutrition-title">
+			<h2 id="nutrition-title">{t().nutritionSources.title}</h2>
+			<p class="intro">{t().nutritionSources.intro}</p>
+			<NutritionSources data={data.nutrition} />
+		</section>
+	{/if}
 </div>
 
 <style>
@@ -337,6 +398,23 @@
 
 	.theme-option input {
 		margin: 0;
+	}
+
+	.features {
+		display: grid;
+		gap: 0.4rem;
+	}
+
+	.feature-option {
+		padding-block: 0.4rem;
+	}
+
+	.feature-option.disabled {
+		cursor: default;
+	}
+
+	.feature-text {
+		display: grid;
 	}
 
 	.hint {

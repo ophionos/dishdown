@@ -407,7 +407,7 @@
 			<div class="bulk">
 				{#if checkedCount > 0}
 					<button type="button" class="link-btn" onclick={() => run({ op: 'removeChecked' })}>{t().list.removeChecked}</button>
-					{#if checkedNotInPantry}
+					{#if data.features.pantry && checkedNotInPantry}
 						<button type="button" class="link-btn" onclick={addCheckedToPantry}>{t().list.addCheckedToPantry}</button>
 					{/if}
 					<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>{t().list.uncheckAll}</button>
@@ -430,7 +430,7 @@
 			/>
 		{/each}
 
-		{#if inPantry.length > 0}
+		{#if data.features.pantry && inPantry.length > 0}
 			<ListPantry
 				items={inPantry}
 				locale={list.locale}
