@@ -129,6 +129,7 @@
 					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}><Icon name="book" /><span>{t().nav.recipes}</span></a></li>
 					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}><Icon name="calendar" /><span>{t().nav.plan}</span></a></li>
 					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}><Icon name="cart" /><span>{t().nav.list}</span></a></li>
+					<li><a href="/pantry" aria-current={page.url.pathname === '/pantry' ? 'page' : undefined}><Icon name="jar" /><span>{t().nav.pantry}</span></a></li>
 					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}><Icon name="gear" /><span>{t().nav.settings}</span></a></li>
 				</ul>
 			</nav>
@@ -320,7 +321,7 @@
 
 		nav ul {
 			display: grid;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
+			grid-template-columns: repeat(5, minmax(0, 1fr));
 			gap: 0;
 		}
 
@@ -360,6 +361,16 @@
 			color: var(--text);
 			box-shadow: inset 0 4px 0 var(--text);
 			font-weight: 800;
+		}
+	}
+
+	/* Five entries at 320px: a cell is 64px wide. At 11px semibold the longest
+	   label ("Definições", about 58px) fits in 64px less 2 × 2px of padding.
+	   Longer text is cut with an ellipsis (nav a span). */
+	@media (max-width: 24rem) {
+		nav a {
+			padding: 0 0.125rem;
+			font-size: 0.6875rem;
 		}
 	}
 </style>

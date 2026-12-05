@@ -23,6 +23,7 @@ const messages: Messages = {
 		recipes: 'Receitas',
 		plan: 'Plano',
 		list: 'Lista',
+		pantry: 'Despensa',
 		settings: 'Definições'
 	},
 	update: { ready: 'Há uma nova versão.', reload: 'Recarregar' },
