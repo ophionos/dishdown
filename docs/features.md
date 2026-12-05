@@ -208,6 +208,12 @@ The README has the short list. This page describes each part as it works today.
   checked", adds each checked item that the pantry does not cover yet, in one write; it
   skips an item that the pantry already matches. The message after it offers "Remove
   from the list" for those items, with the normal Undo.
+  - The "Pantry" page (`/pantry`, in the menu) shows `pantry.md` by group. It adds and
+    removes lines, changes or clears the amount of a line, moves a line to another group,
+    adds and renames groups, and filters the lines with a search field (case and accents
+    do not matter). "Edit as Markdown" edits the whole file; if the file changed since the
+    editor opened, the save is refused and your text stays. Editing needs a connection;
+    the page can be read offline. Without `pantry.md`, the first add creates it.
   - A pantry line with no amount (`- Azeite`) covers the item. The item moves to the
     collapsed "In the pantry" group at the end of the list.
   - A line with an amount (`- *1 kg* arroz`) is subtracted. Grams and kilograms convert,

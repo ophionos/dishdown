@@ -96,7 +96,7 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 	const historyOf = /^\/api\/recipes\/([^/]+)\/history$/.exec(url.pathname)?.[1];
-	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || historyOf)) {
+	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || url.pathname === '/api/pantry' || historyOf)) {
 		// Sent as is. A connection failure reaches the page as before.
 		event.respondWith(
 			fetch(request).then((response) => {
@@ -315,7 +315,7 @@ function refreshPages(): Promise<void> {
 		const cache = await caches.open(PAGE_CACHE);
 		do {
 			refreshAgain = false;
-			for (const path of ['/list', ...planPaths()]) {
+			for (const path of ['/list', '/pantry', ...planPaths()]) {
 				await save(cache, path);
 				await save(cache, dataPath(path));
 			}

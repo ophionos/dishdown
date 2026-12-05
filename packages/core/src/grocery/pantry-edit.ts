@@ -1,0 +1,252 @@
+/**
+ * Dishdown (#114): the pantry page's view of `pantry.md`, and the line edits
+ * it makes. The note stays the store, so every edit follows
+ * docs/architecture.md "Writes to notes": it changes only the lines it must,
+ * keeps the note's line endings and every other byte, refuses a line inside a
+ * code block, and checks that the line or heading it names (by index and text
+ * as the page read them) is still there, else it is a conflict.
+ *
+ * Groups are the headings of level 2 and deeper (`## Armário`). The list items
+ * before the first such heading, or under a level 1 heading, have no group.
+ */
+import { markFencedLines } from "../parser/code-fence";
+import type { IngredientParserOptions } from "../parser/ingredient-parse";
+import { parsePantry, PantryWriteError } from "./pantry";
+
+/** A line of the note as the page read it: its 0-based index and its text without the line break. */
+export interface PantryLineRef {
+	index: number;
+	text: string;
+}
+
+export interface PantryHeading extends PantryLineRef {
+	/** The heading text without its `#` marks. */
+	title: string;
+}
+
+export interface PantryItemView extends PantryLineRef {
+	/** The amount as written (`1 kg` of `- *1 kg* arroz`), or null. */
+	amount: string | null;
+	/** The rest of the item: the name and anything after it. */
+	name: string;
+}
+
+export interface PantryGroup {
+	/** Null for the items before the first group heading. */
+	heading: PantryHeading | null;
+	items: PantryItemView[];
+}
+
+const LIST_ITEM_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(\S.*)$/;
+const HEADING_RE = /^(#{1,6})[ \t]+(\S.*?)[ \t]*$/;
+const EMPHASIS_AMOUNT_RE = /^\*([^*]+)\*\s+(\S.*)$/;
+
+function splitKeepingBreaks(text: string): string[] {
+	return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+}
+
+function withoutBreak(line: string): string {
+	return line.replace(/\r?\n$/, "");
+}
+
+function eolOf(text: string): string {
+	return text.includes("\r\n") ? "\r\n" : "\n";
+}
+
+function bodyStart(lines: readonly string[]): number {
+	if (lines[0]?.trim() !== "---") return 0;
+	for (let i = 1; i < lines.length; i++) if (lines[i]!.trim() === "---") return i + 1;
+	return 0;
+}
+
+/** The heading level of an unfenced line, or 0. */
+function headingLevel(line: string): number {
+	return HEADING_RE.exec(line)?.[1]!.length ?? 0;
+}
+
+/** One line of text for an item or a heading, trimmed; refuses empty text and line breaks. */
+function oneLine(value: string, what: string): string {
+	const v = value.trim();
+	if (!v || /[\r\n]/.test(v)) throw new PantryWriteError("invalid", `${what} is one line of text.`);
+	return v;
+}
+
+interface Parsed {
+	parts: string[];
+	lines: string[];
+	fenced: boolean[];
+	start: number;
+}
+
+function read(text: string): Parsed {
+	const parts = splitKeepingBreaks(text);
+	const lines = parts.map(withoutBreak);
+	return { parts, lines, fenced: markFencedLines(lines), start: bodyStart(lines) };
+}
+
+/** Checks that `ref` is still the line at its index and is not inside a code block. */
+function checkRef(p: Parsed, ref: PantryLineRef): void {
+	if (p.lines[ref.index] !== ref.text) throw new PantryWriteError("conflict", "pantry.md changed since it was read.");
+	if (p.fenced[ref.index]) throw new PantryWriteError("fenced", "That line is inside a code block.");
+}
+
+function isGroupHeading(p: Parsed, i: number): boolean {
+	return i >= p.start && !p.fenced[i] && headingLevel(p.lines[i]!) >= 2;
+}
+
+function isHeading(p: Parsed, i: number): boolean {
+	return i >= p.start && !p.fenced[i] && headingLevel(p.lines[i]!) >= 1;
+}
+
+/** `- *1 kg* arroz` → amount "1 kg", name "arroz". Without emphasis, the amount is what comes before the parsed name. */
+function splitItem(content: string, parsedName: string | null): { amount: string | null; name: string } {
+	const em = EMPHASIS_AMOUNT_RE.exec(content);
+	if (em) return { amount: em[1]!.trim(), name: em[2]! };
+	if (parsedName) {
+		const at = content.toLowerCase().indexOf(parsedName.toLowerCase());
+		if (at > 0) {
+			const amount = content.slice(0, at).trim();
+			if (amount) return { amount, name: content.slice(at) };
+		}
+	}
+	return { amount: null, name: content };
+}
+
+/** The groups of the note, in order, with their items. The first group (no heading) is always there. */
+export function pantryGroups(text: string, options: IngredientParserOptions): PantryGroup[] {
+	const p = read(text);
+	const parsed = new Map(parsePantry(text, options).map((l) => [l.index, l.parsed]));
+	const groups: PantryGroup[] = [{ heading: null, items: [] }];
+	let current = groups[0]!;
+	for (let i = p.start; i < p.lines.length; i++) {
+		const line = p.lines[i]!;
+		if (p.fenced[i]) continue;
+		const level = headingLevel(line);
+		if (level >= 2) {
+			current = { heading: { index: i, text: line, title: HEADING_RE.exec(line)![2]! }, items: [] };
+			groups.push(current);
+			continue;
+		}
+		if (level === 1) {
+			current = groups[0]!;
+			continue;
+		}
+		const item = parsed.get(i);
+		const m = LIST_ITEM_RE.exec(line);
+		if (!item || !m) continue;
+		const quantityName = item.quantity === null ? null : item.name;
+		current.items.push({ index: i, text: line, ...splitItem(m[2]!, quantityName) });
+	}
+	return groups;
+}
+
+/** The text of an item: `*amount* name`, or the name alone when the amount is empty. */
+export function pantryItemText(amount: string | null, name: string): string {
+	const a = amount?.trim() ?? "";
+	const n = name.trim();
+	return a ? `*${a}* ${n}` : n;
+}
+
+/** Replaces the item of list line `ref` (after its marker) with `item`. */
+export function setPantryItem(text: string, ref: PantryLineRef, item: string): string {
+	const p = read(text);
+	checkRef(p, ref);
+	const m = LIST_ITEM_RE.exec(ref.text);
+	if (!m || ref.index < p.start) throw new PantryWriteError("invalid", "That line is not a pantry item.");
+	const value = oneLine(item, "A pantry item");
+	const part = p.parts[ref.index]!;
+	p.parts[ref.index] = `${m[1]}${value}${part.slice(withoutBreak(part).length)}`;
+	return p.parts.join("");
+}
+
+/** Inserts the full line `line` after line `after` (-1: at the start of the body), keeping the line endings. */
+function insertLine(p: Parsed, after: number, line: string, eol: string, blankAfter = false): string {
+	const parts = [...p.parts];
+	const at = after + 1;
+	if (after >= 0 && !/\n$/.test(parts[after]!)) parts[after] = `${parts[after]}${eol}`;
+	parts.splice(at, 0, `${line}${eol}`, ...(blankAfter ? [eol] : []));
+	const out = parts.join("");
+	if (markFencedLines(splitKeepingBreaks(out).map(withoutBreak))[at]) {
+		throw new PantryWriteError("fenced", "That place is inside a code block.");
+	}
+	return out;
+}
+
+/** Where a new line of `group` goes: after its last item, else after its heading. */
+function placeIn(p: Parsed, group: PantryLineRef | null): { after: number; blankAfter: boolean } {
+	if (group) {
+		checkRef(p, group);
+		if (!isGroupHeading(p, group.index)) throw new PantryWriteError("invalid", "That line is not a pantry group.");
+	}
+	const from = group ? group.index + 1 : p.start;
+	let end = from;
+	while (end < p.lines.length && !(group ? isHeading(p, end) : isGroupHeading(p, end))) end++;
+	let lastItem = -1;
+	let lastText = -1;
+	for (let i = from; i < end; i++) {
+		if (p.fenced[i]) continue;
+		if (LIST_ITEM_RE.test(p.lines[i]!)) lastItem = i;
+		if (p.lines[i]!.trim() !== "") lastText = i;
+	}
+	if (lastItem >= 0) return { after: lastItem, blankAfter: false };
+	if (group) return { after: group.index, blankAfter: false };
+	// No loose items: after the title (or the frontmatter), before the first group.
+	if (lastText >= 0) return { after: lastText, blankAfter: false };
+	return { after: p.start - 1, blankAfter: end < p.lines.length };
+}
+
+/**
+ * Adds `- <item>` to a group (its heading as read), or to the items without a
+ * group (null). An empty note becomes `# <title>`, a blank line and the item.
+ */
+export function insertPantryItem(text: string, group: PantryLineRef | null, item: string, title: string): string {
+	const value = oneLine(item, "A pantry item");
+	if (text === "") {
+		if (group) throw new PantryWriteError("conflict", "pantry.md changed since it was read.");
+		return `# ${title}\n\n- ${value}\n`;
+	}
+	const p = read(text);
+	const { after, blankAfter } = placeIn(p, group);
+	return insertLine(p, after, `- ${value}`, eolOf(text), blankAfter);
+}
+
+/** Moves list line `ref`, as written, to the end of another group (null: no group). */
+export function movePantryItem(text: string, ref: PantryLineRef, group: PantryLineRef | null): string {
+	const p = read(text);
+	checkRef(p, ref);
+	if (!LIST_ITEM_RE.test(ref.text) || ref.index < p.start) throw new PantryWriteError("invalid", "That line is not a pantry item.");
+	if (group && group.index === ref.index) throw new PantryWriteError("invalid", "That line is not a pantry group.");
+	const removed = p.parts.filter((_, i) => i !== ref.index).join("");
+	const target = group && group.index > ref.index ? { index: group.index - 1, text: group.text } : group;
+	const q = read(removed);
+	const { after, blankAfter } = placeIn(q, target);
+	return insertLine(q, after, ref.text, eolOf(text), blankAfter);
+}
+
+/** Adds the heading `## <name>` at the end of the note, after a blank line. */
+export function addPantryGroup(text: string, name: string, title: string): string {
+	const value = oneLine(name, "A group name");
+	if (text === "") return `# ${title}\n\n## ${value}\n`;
+	const eol = eolOf(text);
+	const p = read(text);
+	if (p.fenced.at(-1) && !/^\s*(```|~~~)/.test(p.lines.at(-1)!)) {
+		throw new PantryWriteError("fenced", "pantry.md ends inside a code block.");
+	}
+	const lastBlank = p.lines.at(-1)!.trim() === "" && text.endsWith("\n");
+	const out = `${text}${text.endsWith("\n") ? "" : eol}${lastBlank ? "" : eol}## ${value}${eol}`;
+	const outLines = splitKeepingBreaks(out).map(withoutBreak);
+	if (markFencedLines(outLines).at(-1)) throw new PantryWriteError("fenced", "pantry.md ends inside a code block.");
+	return out;
+}
+
+/** Renames the group heading `ref` and keeps its level. */
+export function renamePantryGroup(text: string, ref: PantryLineRef, name: string): string {
+	const p = read(text);
+	checkRef(p, ref);
+	if (!isGroupHeading(p, ref.index)) throw new PantryWriteError("invalid", "That line is not a pantry group.");
+	const value = oneLine(name, "A group name");
+	const hashes = HEADING_RE.exec(ref.text)![1]!;
+	const part = p.parts[ref.index]!;
+	p.parts[ref.index] = `${hashes} ${value}${part.slice(withoutBreak(part).length)}`;
+	return p.parts.join("");
+}

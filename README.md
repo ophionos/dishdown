@@ -167,8 +167,8 @@ Dishdown writes to `recipes/` when you edit, create, rename or import a recipe, 
 you add cook history (the `cookHistory` list, `lastMade` and the cooked count in the
 frontmatter). An edit rewrites only the lines it changes. A write goes to a temp file first
 and then replaces the note. Cook photos go to `images/cooked/`, imported images to
-`images/imported/`. "Add to pantry" and "Remove from pantry" on the list change one line
-of `pantry.md`.
+`images/imported/`. "Add to pantry" and "Remove from pantry" on the list, and the Pantry page,
+change lines of `pantry.md`.
 
 The server watches the folder, so new or changed files show up after a page reload. If the
 `recipes/` folder did not exist when the server started, restart the server once after you

@@ -13,13 +13,20 @@
  * exist yet, the temp file is `link`ed instead, so a create never overwrites a
  * pantry.md that appeared meanwhile.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { link, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+	addPantryGroup,
 	appendPantryLine,
 	capitalizeFirst,
+	insertPantryItem,
+	movePantryItem,
+	pantryGroups,
+	PantryWriteError,
+	renamePantryGroup,
+	setPantryItem,
 	ingredientKey,
 	nameOfKey,
 	parsePantry,
@@ -28,6 +35,7 @@ import {
 	type PantryLine
 } from '@dishdown/core';
 import type { PantryChoice } from '#lib/grocery-types.ts';
+import type { PantryPageData, PantryPageOp } from '#lib/pantry-types.ts';
 import type { NoteLocks } from './note-locks.ts';
 import { consoleLogger, type Logger } from './recipe-index.ts';
 
@@ -40,6 +48,12 @@ export interface PantryRemoveResult {
 	changed: boolean;
 	/** Several lines match and no line was named: the page asks which one. Nothing was written. */
 	choices: PantryChoice[] | null;
+}
+
+const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s+\S/;
+
+function sha256(text: string): string {
+	return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 function nameOfLine(line: PantryLine): string {
@@ -146,6 +160,50 @@ export class PantryStore {
 			return removePantryLine(current, matches[0]!.index, matches[0]!.text);
 		});
 		return { changed, choices };
+	}
+
+	/** The pantry page's data (#114), from the file as it is now (not the cache). */
+	async page(): Promise<PantryPageData> {
+		const text = await readOrNull(this.path);
+		return {
+			groups: pantryGroups(text ?? '', this.parserOptions),
+			text: (text ?? '').replace(/\r\n/g, '\n'),
+			sha256: sha256(text ?? ''),
+			exists: text !== null
+		};
+	}
+
+	/**
+	 * Applies one op of the pantry page (#114) in the per-note queue, to the
+	 * file read inside the turn. Throws PantryWriteError ("conflict" when the
+	 * named line, heading or whole-file version is not the one the page read).
+	 * True when the file changed.
+	 */
+	applyPage(op: PantryPageOp): Promise<boolean> {
+		const title = TITLES[this.locale] ?? TITLES.en!;
+		return this.write((current) => {
+			switch (op.op) {
+				case 'add':
+					return insertPantryItem(current, op.group, op.item, title);
+				case 'remove':
+					if (!LIST_ITEM_RE.test(op.line.text)) throw new PantryWriteError('invalid', 'That line is not a pantry item.');
+					return removePantryLine(current, op.line.index, op.line.text);
+				case 'set':
+					return setPantryItem(current, op.line, op.item);
+				case 'move':
+					return movePantryItem(current, op.line, op.group);
+				case 'addGroup':
+					return addPantryGroup(current, op.name, title);
+				case 'renameGroup':
+					return renamePantryGroup(current, op.group, op.name);
+				case 'markdown': {
+					if (sha256(current) !== op.base) throw new PantryWriteError('conflict', 'pantry.md changed since the page opened.');
+					// The editor works in LF; a CRLF note stays CRLF.
+					const lf = op.text.replace(/\r\n/g, '\n');
+					return current.includes('\r\n') ? lf.replace(/\n/g, '\r\n') : lf;
+				}
+			}
+		});
 	}
 
 	/**
