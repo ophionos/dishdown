@@ -127,8 +127,15 @@ const area = {
 		itemSuggestions: 'Items added before',
 		add: 'Add',
 		offlineAction:
-			'You are offline, or the server did not answer. Check-offs are saved on this device; other changes need a connection.',
+			'You are offline, or the server did not answer. Check-offs and typed items are saved on this device; other changes need a connection.',
 		refusedCheck: 'The server refused a saved check-off. It was dropped.',
+		// Items typed while offline (#112).
+		addedOffline: 'Added offline',
+		addedOfflineHelp: 'Saved on this device. They go on the list when the connection returns.',
+		waitingToSend: 'Waiting to send',
+		cancelAdd: (name: string) => `Do not add ${name}`,
+		refusedAdd: (n: number) =>
+			`The server refused ${n} ${plural('en', n, { one: 'item', other: 'items' })} added offline. ${plural('en', n, { one: 'It was', other: 'They were' })} dropped.`,
 		copyBlocked: 'The browser did not allow copying. Copying needs HTTPS or localhost.',
 		pending: (n: number) =>
 			`${n} ${plural('en', n, { one: 'check-off is', other: 'check-offs are' })} saved on this device. They are sent when the connection returns.`,

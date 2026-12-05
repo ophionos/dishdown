@@ -10,8 +10,9 @@
  * - Images are served from the cache and refreshed in the background.
  * - Every page is saved once after install, and again when a page asks and the
  *   last pass is older than WARM_INTERVAL_MS.
- * - POST requests and the SSE stream always go to the network. Check-offs made
- *   offline are queued by the list page, not here (iOS has no Background Sync).
+ * - POST requests and the SSE stream always go to the network. Check-offs and
+ *   typed items made offline are queued by the list page, not here (iOS has no
+ *   Background Sync).
  * - The saved `/list` and `/plan` pages are refreshed after every accepted
  *   change to the list or the plan (the plan writes list rows too), and after a
  *   newer `/list/__data.json` arrives. Otherwise an offline reload would show
