@@ -162,6 +162,8 @@ const area: typeof en = {
 		removeFromPantry: 'Remover da despensa',
 		addToPantry: 'Adicionar à despensa',
 		addToPantryItem: (name: string) => `Adicionar ${name} à despensa`,
+		addCheckedToPantry: 'Adicionar marcados à despensa',
+		addedToPantry: (n: number) => `Adicionou ${n} ${plural('pt-PT', n, { one: 'artigo', other: 'artigos' })} à despensa.`,
 		backToPantry: 'Não comprar: usar a despensa',
 		backToPantryItem: (name: string) => `Não comprar ${name}: usar a despensa`,
 		pantryWhich: (name: string) => `A despensa tem mais de uma linha de ${name}. Que linha quer remover?`

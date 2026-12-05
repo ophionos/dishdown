@@ -95,6 +95,25 @@ describe('PantryStore: add', () => {
 		expect(await readFile(file, 'utf8')).toBe(before);
 	});
 
+	it('adds several staples in one write, once per name, and answers the keys it added', async () => {
+		const before = '# Despensa\r\n\r\n- Sal\r\n';
+		const s = await started(before);
+		const SAL = ingredientKey('sal', '');
+		const ARROZ_KG = ingredientKey('arroz', 'kg');
+		const added = await s.addMany([SAL, AZEITE, ARROZ, ARROZ_KG]);
+		expect(added).toEqual([AZEITE, ARROZ, ARROZ_KG]);
+		expect(await readFile(file, 'utf8')).toBe(`${before}- Azeite\r\n- Arroz\r\n`);
+		expect((await readdir(dir)).sort()).toEqual(['pantry.md']);
+		expect(await s.addMany([SAL, AZEITE])).toEqual([]);
+		expect(await s.addMany([])).toEqual([]);
+	});
+
+	it('creates pantry.md for several staples', async () => {
+		const s = await started();
+		expect(await s.addMany([AZEITE, ARROZ])).toEqual([AZEITE, ARROZ]);
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\n\n- Azeite\n- Arroz\n');
+	});
+
 	it('adds a staple when the only line of that name has an amount', async () => {
 		const s = await started('- *1 kg* arroz\n');
 		expect(await s.add(ARROZ)).toBe(true);

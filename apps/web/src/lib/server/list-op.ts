@@ -27,9 +27,18 @@ export async function applyListOp(stores: ListOpStores, op: ListOp, userId: stri
 async function applyPantryOp({ grocery, pantry }: ListOpStores, op: PantryOp): Promise<ListAnswer> {
 	let changed: boolean;
 	let choices: ListAnswer['pantryChoices'] | null = null;
+	let added: string[] | null = null;
 	try {
 		if (op.op === 'pantryAdd') {
 			changed = await pantry.add(op.key);
+		} else if (op.op === 'pantryAddChecked') {
+			// The checked items as the list reads them now: one the pantry matches at all is skipped.
+			const keys = grocery
+				.list()
+				.items.filter((i) => i.checked && !i.pantry)
+				.map((i) => i.key);
+			added = await pantry.addMany(keys);
+			changed = added.length > 0;
 		} else {
 			const r = await pantry.remove(op.key, op.line);
 			changed = r.changed;
@@ -46,5 +55,6 @@ async function applyPantryOp({ grocery, pantry }: ListOpStores, op: PantryOp): P
 	if (changed) grocery.notifyChanged();
 	const answer: ListAnswer = grocery.list();
 	if (choices) answer.pantryChoices = choices;
+	if (added) answer.pantryAdded = added;
 	return answer;
 }

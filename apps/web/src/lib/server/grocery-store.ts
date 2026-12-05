@@ -302,7 +302,11 @@ export class GroceryStore {
 					break;
 				}
 				case 'removeChecked': {
-					const r = this.removeRows('key IN (SELECT key FROM grocery_check)', []);
+					const r = op.keys
+						? this.removeRows('key IN (SELECT key FROM grocery_check) AND key IN (SELECT value FROM json_each(?))', [
+								JSON.stringify(op.keys)
+							])
+						: this.removeRows('key IN (SELECT key FROM grocery_check)', []);
 					snapshot = r.snapshot;
 					changed = r.changed;
 					break;

@@ -27,8 +27,10 @@ export function removedWhat(op: ListOp, list: GroceryListData): Removed | null {
 			const item = list.items.find((i) => i.key === op.key);
 			return item ? { kind: 'item', name: item.name } : { kind: 'items', count: 1 };
 		}
-		case 'removeChecked':
-			return itemsOf(list.items.filter((i) => i.checked));
+		case 'removeChecked': {
+			const keys = op.keys ? new Set(op.keys) : null;
+			return itemsOf(list.items.filter((i) => i.checked && (!keys || keys.has(i.key))));
+		}
 		case 'clear':
 			return itemsOf(list.items);
 		case 'removeRecipe': {

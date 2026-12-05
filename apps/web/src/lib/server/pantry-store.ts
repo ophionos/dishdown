@@ -100,6 +100,34 @@ export class PantryStore {
 	}
 
 	/**
+	 * Adds a staple for each key's name (#113) in one write: one lock turn,
+	 * the file read inside it. A name that has a staple line already, or that
+	 * an earlier key in `keys` added, is skipped. Answers the keys whose names
+	 * it wrote (every key of such a name), in the order of `keys`.
+	 */
+	async addMany(keys: readonly string[]): Promise<string[]> {
+		let addedNames = new Set<string>();
+		await this.write((current) => {
+			addedNames = new Set();
+			const staples = new Set(
+				parsePantry(current, this.parserOptions)
+					.filter((l) => l.parsed.quantity === null)
+					.map(nameOfLine)
+			);
+			let next = current;
+			for (const key of keys) {
+				const name = nameOfKey(key);
+				if (!name || staples.has(name)) continue;
+				staples.add(name);
+				addedNames.add(name);
+				next = appendPantryLine(next, capitalizeFirst(name), TITLES[this.locale] ?? TITLES.en!);
+			}
+			return addedNames.size === 0 ? null : next;
+		});
+		return keys.filter((k) => addedNames.has(nameOfKey(k)));
+	}
+
+	/**
 	 * Removes the line of the key's name. With several such lines and no
 	 * `line`, writes nothing and answers them as choices. `line` names one by
 	 * its index and its text as read; a different text there is a conflict.
