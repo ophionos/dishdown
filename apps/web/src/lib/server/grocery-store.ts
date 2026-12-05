@@ -210,7 +210,11 @@ export class GroceryStore {
 		return {
 			locale: this.locale,
 			items: applyPantry(
-				consolidateGrocery(contributions, checks, { locale: this.locale, aisles: this.aisles?.overrides() ?? [] }),
+				consolidateGrocery(contributions, checks, {
+					locale: this.locale,
+					aisles: this.aisles?.overrides() ?? [],
+					aisleOrder: this.aisles?.names()
+				}),
 				this.pantry?.lines() ?? [],
 				buyAnyway
 			),

@@ -63,11 +63,11 @@ async function applyPantryOp({ grocery, pantry }: ListOpStores, op: PantryOp): P
 	return answer;
 }
 
-/** "Move to aisle" (#137): a write to aisles.md, by the key's name, so it also works for an item checked off meanwhile. */
+/** "Move to aisle" (#137) and "Arrange aisles" (#145): writes to aisles.md. A move goes by the key's name, so it also works for an item checked off meanwhile. */
 async function applyAisleOp({ grocery, aisles }: ListOpStores, op: AisleOp): Promise<ListAnswer> {
 	let changed: boolean;
 	try {
-		changed = await aisles.set(op.key, op.aisle);
+		changed = op.op === 'setAisle' ? await aisles.set(op.key, op.aisle) : await aisles.arrange(op.order);
 	} catch (e) {
 		if (e instanceof PantryWriteError) {
 			if (e.code === 'conflict') throw new ListOpError('conflict', e.message, 409);

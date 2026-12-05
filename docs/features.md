@@ -213,6 +213,12 @@ The README has the short list. This page describes each part as it works today.
   can be edited in Obsidian: a `## Aisle` heading, then one `- item` line per item; an
   edit applies at once. A new aisle comes after the usual ones and before "Other".
   Moving needs a connection.
+- "Arrange aisles" (next to "Clear list", when grouped by aisle) puts the aisles in the
+  order of the shop with up and down buttons. "Other" stays last. The order is kept for
+  the household in `aisles.md`: every aisle becomes a `## Aisle` heading in that order,
+  with its items under it, and the frontmatter gets `aisleOrder: arranged`. Without that
+  key, the usual order applies. After arranging, a new aisle from "Move to another aisle"
+  comes at the end, before "Other".
 - A pantry: `pantry.md` in the data folder lists what the household has, one item per
   line, in the same shape as recipe ingredients. Headings (`## Congelador`) only group
   the lines. Edit it in Obsidian or any text editor, or from the list: "Add to pantry"

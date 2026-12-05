@@ -82,7 +82,8 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 - **Data-folder notes** (`data-note.ts`): `pantry.md` and `aisles.md` (#137) write through
   `writeDataNote` (per-note queue, read in the turn, atomic rename, `link` for a create).
   `watchPantry` takes `files`; app-state reloads both stores on any event. `setAisle` is a
-  file op like the pantry ops (`list-op.ts`), outside `GroceryStore.apply`, not queued.
+  file op like the pantry ops (`list-op.ts`), outside `GroceryStore.apply`, not queued;
+  so is `arrangeAisles` (#145). `AisleStore.names()` is the list order the list data carries.
 - **Tables with `recipe_path`** (`plan_entry`, `grocery_contribution`, `share_link`): a new
   one must be added to the rename in `recipe-edit-store.ts` and to `recipe-relink.ts`.
 - **Relinker** (`recipe-relink.ts`): `recipe_ref` holds (path, SHA-256) for every note the

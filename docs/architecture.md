@@ -114,6 +114,13 @@ One volume (`/data`) is the full backup.
   the aisle's heading (added at the end when new), with the pantry's line edits and under
   "Writes to notes"; the item's dictionary aisle only removes the lines. Nothing about it
   is stored in SQLite.
+- **Aisle order is explicit once arranged** (#145). With `aisleOrder: arranged` in the
+  frontmatter of `aisles.md`, the list order is the note's heading order, then the
+  locale's aisles the note lacks; without it, the locale's order, then the household's
+  own aisles (core `aisleOrder`). "Other" is always last. "Arrange aisles"
+  (`arrangeAisles`) moves whole sections (a heading of level 2 or deeper and its lines,
+  with their bytes), adds empty headings for the other aisles, and refuses a note that
+  ends inside a code block. One order for the household until shops exist (#138).
 - **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the
   safety net.
 

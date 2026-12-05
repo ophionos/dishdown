@@ -1,6 +1,7 @@
 // Dishdown (#137): the household's aisle overrides in aisles.md.
 import { describe, it, expect } from "vitest";
-import { aisleOverrideFor, parseAisles, setItemAisle } from "../../src/grocery/aisles";
+import { aisleOrder, aisleOverrideFor, arrangeAisles, parseAisles, setItemAisle } from "../../src/grocery/aisles";
+import { categoryTable } from "../../src/grocery/category-match";
 import { sameItemName } from "../../src/grocery/category-match";
 import { consolidateGrocery, type GroceryCheck, type GroceryContribution } from "../../src/grocery/grocery-list";
 import { PantryWriteError } from "../../src/grocery/pantry";
@@ -118,5 +119,80 @@ describe("consolidateGrocery with aisles", () => {
 		const items = consolidateGrocery([row("Cebolas"), row("natas", "Frio"), row("alho")], NO_CHECKS, { locale: "pt-PT", aisles: overrides });
 		const by = Object.fromEntries(items.map((i) => [i.name, i.category]));
 		expect(by).toEqual({ Cebolas: "Mercearia", natas: "Frio", alho: "Frutas e legumes" });
+	});
+});
+
+describe("aisleOrder (#145)", () => {
+	const DEFAULTS = categoryTable("pt-PT").order.filter((a) => a !== "Outros");
+
+	it("not arranged: the locale's aisles, then the household's own, Other last", () => {
+		const order = aisleOrder("pt-PT", parseAisles("## Frio\n- natas\n## Mercado\n", PT));
+		expect(order).toEqual([...DEFAULTS, "Frio", "Mercado", "Outros"]);
+	});
+
+	it("arranged: the note's order, then the aisles it lacks, Other last; a locale aisle keeps its spelling", () => {
+		const note = parseAisles("---\naisleOrder: arranged\n---\n## Frio\n## OUTROS\n## frutas e legumes\n", PT);
+		expect(note.arranged).toBe(true);
+		const order = aisleOrder("pt-PT", note);
+		expect(order.slice(0, 2)).toEqual(["Frio", "Frutas e legumes"]);
+		expect(order.at(-1)).toBe("Outros");
+		expect(order).toHaveLength(DEFAULTS.length + 2);
+	});
+
+	it("another value of the key is not arranged", () => {
+		expect(parseAisles("---\naisleOrder: no\n---\n## Frio\n", PT).arranged).toBe(false);
+	});
+});
+
+describe("arrangeAisles (#145)", () => {
+	const SRC = ["# Corredores", "", "## Mercado", "- Cebolas", "", "## Frio", "- Natas", ""].join("\n");
+
+	it("moves whole sections, adds empty headings, sets the key; item lines keep their bytes", () => {
+		const out = arrangeAisles(SRC, ["Frio", "Padaria", "Mercado", "Outros"], "pt-PT", "Corredores");
+		expect(out).toBe(["---", "aisleOrder: arranged", "---", "# Corredores", "", "## Frio", "- Natas", "## Padaria", "## Mercado", "- Cebolas", "", ""].join("\n"));
+		const note = parseAisles(out, PT);
+		expect(note.arranged).toBe(true);
+		expect(note.overrides.map((o) => [o.aisle, o.name])).toEqual([
+			["Frio", "natas"],
+			["Mercado", "cebolas"],
+		]);
+		expect(aisleOrder("pt-PT", note).slice(0, 3)).toEqual(["Frio", "Padaria", "Mercado"]);
+	});
+
+	it("keeps CRLF and an existing frontmatter", () => {
+		const crlf = "---\r\ntags: x\r\n---\r\n## Mercado\r\n- Cebolas\r\n## Frio\r\n- Natas";
+		const out = arrangeAisles(crlf, ["Frio", "Mercado"], "pt-PT", "Corredores");
+		expect(out).toBe("---\r\ntags: x\r\naisleOrder: arranged\r\n---\r\n## Frio\r\n- Natas\r\n## Mercado\r\n- Cebolas\r\n");
+	});
+
+	it("sections the order does not name follow; Other's section is last", () => {
+		const src = "## Outros\n- pilhas\n## Mercado\n- a\n## Talho\n- b\n";
+		const out = arrangeAisles(src, ["Talho"], "pt-PT", "C");
+		expect(out.replace(/^---\n[^]*?---\n/, "")).toBe("## Talho\n- b\n## Mercado\n- a\n## Outros\n- pilhas\n");
+	});
+
+	it("an empty note gets its title; a heading inside a code block is not a section", () => {
+		expect(arrangeAisles("", ["Frio"], "pt-PT", "Corredores")).toBe("---\naisleOrder: arranged\n---\n# Corredores\n\n## Frio\n");
+		const fenced = "## Mercado\n```\n## Frio\n```\n## Talho\n";
+		expect(arrangeAisles(fenced, ["Talho", "Mercado"], "pt-PT", "C")).toBe("---\naisleOrder: arranged\n---\n## Talho\n## Mercado\n```\n## Frio\n```\n");
+		expect(() => arrangeAisles("## Mercado\n```\n", ["Mercado"], "pt-PT", "C")).toThrow(PantryWriteError);
+	});
+
+	it("writes nothing when already arranged in that order", () => {
+		const once = arrangeAisles(SRC, ["Frio", "Mercado"], "pt-PT", "Corredores");
+		expect(arrangeAisles(once, ["Frio", "Mercado"], "pt-PT", "Corredores")).toBe(once);
+	});
+});
+
+describe("consolidateGrocery with an aisle order (#145)", () => {
+	it("ranks by the household order; an aisle it does not name goes before Other", () => {
+		const row = (name: string): GroceryContribution => ({ id: name, source: { kind: "manual" }, key: ingredientKey(name, ""), name, unit: "", quantity: null, categoryOverride: null });
+		const { overrides } = parseAisles("## Frio\n- natas\n## Mercado\n- pilhas\n", PT);
+		const items = consolidateGrocery([row("cebola"), row("natas"), row("pilhas"), row("parafusos")], new Map(), {
+			locale: "pt-PT",
+			aisles: overrides,
+			aisleOrder: ["Frio", "Frutas e legumes", "Outros"],
+		});
+		expect(items.map((i) => i.name)).toEqual(["natas", "cebola", "pilhas", "parafusos"]);
 	});
 });

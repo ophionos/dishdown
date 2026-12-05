@@ -82,13 +82,29 @@ export type ListOp =
  * the list, it goes there. The item's own dictionary aisle removes the
  * override. A file write like the pantry ops; not queued offline.
  */
-export type AisleOp = { op: 'setAisle'; key: string; aisle: string };
+export type AisleOp =
+	| { op: 'setAisle'; key: string; aisle: string }
+	/**
+	 * "Arrange aisles" (#145): the aisles in the household's order, "Other"
+	 * left out (it stays last). Rewrites the order of the sections of
+	 * aisles.md and marks it arranged.
+	 */
+	| { op: 'arrangeAisles'; order: string[] };
+
+/** At most this many aisles in an `arrangeAisles`. */
+export const MAX_AISLES = 100;
+
+/** An aisle name a client may send, trimmed, or null. */
+function aisleName(value: unknown): string | null {
+	const aisle = typeof value === 'string' ? value.trim() : '';
+	return aisle && aisle.length <= MAX_AISLE_NAME && !/[\r\n#]/.test(aisle) && !aisle.startsWith('-') ? aisle : null;
+}
 
 /** The longest aisle name a client may send. */
 export const MAX_AISLE_NAME = 60;
 
 export function isAisleOp(op: ListOp): op is AisleOp {
-	return op.op === 'setAisle';
+	return op.op === 'setAisle' || op.op === 'arrangeAisles';
 }
 
 /**
@@ -193,11 +209,15 @@ export function parseListOp(input: unknown): ListOp | string {
 			return { op: 'pantryAddChecked' };
 		case 'setAisle': {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
-			const aisle = typeof o.aisle === 'string' ? o.aisle.trim() : '';
-			if (!aisle || aisle.length > MAX_AISLE_NAME || /[\r\n#]/.test(aisle) || aisle.startsWith('-')) {
-				return `"aisle" must be an aisle name of one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
-			}
+			const aisle = aisleName(o.aisle);
+			if (aisle === null) return `"aisle" must be an aisle name of one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
 			return { op: 'setAisle', key: o.key, aisle };
+		}
+		case 'arrangeAisles': {
+			if (!Array.isArray(o.order) || o.order.length > MAX_AISLES) return `"order" must be a list of at most ${MAX_AISLES} aisle names.`;
+			const order = o.order.map((a: unknown) => aisleName(a));
+			if (order.some((a) => a === null)) return `Each aisle in "order" must be one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
+			return { op: 'arrangeAisles', order: order as string[] };
 		}
 		case 'pantryRemove': {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';

@@ -224,6 +224,13 @@ const area = {
 		addToPantryItem: (name: string) => `Add ${name} to the pantry`,
 		/** "Move to aisle" (#137). */
 		moveToAisle: 'Move to another aisle',
+		/** "Arrange aisles" (#145). */
+		arrangeAisles: 'Arrange aisles',
+		arrangeTitle: 'Arrange aisles',
+		arrangeIntro: 'Put the aisles in the order you walk through the shop. The order is kept for the household in aisles.md.',
+		moveAisleUp: (aisle: string) => `Move ${aisle} up`,
+		moveAisleDown: (aisle: string) => `Move ${aisle} down`,
+		otherStaysLast: 'Always last',
 		moveToAisleItem: (name: string) => `Move ${name} to another aisle`,
 		aisle: 'Aisle',
 		newAisle: 'New aisle…',

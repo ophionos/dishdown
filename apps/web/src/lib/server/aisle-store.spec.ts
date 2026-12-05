@@ -89,3 +89,46 @@ describe('Move to aisle (#137)', () => {
 		expect(isPantryEvent('aisles.md')).toBe(false); // the default stays pantry.md alone
 	});
 });
+
+describe('Arrange aisles (#145)', () => {
+	it('puts the list in the household order, writes aisles.md, and Other stays last', async () => {
+		ctx = await startNotesApp({});
+		for (const text of ['cebola', 'natas', 'pão', 'parafusos']) await applyListOp(ctx!.app, { op: 'add', text }, null);
+		const before = ctx!.app.grocery.list();
+		expect(before.aisles.at(-1)).toBe('Outros');
+		const notified = vi.fn();
+		ctx!.app.grocery.subscribe(notified);
+
+		const wanted = ['Laticínios e ovos', ...before.aisles.filter((a) => a !== 'Laticínios e ovos' && a !== 'Outros')];
+		const answer = await applyListOp(ctx!.app, { op: 'arrangeAisles', order: wanted }, null);
+		expect(answer.aisles).toEqual([...wanted, 'Outros']);
+		expect(answer.items[0]!.name).toBe('natas');
+		expect(answer.items.at(-1)!.category).toBe('Outros');
+		expect(notified).toHaveBeenCalledTimes(1);
+		const text = await readFile(aislesFile(), 'utf8');
+		expect(text.startsWith('---\naisleOrder: arranged\n---\n# Corredores\n\n## Laticínios e ovos\n')).toBe(true);
+
+		// The same order again writes nothing.
+		await applyListOp(ctx!.app, { op: 'arrangeAisles', order: wanted }, null);
+		expect(notified).toHaveBeenCalledTimes(1);
+
+		// After arranging, a new aisle from "Move to aisle" comes before Other.
+		const moved = await applyListOp(ctx!.app, { op: 'setAisle', key: ingredientKey('parafusos', ''), aisle: 'Drogaria' }, null);
+		expect(moved.aisles.slice(-2)).toEqual(['Drogaria', 'Outros']);
+	});
+
+	it('keeps the item lines and CRLF when it moves sections', async () => {
+		ctx = await startNotesApp({});
+		await writeFile(aislesFile(), '## Mercado\r\n- Cebolas\r\n## Frio\r\n- Natas\r\n');
+		await ctx!.app.aisles.reload();
+		await applyListOp(ctx!.app, { op: 'arrangeAisles', order: ['Frio', 'Mercado'] }, null);
+		expect(await readFile(aislesFile(), 'utf8')).toBe('---\r\naisleOrder: arranged\r\n---\r\n## Frio\r\n- Natas\r\n## Mercado\r\n- Cebolas\r\n');
+	});
+
+	it('validates the op', () => {
+		expect(parseListOp({ op: 'arrangeAisles', order: [' Frio ', 'Mercado'] })).toEqual({ op: 'arrangeAisles', order: ['Frio', 'Mercado'] });
+		expect(typeof parseListOp({ op: 'arrangeAisles', order: 'Frio' })).toBe('string');
+		expect(typeof parseListOp({ op: 'arrangeAisles', order: ['# x'] })).toBe('string');
+		expect(typeof parseListOp({ op: 'arrangeAisles', order: Array.from({ length: 101 }, (_, i) => `a${i}`) })).toBe('string');
+	});
+});

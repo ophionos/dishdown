@@ -11,9 +11,9 @@
  */
 import { join } from 'node:path';
 import {
+	aisleOrder,
+	arrangeAisles,
 	capitalizeFirst,
-	categoryTable,
-	foldForCategory,
 	nameOfKey,
 	parseAisles,
 	setItemAisle,
@@ -29,7 +29,7 @@ export const AISLES_FILE = 'aisles.md';
 /** The title of a new aisles.md, by recipe locale. */
 const TITLES: Record<string, string> = { en: 'Aisles', 'pt-PT': 'Corredores' };
 
-const EMPTY: AislesNote = { overrides: [], aisles: [] };
+const EMPTY: AislesNote = { overrides: [], aisles: [], arranged: false };
 
 export class AisleStore {
 	readonly path: string;
@@ -51,13 +51,9 @@ export class AisleStore {
 		return this.note.overrides;
 	}
 
-	/** The aisles to offer: the locale's, in list order ("Other" last), then the household's own. */
+	/** The aisles in list order (core `aisleOrder`, #145): the household's arranged order, else the locale's then its own. "Other" last. */
 	names(): string[] {
-		const { order, other } = categoryTable(this.locale);
-		const known = [...order.filter((a) => a !== other), other];
-		const seen = new Set(known.map(foldForCategory));
-		const own = this.note.aisles.filter((a) => !seen.has(foldForCategory(a)));
-		return [...known.slice(0, -1), ...own, other];
+		return aisleOrder(this.locale, this.note);
 	}
 
 	/** Reads aisles.md again (a missing file has no overrides). True when its text changed. */
@@ -81,5 +77,11 @@ export class AisleStore {
 			(current) => setItemAisle(current, { name, display: capitalizeFirst(name) }, aisle, this.locale, title, this.parserOptions),
 			() => this.reload()
 		);
+	}
+
+	/** "Arrange aisles" (#145): the sections of aisles.md in `order`, marked arranged. True when the file changed. Throws PantryWriteError. */
+	arrange(order: readonly string[]): Promise<boolean> {
+		const title = TITLES[this.locale] ?? TITLES.en!;
+		return writeDataNote(this.locks, this.dataDir, AISLES_FILE, (current) => arrangeAisles(current, order, this.locale, title), () => this.reload());
 	}
 }
