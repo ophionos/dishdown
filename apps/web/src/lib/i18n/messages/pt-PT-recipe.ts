@@ -52,6 +52,7 @@ const area: typeof en = {
 		method: 'Preparação',
 		notes: 'Notas',
 		history: 'Histórico',
+		usedIn: 'Usada em',
 		uncheckAll: 'Desmarcar tudo'
 	},
 	history: {

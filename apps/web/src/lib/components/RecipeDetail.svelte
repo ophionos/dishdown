@@ -230,6 +230,17 @@
 			<RecipeMethod {recipe} {hasMethod} />
 
 			{#if !shared}<CookHistory slug={recipe.slug} history={recipe.history} />{/if}
+
+			{#if !shared && recipe.usedIn.length > 0}
+				<section id="used-in" class="used-in" aria-labelledby="used-in-title">
+					<h2 id="used-in-title" lang={currentLanguage()}>{t().recipe.usedIn}</h2>
+					<ul>
+						{#each recipe.usedIn as user (user.slug)}
+							<li><a href={`/recipes/${encodeURIComponent(user.slug)}`} lang={recipe.locale}>{user.title}</a></li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 		</div>
 	</div>
 </article>
@@ -416,6 +427,19 @@
 	   scale, the steps and the notes. No navigation, controls, timers, checkboxes or
 	   cook history. Cook mode does not change the print. Each part's component has
 	   its own print rules. */
+	.used-in {
+		margin-top: 2rem;
+	}
+
+	.used-in h2 {
+		margin: 0 0 0.5rem;
+	}
+
+	.used-in ul {
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+
 	@media print {
 		.recipe {
 			max-width: none;
@@ -425,6 +449,7 @@
 		.top-links,
 		.step-view,
 		.jump,
+		.used-in,
 		.warnings {
 			display: none;
 		}

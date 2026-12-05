@@ -148,6 +148,8 @@ export function buildRecipeView(index: RecipeIndex, recipe: IndexedRecipe, local
 		sections,
 		warnings: recipe.warnings,
 		history,
+		// A share never lists other recipes.
+		usedIn: share ? [] : index.usedIn(recipe.path).map((r) => ({ slug: r.slug, title: r.title })),
 		modified: recipe.mtimeMs
 	};
 }
