@@ -539,16 +539,28 @@
 	}
 
 	/* A badge, so the number reads as a count and not as part of the heading. */
+	/* Flex centres the pill on the heading and the digit in the pill; `vertical-align:
+	   middle` on an inline-block put both low (#109). */
+	.panel-head h2 {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
 	.count {
-		display: inline-block;
-		margin-left: 0.5rem;
-		padding: 0.05rem 0.55rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.6em;
+		height: 1.6em;
+		padding: 0 0.5em;
+		box-sizing: border-box;
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text-muted);
 		font-size: 0.8rem;
 		font-weight: 600;
-		vertical-align: middle;
+		line-height: 1;
 		font-variant-numeric: tabular-nums;
 	}
 
