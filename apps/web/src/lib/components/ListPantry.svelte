@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { capitalizeFirst, formatGroceryAmount } from '@dishdown/core';
+	import type { Density } from '@dishdown/core';
 	import type { GroceryItem, ListOp, PantryChoice } from '#lib/grocery-types.ts';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { t } from '#lib/i18n/use.svelte.ts';
 
 	/** The items the pantry covers (#33), and the question which pantry.md line to remove. */
 	let {
 		items,
 		locale,
+		densities,
 		ask,
 		oncancelask,
 		onremove,
@@ -15,6 +18,8 @@
 		items: GroceryItem[];
 		/** The list's language. */
 		locale: string;
+		/** The density of each item that has one, by item key (#130). */
+		densities: Record<string, Density>;
 		/** A "Remove from pantry" that matched several pantry.md lines, or null. */
 		ask: { key: string; name: string; choices: PantryChoice[] } | null;
 		oncancelask: () => void;
@@ -45,7 +50,10 @@
 	{/if}
 	<ul>
 		{#each items as item (item.key)}
-			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale)}
+			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale, {
+				system: currentUnits(),
+				density: densities[item.key] ?? null
+			})}
 			<li class="pantry-row">
 				<span class="text">
 					<span class="name" lang={locale}>{capitalizeFirst(item.name)}</span>

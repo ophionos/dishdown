@@ -13,6 +13,8 @@
 	import NutritionSources from '#lib/components/NutritionSources.svelte';
 	import { applyTheme, themeChoice } from '#lib/client/theme.svelte.ts';
 	import { THEMES } from '#lib/theme.ts';
+	import { applyUnits, currentUnits } from '#lib/client/units.svelte.ts';
+	import { UNIT_SYSTEMS } from '@dishdown/core';
 	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
 	import { applyLanguage, currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import { CLOCK_FORMATS, type ClockFormat, type SettingsOp } from '#lib/settings-types.ts';
@@ -132,6 +134,16 @@
 					<input type="radio" name="language" value={lang} checked={currentLanguage() === lang} onchange={() => applyLanguage(lang)} />
 					<!-- Each language in its own words, so a reader of it can find it. -->
 					<span lang={lang}>{LANGUAGE_NAMES[lang]}</span>
+				</label>
+			{/each}
+		</fieldset>
+		<fieldset class="themes">
+			<legend>{t().settings.units}</legend>
+			<p class="intro">{t().settings.unitsIntro}</p>
+			{#each UNIT_SYSTEMS as system (system)}
+				<label class="theme-option">
+					<input type="radio" name="units" value={system} checked={currentUnits() === system} onchange={() => applyUnits(system)} />
+					<span>{t().settings.unitSystems[system]}</span>
 				</label>
 			{/each}
 		</fieldset>

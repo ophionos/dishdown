@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { capitalizeFirst, expandedContributionLines, formatGroceryAmount, ingredientKey, stapleKeys } from '@dishdown/core';
+	import type { Density } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { ListRequestError, postListOp } from '#lib/client/grocery-client.ts';
@@ -8,10 +9,22 @@
 	import { newRequestId } from '#lib/client/retry-key.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { errorText } from '#lib/client/error-text.ts';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
-	let { recipe, scale, onList }: { recipe: RecipeView; scale: number; onList: ListRecipe | null } = $props();
+	let {
+		recipe,
+		scale,
+		onList,
+		densities
+	}: {
+		recipe: RecipeView;
+		scale: number;
+		onList: ListRecipe | null;
+		/** The density of each ingredient name that has one (#130), for the device's units. */
+		densities: Record<string, Density>;
+	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let selected = $state<Record<string, boolean>>({});
@@ -40,6 +53,15 @@
 			if (set.size === 1 && via) only.set(key, via);
 		}
 		return only;
+	});
+	// The density of each row, by its key, from the lines the row was made of.
+	const densityByKey = $derived.by(() => {
+		const out = new Map<string, Density>();
+		for (const e of recipe.listLines) {
+			const density = densities[e.parsed.name];
+			if (e.parsed.name && density) out.set(ingredientKey(e.parsed.name, e.parsed.unit), density);
+		}
+		return out;
 	});
 	const selectedCount = $derived(lines.filter((l) => selected[l.key]).length);
 	const scaleChanged = $derived(onList !== null && onList.scale !== scale);
@@ -134,7 +156,10 @@
 
 			<ul>
 				{#each lines as line (line.key)}
-					{@const amount = formatGroceryAmount(line.quantity, line.unit, recipe.locale)}
+					{@const amount = formatGroceryAmount(line.quantity, line.unit, recipe.locale, {
+						system: currentUnits(),
+						density: densityByKey.get(line.key) ?? null
+					})}
 					<li>
 						<label>
 							<input type="checkbox" bind:checked={selected[line.key]} />

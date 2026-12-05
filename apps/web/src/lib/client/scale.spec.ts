@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseIngredientLine, ingredientJoiner, type IngredientParserOptions } from '@dishdown/core';
+import { densityOf, parseIngredientLine, ingredientJoiner, type AmountUnits, type IngredientParserOptions, type UnitSystem } from '@dishdown/core';
 import {
 	canStep,
 	formatNumber,
@@ -18,6 +18,13 @@ function parts(raw: string, effective: number, options: IngredientParserOptions)
 	const parsed = parseIngredientLine(raw, options);
 	const joiner = parsed ? ingredientJoiner(raw, parsed, options) : '';
 	return scaledLineParts(parsed, effective, joiner, options.locale);
+}
+
+function unitParts(raw: string, effective: number, options: IngredientParserOptions, system: UnitSystem) {
+	const parsed = parseIngredientLine(raw, options);
+	const joiner = parsed ? ingredientJoiner(raw, parsed, options) : '';
+	const units: AmountUnits = { system, density: parsed ? densityOf(parsed.name) : null };
+	return scaledLineParts(parsed, effective, joiner, options.locale, units);
 }
 
 describe('scale query parameter', () => {
@@ -125,5 +132,27 @@ describe('scaled ingredient lines', () => {
 
 	it('handles a CRLF source line like an LF one', () => {
 		expect(parts('- *200 g* de farinha\r', 2, PT)).toEqual(parts('- *200 g* de farinha', 2, PT));
+	});
+});
+
+describe('scaled ingredient lines in the device units (#130)', () => {
+	it('shows a converted amount even at an effective multiplier of 1', () => {
+		expect(unitParts('- 1 cup flour', 1, EN, 'metric')).toEqual({ amount: '125 g', rest: 'flour' });
+		expect(unitParts('- *200 g* de farinha', 1, PT, 'us')).toEqual({ amount: '1 1/2 chávenas', rest: 'de farinha' });
+	});
+
+	it('converts after scaling', () => {
+		expect(unitParts('- 1 cup flour', 2, EN, 'metric')).toEqual({ amount: '250 g', rest: 'flour' });
+	});
+
+	it('keeps the author line as written, or at 1x when nothing converts', () => {
+		expect(unitParts('- 1 cup flour', 1, EN, 'as-written')).toBeNull();
+		expect(unitParts('- 2 tbsp flour', 1, EN, 'metric')).toBeNull();
+		expect(unitParts('- 2 tbsp flour', 1, EN, 'us')).toBeNull();
+	});
+
+	it('is the same as before without units', () => {
+		const parsed = parseIngredientLine('- 1 cup flour', EN);
+		expect(scaledLineParts(parsed, 2, '', 'en')).toEqual(scaledLineParts(parsed, 2, '', 'en', { system: 'as-written', density: null }));
 	});
 });

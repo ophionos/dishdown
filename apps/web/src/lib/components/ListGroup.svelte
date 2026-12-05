@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { capitalizeFirst, formatGroceryAmount } from '@dishdown/core';
+	import type { Density } from '@dishdown/core';
 	import type { GroceryItem, ListOp } from '#lib/grocery-types.ts';
 	import type { ListGrouping } from '#lib/client/grocery-client.ts';
 	import { groupHref, sourceParts } from '#lib/client/list-sources.ts';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -13,6 +15,7 @@
 		grouping,
 		locale,
 		recipeSlugs,
+		densities,
 		onchecked,
 		run
 	}: {
@@ -24,6 +27,8 @@
 		locale: string;
 		/** Recipe path -> slug (`GroceryListData.recipeSlugs`). */
 		recipeSlugs: Record<string, string>;
+		/** The density of each item that has one, by item key (#130). */
+		densities: Record<string, Density>;
 		onchecked: (key: string, checked: boolean) => void;
 		/** Sends a list change. */
 		run: (op: ListOp) => unknown;
@@ -50,7 +55,10 @@
 	</h2>
 	<ul>
 		{#each items as item (item.key)}
-			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale)}
+			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale, {
+				system: currentUnits(),
+				density: densities[item.key] ?? null
+			})}
 			<li class:checked={item.checked}>
 				<label>
 					<input
