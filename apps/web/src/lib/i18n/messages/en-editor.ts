@@ -55,7 +55,7 @@ const area = {
 		deleteButton: 'Delete recipe',
 		deleteTitle: (title: string) => `Delete “${title}”?`,
 		deleteExplain:
-			'The note moves to trash/ in the data folder. Meals on the plan and items on the list stay, marked as missing. To bring the recipe back, move the file back into recipes/.',
+			'The note moves to trash/ in the data folder. Meals on the plan and items on the list stay, marked as missing. To bring the recipe back, restore it under Trash in Settings.',
 		deleteConfirm: 'Delete',
 		deleting: 'Deleting…',
 		offlineNotDeleted: 'You are offline. The recipe was not deleted.',

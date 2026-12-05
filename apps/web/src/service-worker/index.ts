@@ -95,6 +95,16 @@ self.addEventListener('fetch', (event) => {
 		);
 		return;
 	}
+	if (request.method === 'POST' && url.pathname === '/api/trash') {
+		// A restore brings a recipe back into the gallery, the plan and the list (#129).
+		event.respondWith(
+			fetch(request).then((response) => {
+				if (response.ok) event.waitUntil(refreshPage('/').then(refreshPages));
+				return response;
+			})
+		);
+		return;
+	}
 	const historyOf = /^\/api\/recipes\/([^/]+)\/history$/.exec(url.pathname)?.[1];
 	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || url.pathname === '/api/pantry' || historyOf)) {
 		// Sent as is. A connection failure reaches the page as before.
