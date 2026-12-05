@@ -48,7 +48,7 @@ const area: typeof en = {
 		deleteButton: 'Eliminar receita',
 		deleteTitle: (title: string) => `Eliminar «${title}»?`,
 		deleteExplain:
-			'A nota vai para trash/ na pasta de dados. As refeições no plano e os artigos na lista ficam, marcados como em falta. Para recuperar a receita, mova o ficheiro de volta para recipes/.',
+			'A nota vai para trash/ na pasta de dados. As refeições no plano e os artigos na lista ficam, marcados como em falta. Para recuperar a receita, use o Lixo nas Definições.',
 		deleteConfirm: 'Eliminar',
 		deleting: 'A eliminar…',
 		offlineNotDeleted: 'Sem ligação. A receita não foi eliminada.',

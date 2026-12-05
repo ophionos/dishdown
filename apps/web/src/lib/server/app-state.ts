@@ -38,6 +38,7 @@ import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
 import { NutritionStore } from './nutrition/nutrition-store.ts';
 import { DisplaySettings } from './display-settings.ts';
+import { TrashStore } from './trash-store.ts';
 
 const UPLOAD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -52,6 +53,8 @@ export interface AppState {
 	plan: PlanStore;
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
+	/** Notes in `trash/` (#129): list, restore, delete for good. */
+	trash: TrashStore;
 	suggest: SuggestStore;
 	/** Share links and the public view of a shared recipe. */
 	shares: ShareStore;
@@ -141,6 +144,11 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		saveImportedImage(url, title, config.dataDir, fetcher),
 		config.dataDir
 	);
+	const trash = new TrashStore(locks, index, recipeStore, grocery, {
+		recipesDir: config.recipesDir,
+		trashDir: recipeStore.trashRoot,
+		imagesDir: config.imagesDir
+	});
 	const suggest = new SuggestStore(db, settings, index, plan);
 	const shares = new ShareStore(db, index, config.locale, options.now);
 	const tokens = new AccessTokenStore(db, options.now);
@@ -182,6 +190,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		plan,
 		history,
 		editor,
+		trash,
 		suggest,
 		shares,
 		tokens,

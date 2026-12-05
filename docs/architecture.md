@@ -221,8 +221,16 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
 - **Atomic, and one at a time per note.** A write goes to a temp file whose name starts
   with "." and is then renamed. Every write to a note (editor, cook history, rename,
   delete) runs in one per-note queue.
-- **Nothing is erased.** A delete moves the note to `trash/`. A create never overwrites a
-  note.
+- **Nothing is erased without a second step.** A delete moves the note to
+  `trash/<stamp>/<path>`. A create never overwrites a note. A restore from the trash
+  (#129) is a create at the note's old path; when that is taken, it is a create at
+  `Name (2)`, `Name (3)`, ... with the `# Title` heading renamed by the rule below, and
+  the plan, the list and shares keep pointing at the old path. Only "Delete forever" and
+  "Empty trash" on `/settings`, each confirmed with a second click, erase a note. They
+  also erase the files in `images/` that an erased note names (its file name as a whole
+  word, any case, plain or URL-encoded) and no other note names (anywhere in its text,
+  in `recipes/` or still in the trash). Files beside the notes in `recipes/` are never
+  erased. A trash entry runs in the per-note queue under its own key.
 - **A rename renames the title heading too** (#93). The page takes the title from the file
   name and hides the `# Title` heading that matches it. In the same turn as the move, the
   rename rewrites that heading's text (core `renameTitleHeading`): the first heading that
