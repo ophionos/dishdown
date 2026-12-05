@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
+	import type { Density } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { ScreenWakeLock } from '#lib/client/wake-lock.svelte.ts';
 	import { secondsFromDataset, stepSnippet } from '#lib/client/duration-buttons.ts';
@@ -30,8 +32,16 @@
 		recipe,
 		onList,
 		shared = false,
-		shares = []
-	}: { recipe: RecipeView; onList: ListRecipe | null; shared?: boolean; shares?: ShareLinkView[] } = $props();
+		shares = [],
+		densities = {}
+	}: {
+		recipe: RecipeView;
+		onList: ListRecipe | null;
+		shared?: boolean;
+		shares?: ShareLinkView[];
+		/** The density of each ingredient name that has one (#130), for the device's units. */
+		densities?: Record<string, Density>;
+	} = $props();
 
 	// --- Scaling -------------------------------------------------------------
 	// Read from the URL during render, so the server HTML already shows scaled amounts.
@@ -94,7 +104,10 @@
 	const cookIngredients = $derived(
 		recipe.ingredientGroups.flatMap((g, gi) =>
 			g.lines.map((line, li) => {
-				const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale);
+				const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale, {
+					system: currentUnits(),
+					density: line.parsed ? (densities[line.parsed.name] ?? null) : null
+				});
 				return {
 					id: `${gi}-${li}`,
 					amount: parts?.amount ?? '',
@@ -223,7 +236,7 @@
 
 	<div class="layout" class:steps-hidden={showSteps} class:single={!hasIngredients || !hasMethod}>
 		{#if hasIngredients}
-			<RecipeIngredients {recipe} {scale} {effective} {onList} {shared} />
+			<RecipeIngredients {recipe} {scale} {effective} {onList} {shared} {densities} />
 		{/if}
 
 		<div class="main-col">

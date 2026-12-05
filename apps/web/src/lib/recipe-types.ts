@@ -7,7 +7,7 @@
  * `{@html}`. Every image URL is either `/images/...` (served by this app) or an
  * external `http(s)://` URL from the note.
  */
-import type { ExpandedIngredient, GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
+import type { Density, ExpandedIngredient, GalleryItem, InstructionGroup, ParsedIngredient, RecipeMeta } from '@dishdown/core';
 import type { CodedMessage } from './error-codes.ts';
 import type { ListRecipe } from './grocery-types.ts';
 import type { CookHistoryView } from './history-types.ts';
@@ -132,4 +132,10 @@ export interface RecipePageData {
 	onList: ListRecipe | null;
 	/** The active share links of this recipe, newest first. */
 	shares: ShareLinkView[];
+	/**
+	 * The density of each ingredient name on the page that has one (#130), by
+	 * `parsed.name`, for the amounts in the device's units. Not part of the
+	 * cached `RecipeView`: the household's gram weights change at run time.
+	 */
+	densities: Record<string, Density>;
 }

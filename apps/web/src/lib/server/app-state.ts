@@ -14,7 +14,7 @@
  */
 import type { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
-import { DEFAULT_SETTINGS, ingredientParserOptions, type RecipeBoxSettings } from '@dishdown/core';
+import { DEFAULT_SETTINGS, ingredientParserOptions, type GramWeight, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
 import { CookHistoryStore } from './cook-history-store.ts';
@@ -125,7 +125,9 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const locks = new NoteLocks();
 	const pantry = new PantryStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
 	await pantry.reload();
-	const grocery = new GroceryStore(db, settings, index, options.now, pantry);
+	// The household's gram weights come from the nutrition store, built below (#130).
+	let densityOverrides = (): readonly GramWeight[] => [];
+	const grocery = new GroceryStore(db, settings, index, options.now, pantry, () => densityOverrides());
 	// An edit of pantry.md outside the app (Obsidian, a text editor) applies at once.
 	const pantryWatcher =
 		options.watch === false || !existsSync(config.dataDir)
@@ -152,7 +154,16 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const suggest = new SuggestStore(db, settings, index, plan);
 	const shares = new ShareStore(db, index, config.locale, options.now);
 	const tokens = new AccessTokenStore(db, options.now);
-	const nutrition = new NutritionStore({ dataDir: config.dataDir, db, locks, shipped: options.shippedNutrition });
+	const nutrition = new NutritionStore({
+		dataDir: config.dataDir,
+		db,
+		locks,
+		shipped: options.shippedNutrition,
+		// The list shows each item's amount with these weights.
+		onWeightsChanged: () => grocery.notifyChanged()
+	});
+	await nutrition.loadWeights();
+	densityOverrides = () => nutrition.densityOverrides();
 	const display = new DisplaySettings(db);
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);

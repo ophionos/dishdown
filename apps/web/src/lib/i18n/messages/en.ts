@@ -156,6 +156,10 @@ const en = {
 		language: 'Language',
 		languageIntro:
 			'Kept on this device. The recipe text and the shopping list categories follow the language of the server, not this setting.',
+		units: 'Units',
+		unitsIntro:
+			'Kept on this device. Shows amounts and temperatures in metric or US units on recipes, cook mode, shared recipes and the shopping list. The note itself never changes.',
+		unitSystems: { 'as-written': 'As written', metric: 'Metric', us: 'US' },
 		clock: 'Clock',
 		clockIntro: 'Applies to everyone in the household, on every device.',
 		clockFormats: { '24h': '24-hour (13h30)', '12h': '12-hour (1:30 PM)' },

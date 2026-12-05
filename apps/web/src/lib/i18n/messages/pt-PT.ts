@@ -134,6 +134,10 @@ const messages: Messages = {
 		language: 'Idioma',
 		languageIntro:
 			'Guardado neste dispositivo. O texto das receitas e as categorias da lista de compras seguem o idioma do servidor, não esta definição.',
+		units: 'Unidades',
+		unitsIntro:
+			'Guardado neste dispositivo. Mostra quantidades e temperaturas em unidades métricas ou dos EUA nas receitas, no modo de cozinha, nas receitas partilhadas e na lista de compras. A nota nunca muda.',
+		unitSystems: { 'as-written': 'Como escritas', metric: 'Métricas', us: 'EUA' },
 		clock: 'Relógio',
 		clockIntro: 'Aplica-se a toda a casa, em todos os dispositivos.',
 		clockFormats: { '24h': '24 horas (13h30)', '12h': '12 horas (1:30 PM)' },

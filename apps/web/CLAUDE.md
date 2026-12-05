@@ -176,7 +176,12 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 - The client keeps one request id per action until the server answers
   (`lib/client/retry-key.ts`). Status 0 (no answer, also a timeout) keeps it for the retry.
 - localStorage keys are `dishdown.<area>.v1`. Cookies: `dishdown-theme`,
-  `dishdown-language`.
+  `dishdown-language`, `dishdown-units` (#130, `lib/units.ts`,
+  `lib/client/units.svelte.ts`). The layout reads the language and unit cookies again
+  after mount and when the back/forward cache restores a page (`pageshow`).
+- Unit display (#130): densities come per request in the page data (`densities`, by
+  ingredient name; the list by item key), never in the cached `RecipeView`, because the
+  household's gram weights change at run time.
 
 ## Service worker
 
