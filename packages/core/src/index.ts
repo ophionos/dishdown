@@ -100,6 +100,7 @@ export { pickTagCategory } from './grocery/category-tags.ts';
 export * from './grocery/grocery-list.ts';
 export * from './grocery/staples.ts';
 export * from './grocery/pantry.ts';
+export * from './grocery/pantry-edit.ts';
 export * from './grocery/recipe-refs.ts';
 export * from './grocery/export-render.ts';
 

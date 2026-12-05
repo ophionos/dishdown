@@ -41,6 +41,7 @@ const en = {
 		recipes: 'Recipes',
 		plan: 'Plan',
 		list: 'List',
+		pantry: 'Pantry',
 		settings: 'Settings'
 	},
 	/** The notice that a new version of the app is waiting (routes/+layout.svelte). */

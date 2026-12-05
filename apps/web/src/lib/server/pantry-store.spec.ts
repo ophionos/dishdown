@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -183,6 +184,73 @@ describe('PantryStore: remove', () => {
 		const s = await started(before);
 		expect(await refusal(() => s.remove(AZEITE, { index: 2, text: '- Sal' }))).toBe('fenced');
 		expect(await readFile(file, 'utf8')).toBe(before);
+	});
+});
+
+describe('PantryStore: the pantry page (#114)', () => {
+	const sha = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+	const CRLF_NOTE = '# Despensa\r\n\r\n## Armário\r\n- *1 kg* arroz\r\n\r\n## Congelador\r\n- Ervilhas\r\n';
+
+	it('answers the groups, the text with LF, and the SHA-256 of the file', async () => {
+		const s = await started(CRLF_NOTE);
+		const view = await s.page();
+		expect(view.exists).toBe(true);
+		expect(view.text).toBe(CRLF_NOTE.replace(/\r\n/g, '\n'));
+		expect(view.sha256).toBe(sha(CRLF_NOTE));
+		expect(view.groups.map((g) => g.heading?.title ?? null)).toEqual([null, 'Armário', 'Congelador']);
+		expect(view.groups[1]!.items[0]).toMatchObject({ amount: '1 kg', name: 'arroz' });
+		const none = await started();
+		await rm(file);
+		expect(await none.page()).toEqual({ groups: [{ heading: null, items: [] }], text: '', sha256: sha(''), exists: false });
+	});
+
+	it('applies the line ops to the file in place, keeps CRLF, and reloads the cache', async () => {
+		const s = await started(CRLF_NOTE);
+		await s.applyPage({ op: 'set', line: { index: 3, text: '- *1 kg* arroz' }, item: '*500 g* arroz' });
+		await s.applyPage({ op: 'add', group: { index: 5, text: '## Congelador' }, item: 'Gelado' });
+		await s.applyPage({ op: 'move', line: { index: 3, text: '- *500 g* arroz' }, group: { index: 5, text: '## Congelador' } });
+		await s.applyPage({ op: 'renameGroup', group: { index: 2, text: '## Armário' }, name: 'Prateleira' });
+		await s.applyPage({ op: 'addGroup', name: 'Frigorífico' });
+		await s.applyPage({ op: 'remove', line: { index: 5, text: '- Ervilhas' } });
+		expect(await readFile(file, 'utf8')).toBe(
+			'# Despensa\r\n\r\n## Prateleira\r\n\r\n## Congelador\r\n- Gelado\r\n- *500 g* arroz\r\n\r\n## Frigorífico\r\n'
+		);
+		expect(s.lines().map((l) => l.text)).toEqual(['- Gelado', '- *500 g* arroz']);
+		expect((await readdir(dir)).sort()).toEqual(['pantry.md']);
+	});
+
+	it('creates pantry.md for the first item or group', async () => {
+		const s = await started();
+		await s.applyPage({ op: 'add', group: null, item: 'Sal' });
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\n\n- Sal\n');
+		await rm(file);
+		await s.applyPage({ op: 'addGroup', name: 'Armário' });
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\n\n## Armário\n');
+	});
+
+	it('refuses a line that changed since the page read it', async () => {
+		const s = await started(CRLF_NOTE);
+		await writeFile(file, CRLF_NOTE.replace('*1 kg*', '*2 kg*'));
+		expect(await refusal(() => s.applyPage({ op: 'set', line: { index: 3, text: '- *1 kg* arroz' }, item: 'arroz' }))).toBe('conflict');
+	});
+
+	it('saves the Markdown when the file is the version the page loaded, and keeps CRLF', async () => {
+		const s = await started(CRLF_NOTE);
+		const base = (await s.page()).sha256;
+		expect(await s.applyPage({ op: 'markdown', base, text: '# Despensa\n\n- Sal\n' })).toBe(true);
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\r\n\r\n- Sal\r\n');
+		expect(s.lines().map((l) => l.text)).toEqual(['- Sal']);
+		// The page's base is now old.
+		expect(await refusal(() => s.applyPage({ op: 'markdown', base, text: '- Mel\n' }))).toBe('conflict');
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\r\n\r\n- Sal\r\n');
+	});
+
+	it('creates pantry.md from the Markdown editor, and refuses when it appeared meanwhile', async () => {
+		const s = await started();
+		const base = (await s.page()).sha256;
+		expect(await s.applyPage({ op: 'markdown', base, text: '- Sal\r\n' })).toBe(true);
+		expect(await readFile(file, 'utf8')).toBe('- Sal\n');
+		expect(await refusal(() => s.applyPage({ op: 'markdown', base, text: '- Mel\n' }))).toBe('conflict');
 	});
 });
 
