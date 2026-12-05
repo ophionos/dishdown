@@ -86,7 +86,8 @@ const area: typeof en = {
 		selectAll: 'Selecionar tudo',
 		selectNone: 'Selecionar nada',
 		removeFromList: 'Remover da lista',
-		addCount: (n: number) => `Adicionar ${n}`
+		addCount: (n: number) => `Adicionar ${n}`,
+		savedOffline: 'Guardado neste dispositivo. Vai para a lista quando houver ligação.'
 	},
 	share: {
 		share: 'Partilhar',

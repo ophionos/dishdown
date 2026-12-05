@@ -101,6 +101,9 @@ const area = {
 		addedToListExcept: (range: string, names: string, n: number) =>
 			`The meals from ${range} are on the shopping list, except ${names}. The recipe note is missing for ${plural('en', n, { one: 'this meal', other: 'these meals' })}.`,
 		rangeText: (from: string, to: string) => `${from} to ${to}`,
+		/** "Add to list" without a connection (#135): the range waits on the device. */
+		savedOffline: (range: string) =>
+			`The meals from ${range} are saved on this device. They go to the list when you are online.`,
 		// Meal types
 		mealTypes: 'Meal types',
 		name: 'Name',
@@ -170,13 +173,17 @@ const area = {
 		offlineAction:
 			'You are offline, or the server did not answer. Check-offs and typed items are saved on this device; other changes need a connection.',
 		refusedCheck: 'The server refused a saved check-off. It was dropped.',
-		// Items typed while offline (#112).
+		// Items typed while offline (#112), and recipes and planned days added offline (#135).
 		addedOffline: 'Added offline',
 		addedOfflineHelp: 'Saved on this device. They go on the list when the connection returns.',
 		waitingToSend: 'Waiting to send',
 		cancelAdd: (name: string) => `Do not add ${name}`,
+		/** A queued "Add days to list" from the plan page; `range` is plan.rangeText. */
+		plannedRange: (range: string) => `Planned meals, ${range}`,
+		cancelRange: (range: string) => `Do not add the planned meals from ${range}`,
+		/** One text for every kind of refused offline add: typed items, recipes and planned days. */
 		refusedAdd: (n: number) =>
-			`The server refused ${n} ${plural('en', n, { one: 'item', other: 'items' })} added offline. ${plural('en', n, { one: 'It was', other: 'They were' })} dropped.`,
+			`The server refused ${n} ${plural('en', n, { one: 'list addition', other: 'list additions' })} made offline. ${plural('en', n, { one: 'It was', other: 'They were' })} dropped.`,
 		copyBlocked: 'The browser did not allow copying. Copying needs HTTPS or localhost.',
 		pending: (n: number) =>
 			`${n} ${plural('en', n, { one: 'check-off is', other: 'check-offs are' })} saved on this device. They are sent when the connection returns.`,

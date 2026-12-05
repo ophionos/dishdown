@@ -68,7 +68,7 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   page load (not `list()`) carries `frequentItems()` for the add field's suggestions.
 - **Plan** (`plan-store.ts`): applies a `PlanOp` in one transaction, then calls
   `grocery.notifyChanged()`. Meal types are seeded once (`plan.mealTypesSeeded`). Plan
-  changes need a connection; nothing is queued offline.
+  changes need a connection; only `addToList` (a list change) is queued offline (#135).
 - **Request ids** (`op-request.ts`, `lib/request-id.ts`): list `add`, plan `addEntry` and
   `addMealType` carry an optional `requestId`. `claimRequest` runs first in the op's
   transaction, so a refused op frees its id. A cook history `add` carries the entry `id`.
@@ -131,9 +131,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   JSON-RPC handler. A shape change in `api-v1.ts` is a change of `docs/api.md`.
 - Public paths: `isPublicPath` (`/s/...`, `/health`). Build assets and `static/` are
   served before `handle`, and in vite dev they never reach the hook.
-- A change of the signed-in user clears the `dishdown-pages-*` caches and the check-off
-  queue (`lib/client/user-change.ts`). The layout calls `noteUser` while it starts, not in
-  `$effect`, because the list page sends the queue when it mounts.
+- A change of the signed-in user clears the `dishdown-pages-*` caches and the list queue,
+  every stored version (`lib/client/user-change.ts`). The layout calls `noteUser` while
+  it starts, not in `$effect`, because the list page and the layout's own `$effect` send
+  the queue when they mount.
 
 ## Import
 
@@ -193,8 +194,11 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   message `{ type: 'skip-waiting' }` (`lib/client/sw-update.ts`). Trap: `activate` calls
   `clients.claim()`, so a first install fires `controllerchange` too; reload only after
   `applyUpdate()`, once.
-- Offline check-offs: `lib/client/list-queue.ts`. Only `check` is queued: `add` is not
-  idempotent.
+- Offline queue: `lib/client/list-queue.ts` (`dishdown.list.queue.v3`). It holds check-offs,
+  typed items (with their request id), recipe adds (`setRecipe`) and planned ranges (plan
+  `addToList`); `sendPendingOp` routes each one. Removals and pantry changes are not
+  queued. The list page sends the queue; the layout sends it on other pages (not `/s/`)
+  on mount, on `online` and after each navigation.
 - To go offline in a test, stop the server. CDP offline emulation does not cover the
   worker's own requests.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEGACY_QUEUE_STORAGE_KEY, QUEUE_STORAGE_KEY } from './list-queue.ts';
+import { LEGACY_QUEUE_STORAGE_KEY, QUEUE_STORAGE_KEY, V2_QUEUE_STORAGE_KEY } from './list-queue.ts';
 import { noteUser, USER_STORAGE_KEY } from './user-change.ts';
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -38,12 +38,14 @@ describe('noteUser', () => {
 		const storage = memoryStorage({
 			[USER_STORAGE_KEY]: JSON.stringify('ana'),
 			[QUEUE_STORAGE_KEY]: '[{"key":"x","checked":true}]',
+			[V2_QUEUE_STORAGE_KEY]: '[{"key":"z","checked":true}]',
 			[LEGACY_QUEUE_STORAGE_KEY]: '[{"key":"y","checked":true}]'
 		});
 		const caches = memoryCaches(ALL_CACHES);
 		const result = noteUser('rui', { storage, caches });
-		// Synchronous: the list page may send the queue right after the layout starts.
+		// Synchronous: the list page and the layout may send the queue right after the layout starts.
 		expect(storage.data.has(QUEUE_STORAGE_KEY)).toBe(false);
+		expect(storage.data.has(V2_QUEUE_STORAGE_KEY)).toBe(false);
 		expect(storage.data.has(LEGACY_QUEUE_STORAGE_KEY)).toBe(false);
 		expect(storage.data.get(USER_STORAGE_KEY)).toBe(JSON.stringify('rui'));
 		await result.done;

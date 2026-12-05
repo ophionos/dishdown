@@ -96,6 +96,8 @@ const area: typeof en = {
 		addedToListExcept: (range: string, names: string, n: number) =>
 			`As refeições de ${range} estão na lista de compras, exceto ${names}. Falta a nota da receita ${plural('pt-PT', n, { one: 'desta refeição', other: 'destas refeições' })}.`,
 		rangeText: (from: string, to: string) => `${from} a ${to}`,
+		savedOffline: (range: string) =>
+			`As refeições de ${range} ficaram guardadas neste dispositivo. Vão para a lista quando houver ligação.`,
 		mealTypes: 'Tipos de refeição',
 		name: 'Nome',
 		moveTypeUp: (name: string) => `Mover ${name} para cima`,
@@ -164,13 +166,15 @@ const area: typeof en = {
 		offlineAction:
 			'Sem ligação, ou o servidor não respondeu. As marcações e os artigos escritos ficam guardados neste dispositivo; as outras alterações precisam de ligação.',
 		refusedCheck: 'O servidor recusou uma marcação guardada. Foi descartada.',
-		// Artigos escritos sem ligação (#112).
+		// Artigos escritos sem ligação (#112), e receitas e dias planeados adicionados sem ligação (#135).
 		addedOffline: 'Adicionados sem ligação',
 		addedOfflineHelp: 'Guardados neste dispositivo. Entram na lista quando a ligação voltar.',
 		waitingToSend: 'À espera de envio',
 		cancelAdd: (name: string) => `Não adicionar ${name}`,
+		plannedRange: (range: string) => `Refeições planeadas, ${range}`,
+		cancelRange: (range: string) => `Não adicionar as refeições planeadas de ${range}`,
 		refusedAdd: (n: number) =>
-			`O servidor recusou ${n} ${plural('pt-PT', n, { one: 'artigo adicionado', other: 'artigos adicionados' })} sem ligação. ${plural('pt-PT', n, { one: 'Foi descartado', other: 'Foram descartados' })}.`,
+			`O servidor recusou ${n} ${plural('pt-PT', n, { one: 'adição à lista feita', other: 'adições à lista feitas' })} sem ligação. ${plural('pt-PT', n, { one: 'Foi descartada', other: 'Foram descartadas' })}.`,
 		copyBlocked: 'O navegador não permitiu copiar. Copiar precisa de HTTPS ou localhost.',
 		pending: (n: number) =>
 			`${n} ${plural('pt-PT', n, { one: 'marcação guardada', other: 'marcações guardadas' })} neste dispositivo. ${plural('pt-PT', n, { one: 'É enviada', other: 'São enviadas' })} quando a ligação voltar.`,

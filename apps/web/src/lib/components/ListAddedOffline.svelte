@@ -1,27 +1,39 @@
 <script lang="ts">
-	import { capitalizeFirst } from '@dishdown/core';
-	import type { PendingAdd } from '#lib/client/list-queue.ts';
-	import { t } from '#lib/i18n/use.svelte.ts';
+	import { capitalizeFirst, formatPlanDate } from '@dishdown/core';
+	import type { PendingAdd, PendingPlanRange, PendingRecipe } from '#lib/client/list-queue.ts';
+	import { formatScaleLabel } from '#lib/client/scale.ts';
+	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 
 	/**
-	 * Items typed while offline (#112). They wait in the device's queue and are
-	 * not on the server list yet, so they have no checkbox. Each one moves to its
-	 * aisle when the server accepts it.
+	 * Items typed while offline (#112), and recipes and planned days added
+	 * offline (#135). They wait in the device's queue and are not on the server
+	 * list yet, so they have no checkbox. Each one moves to its aisle when the
+	 * server accepts it.
 	 */
 	let {
 		adds,
+		recipes,
+		ranges,
 		locale,
 		sending,
 		oncancel
 	}: {
 		adds: PendingAdd[];
-		/** The list's language. */
+		recipes: PendingRecipe[];
+		ranges: PendingPlanRange[];
+		/** The list's language (also the recipes' language). */
 		locale: string;
 		/** True while the queue is being sent: a cancel could come too late, so it is off. */
 		sending: boolean;
-		/** Takes the add out of the queue. */
-		oncancel: (requestId: string) => void;
+		/** Takes the entry with this id (an add's request id, a recipe's or a range's id) out of the queue. */
+		oncancel: (id: string) => void;
 	} = $props();
+
+	// Dates are in the UI language, as on the plan page.
+	function rangeText(range: PendingPlanRange): string {
+		const lang = currentLanguage();
+		return t().plan.rangeText(formatPlanDate(range.from, lang), formatPlanDate(range.to, lang));
+	}
 </script>
 
 <section class="group" aria-labelledby="added-offline-title">
@@ -40,6 +52,42 @@
 					disabled={sending}
 					aria-label={t().list.cancelAdd(capitalizeFirst(add.text))}
 					onclick={() => oncancel(add.requestId)}
+				>
+					{t().list.remove}
+				</button>
+			</li>
+		{/each}
+		{#each recipes as recipe (recipe.id)}
+			<li>
+				<span class="text">
+					<span class="name">
+						<span lang={locale}>{recipe.title}</span>{#if recipe.scale !== 1}<span class="scale">{` · ${formatScaleLabel(recipe.scale, locale)}`}</span>{/if}
+					</span>
+					<span class="badge">{t().list.waitingToSend}</span>
+				</span>
+				<button
+					type="button"
+					class="link-btn"
+					disabled={sending}
+					aria-label={t().list.cancelAdd(recipe.title)}
+					onclick={() => oncancel(recipe.id)}
+				>
+					{t().list.remove}
+				</button>
+			</li>
+		{/each}
+		{#each ranges as range (range.id)}
+			<li>
+				<span class="text">
+					<span class="name">{t().list.plannedRange(rangeText(range))}</span>
+					<span class="badge">{t().list.waitingToSend}</span>
+				</span>
+				<button
+					type="button"
+					class="link-btn"
+					disabled={sending}
+					aria-label={t().list.cancelRange(rangeText(range))}
+					onclick={() => oncancel(range.id)}
 				>
 					{t().list.remove}
 				</button>
@@ -103,6 +151,11 @@
 	.name {
 		font-weight: 600;
 		overflow-wrap: anywhere;
+	}
+
+	.scale {
+		font-weight: 400;
+		color: var(--text-muted);
 	}
 
 	/* Text, not only colour, so it also reads in eInk. */

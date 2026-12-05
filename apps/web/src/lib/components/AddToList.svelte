@@ -3,7 +3,9 @@
 	import { capitalizeFirst, expandedContributionLines, formatGroceryAmount, ingredientKey, stapleKeys } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
-	import { postListOp } from '#lib/client/grocery-client.ts';
+	import { ListRequestError, postListOp } from '#lib/client/grocery-client.ts';
+	import { enqueueRecipe, readQueue, writeQueue } from '#lib/client/list-queue.ts';
+	import { newRequestId } from '#lib/client/retry-key.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
@@ -15,6 +17,8 @@
 	let selected = $state<Record<string, boolean>>({});
 	let saving = $state(false);
 	let errorMessage = $state('');
+	// The last save went into the device's queue (#135); the notice shows next to the button.
+	let savedOffline = $state(false);
 
 	// The same lines the server will store: core's expandedContributionLines at
 	// the effective factor (the note's multiplier times the reader's scale). The
@@ -53,14 +57,34 @@
 		selected = Object.fromEntries(lines.map((l) => [l.key, value]));
 	}
 
+	/** Writes the add into the device's list queue (#135). False when storage is blocked. */
+	function saveOnDevice(keys: string[]): boolean {
+		let storage: Storage | null = null;
+		try {
+			storage = localStorage;
+		} catch {
+			return false;
+		}
+		const entry = { kind: 'recipe' as const, id: newRequestId(), slug: recipe.slug, title: recipe.title, scale, keys };
+		return writeQueue(storage, enqueueRecipe(readQueue(storage), entry));
+	}
+
 	async function save(keys: string[]): Promise<void> {
 		saving = true;
 		errorMessage = '';
+		savedOffline = false;
 		try {
 			await postListOp({ op: 'setRecipe', slug: recipe.slug, scale, keys });
 			await invalidate('dishdown:list');
 			dialog?.close();
 		} catch (e) {
+			// No connection or no answer: an add waits on the device. A removal
+			// (no keys) is not queued; it needs a connection.
+			if (e instanceof ListRequestError && e.status === 0 && keys.length > 0 && saveOnDevice(keys)) {
+				dialog?.close();
+				savedOffline = true;
+				return;
+			}
 			errorMessage = errorText(currentLanguage(), e);
 		} finally {
 			saving = false;
@@ -76,6 +100,9 @@
 		</button>
 		{#if onList}
 			<a class="view" href="/list">{t().addToList.viewList}</a>
+		{/if}
+		{#if savedOffline}
+			<p class="saved-offline" role="status">{t().addToList.savedOffline}</p>
 		{/if}
 	</div>
 
@@ -145,6 +172,7 @@
 <style>
 	.add-to-list {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
 	}
@@ -158,6 +186,12 @@
 	.view {
 		font-size: 0.9rem;
 		font-weight: 600;
+	}
+
+	.saved-offline {
+		margin: 0;
+		font-size: 0.85rem;
+		color: var(--text-muted);
 	}
 
 	dialog {

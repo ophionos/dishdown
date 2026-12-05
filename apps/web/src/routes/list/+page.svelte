@@ -14,17 +14,21 @@
 		type ListGrouping
 	} from '#lib/client/grocery-client.ts';
 	import {
-		LEGACY_QUEUE_STORAGE_KEY,
-		QUEUE_STORAGE_KEY,
+		QUEUE_STORAGE_KEYS,
 		applyPending,
 		enqueueAdd,
 		enqueueCheck,
 		flushQueue,
-		isAdd,
+		isCheck,
+		isPlanRange,
 		pendingAdds,
 		pendingChecks,
+		pendingPlanRanges,
+		pendingRecipes,
 		readQueue,
+		removePending,
 		removeSent,
+		sendPendingOp,
 		singleFlight,
 		writeQueue,
 		type PendingOp
@@ -50,11 +54,14 @@
 	// load started by an SSE event can finish after the POST (newestOf).
 	let posted = $state<GroceryListData | null>(null);
 	const serverList = $derived(newestOf(data.list, posted));
-	// Check-offs and offline adds not on the server yet (#112). They load after mount (hydration).
+	// Check-offs and offline adds (typed items #112, recipes and planned days #135)
+	// not on the server yet. They load after mount (hydration).
 	let pending = $state<PendingOp[]>([]);
 	// What the page shows: the server's list with the pending check-offs on top.
 	const list = $derived(applyPending(serverList, pending));
 	const queuedAdds = $derived(pendingAdds(pending));
+	const queuedRecipes = $derived(pendingRecipes(pending));
+	const queuedRanges = $derived(pendingPlanRanges(pending));
 	const queuedChecks = $derived(pendingChecks(pending).length);
 
 	let grouping = $state<ListGrouping>('category');
@@ -103,23 +110,19 @@
 		writeQueue(storage(), next);
 	}
 
-	// Sends the queued check-offs. One flush at a time; a second call waits for
-	// the running one. Checks queued during a flush go in the next round.
+	// Sends the queue. One flush at a time; a second call waits for the running
+	// one. Ops queued during a flush go in the next round.
 	const flush = singleFlight(async () => {
 		flushing = true;
 		try {
 			while (pending.length > 0) {
 				const seq = ++requestSeq;
-				const result = await flushQueue(pending, (p) =>
-					postListOp(
-						isAdd(p)
-							? { op: 'add', text: p.text, requestId: p.requestId }
-							: { op: 'check', key: p.key, checked: p.checked }
-					)
-				);
+				const result = await flushQueue(pending, (p) => sendPendingOp(p));
 				if (result.list && seq === requestSeq) posted = result.list;
 				setPending(removeSent(pending, result.done));
-				const refusedAdds = result.refused.filter(isAdd).length;
+				// A planned range answers no list: load the list again.
+				if (result.done.some(isPlanRange)) void invalidate('dishdown:list');
+				const refusedAdds = result.refused.filter((p) => !isCheck(p)).length;
 				if (refusedAdds > 0) errorMessage = t().list.refusedAdd(refusedAdds);
 				else if (result.refused.length > 0) errorMessage = t().list.refusedCheck;
 				if (result.offline) {
@@ -257,8 +260,9 @@
 		return true;
 	}
 
-	function cancelAdd(requestId: string): void {
-		setPending(pending.filter((p) => !isAdd(p) || p.requestId !== requestId));
+	/** Remove in "Added offline": the id of a typed item, a recipe or a planned range. */
+	function cancelPending(id: string): void {
+		setPending(removePending(pending, id));
 	}
 
 	async function clearAll(): Promise<void> {
@@ -302,7 +306,7 @@
 
 		// Another tab changed the queue.
 		const onStorage = (event: StorageEvent) => {
-			if (event.key === QUEUE_STORAGE_KEY || event.key === LEGACY_QUEUE_STORAGE_KEY) pending = readQueue(storage());
+			if (event.key !== null && QUEUE_STORAGE_KEYS.includes(event.key)) pending = readQueue(storage());
 		};
 		const onOnline = () => void flush();
 		const onOffline = () => (reachable = false);
@@ -379,8 +383,15 @@
 		<p class="pending" role="status">{t().list.pending(queuedChecks)}</p>
 	{/if}
 
-	{#if queuedAdds.length > 0}
-		<ListAddedOffline adds={queuedAdds} locale={list.locale} sending={flushing} oncancel={cancelAdd} />
+	{#if queuedAdds.length > 0 || queuedRecipes.length > 0 || queuedRanges.length > 0}
+		<ListAddedOffline
+			adds={queuedAdds}
+			recipes={queuedRecipes}
+			ranges={queuedRanges}
+			locale={list.locale}
+			sending={flushing}
+			oncancel={cancelPending}
+		/>
 	{/if}
 
 	{#if list.items.length > 0}

@@ -246,8 +246,14 @@ The README has the short list. This page describes each part as it works today.
   an "Added offline" group, marked "Waiting to send", and moves to its aisle when the
   server takes it. "Remove" takes it out before it is sent. If the server answered too
   late the first time, the item is not added twice.
-- Adding a recipe or planned meals, removing items and pantry changes need a
-  connection.
+- "Add to list" on a recipe page or on the plan page with no connection is saved on the
+  device too. The recipe dialog and the plan form say so. The recipe (with its scale)
+  or the planned days show in the list's "Added offline" group with "Remove", and go to
+  the server when the connection returns, from any page. Planned days add the meals
+  that are planned when they are sent; days with no meals add nothing. A recipe that is
+  gone by then is dropped, with a message when the list page sends it.
+- Removing items or a recipe from the list, other plan changes and pantry changes need
+  a connection.
 - After an update of the app, a notice "A new version is ready" with a "Reload" button
   appears. The new version starts only when you tap it, so a recipe you edit is not cut off.
 - A service worker runs only over HTTPS or on `localhost`, so serve Dishdown with
