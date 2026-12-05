@@ -50,6 +50,29 @@ describe('applyListOp', () => {
 		expect(notified).toHaveBeenCalledTimes(1);
 	});
 
+	it('adds the checked items to the pantry, skips covered ones, and answers the keys it added', async () => {
+		ctx = await startNotesApp({});
+		await writeFile(join(ctx.dir, 'pantry.md'), '- Sal\n');
+		await ctx.app.pantry.reload();
+		for (const text of ['sal', '2 kg arroz', 'pimenta', 'azeite']) await applyListOp(ctx.app, { op: 'add', text }, null);
+		const PIMENTA = ingredientKey('pimenta', '');
+		for (const key of [SAL, ARROZ, PIMENTA]) await applyListOp(ctx.app, { op: 'check', key, checked: true }, null);
+		const notified = vi.fn();
+		ctx.app.grocery.subscribe(notified);
+		const answer = await applyListOp(ctx.app, { op: 'pantryAddChecked' }, null);
+		expect(answer.pantryAdded).toEqual([ARROZ, PIMENTA]);
+		expect(await readFile(join(ctx.dir, 'pantry.md'), 'utf8')).toBe('- Sal\n- Arroz\n- Pimenta\n');
+		expect(notified).toHaveBeenCalledTimes(1);
+		// Nothing checked is left that the pantry does not cover.
+		const again = await applyListOp(ctx.app, { op: 'pantryAddChecked' }, null);
+		expect(again.pantryAdded).toEqual([]);
+		expect(notified).toHaveBeenCalledTimes(1);
+		// The offer removes only those keys, and only while they are checked.
+		const removed = await applyListOp(ctx.app, { op: 'removeChecked', keys: [ARROZ, PIMENTA] }, null);
+		expect(removed.items.map((i) => i.key).sort()).toEqual([ingredientKey('azeite', ''), SAL].sort());
+		expect(removed.undo).toMatch(/^[\w-]+$/);
+	});
+
 	it('answers the choices for an ambiguous remove, then removes the chosen line', async () => {
 		ctx = await startNotesApp({});
 		const before = '- *1 kg* arroz\n- *500 g* arroz\n';

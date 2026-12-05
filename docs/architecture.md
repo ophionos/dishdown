@@ -99,7 +99,9 @@ One volume (`/data`) is the full backup.
   the item, an amount is subtracted when the units convert (metric mass and volume only),
   and otherwise the item is covered with a warning. Nothing about the pantry is stored on
   the list; only "buy anyway" is a row per key in SQLite, pruned with the check-offs. The
-  app adds and removes one line at a time under "Writes to notes". A watch on the data
+  app adds and removes one line at a time under "Writes to notes"; "Add checked to
+  pantry" (#113) appends all its lines in one write (one lock turn, the file read inside
+  it). A watch on the data
   folder, filtered to the file name, picks up outside edits; it is not recursive, because
   the database lives in the same folder.
 - **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the

@@ -144,6 +144,17 @@ describe('GroceryStore: manual items and checks', () => {
 		expect(item(list, CEBOLA)?.checked).toBe(false);
 	});
 
+	it('removes only the named keys that are checked', () => {
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		const [other] = allKeys(SOPA).filter((k) => k !== CEBOLA);
+		apply({ op: 'check', key: CEBOLA, checked: true });
+		apply({ op: 'check', key: other!, checked: true });
+		const list = apply({ op: 'removeChecked', keys: [CEBOLA, 'not-checked-or-there'] });
+		expect(item(list, CEBOLA)).toBeUndefined();
+		expect(item(list, other!)?.checked).toBe(true);
+		expect(list.items.length).toBe(allKeys(SOPA).length - 1);
+	});
+
 	it('checks all, unchecks all, removes an item and clears', () => {
 		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
 		expect(apply({ op: 'checkAll', checked: true }).items.every((i) => i.checked)).toBe(true);
@@ -213,6 +224,9 @@ describe('parseListOp', () => {
 		expect(parseListOp({ op: 'buyAnyway', key: 'sal|' })).toMatch(/on/);
 		expect(parseListOp({ op: 'pantryAdd', key: 'sal|' })).toEqual({ op: 'pantryAdd', key: 'sal|' });
 		expect(parseListOp({ op: 'pantryAdd' })).toMatch(/key/);
+		expect(parseListOp({ op: 'pantryAddChecked' })).toEqual({ op: 'pantryAddChecked' });
+		expect(parseListOp({ op: 'removeChecked', keys: ['b|', 'a|', 'a|'] })).toEqual({ op: 'removeChecked', keys: ['b|', 'a|'] });
+		expect(parseListOp({ op: 'removeChecked', keys: 'a|' })).toMatch(/keys/);
 		expect(parseListOp({ op: 'pantryRemove', key: 'sal|' })).toEqual({ op: 'pantryRemove', key: 'sal|' });
 		expect(parseListOp({ op: 'pantryRemove', key: 'sal|', line: { index: 3, text: '- Sal' } })).toEqual({
 			op: 'pantryRemove',

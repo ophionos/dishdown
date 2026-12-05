@@ -195,7 +195,10 @@ The README has the short list. This page describes each part as it works today.
   line, in the same shape as recipe ingredients. Headings (`## Congelador`) only group
   the lines. Edit it in Obsidian or any text editor, or from the list: "Add to pantry"
   adds the item as a line with no amount, and "Remove from pantry" deletes its line (when
-  several lines match, the list asks which one).
+  several lines match, the list asks which one). "Add checked to pantry", next to "Remove
+  checked", adds each checked item that the pantry does not cover yet, in one write; it
+  skips an item that the pantry already matches. The message after it offers "Remove
+  from the list" for those items, with the normal Undo.
   - A pantry line with no amount (`- Azeite`) covers the item. The item moves to the
     collapsed "In the pantry" group at the end of the list.
   - A line with an amount (`- *1 kg* arroz`) is subtracted. Grams and kilograms convert,

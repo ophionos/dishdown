@@ -78,6 +78,8 @@
 	const inPantry = $derived(list.items.filter(isPantryCovered));
 	const remaining = $derived(toBuy.filter((i) => !i.checked).length);
 	const checkedCount = $derived(toBuy.length - remaining);
+	// "Add checked to pantry" (#113): only for checked items that the pantry does not match yet.
+	const checkedNotInPantry = $derived(list.items.some((i) => i.checked && !i.pantry));
 	const groups = $derived(
 		groupGroceryItems(toBuy, grouping, list.locale).map((g) => ({ ...g, items: uncheckedFirst(g.items) }))
 	);
@@ -139,6 +141,9 @@
 	let undoable = $state<{ id: string; removed: Removed } | null>(null);
 	let undoTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// After "Add checked to pantry" (#113): the keys it added, which the toast offers to remove.
+	let pantryOffer = $state<string[] | null>(null);
+
 	function closeUndo(): void {
 		clearTimeout(undoTimer);
 		undoable = null;
@@ -146,8 +151,26 @@
 
 	function offerUndo(id: string, removed: Removed): void {
 		clearTimeout(undoTimer);
+		pantryOffer = null;
 		undoable = { id, removed };
 		undoTimer = setTimeout(() => (undoable = null), UNDO_VISIBLE_MS);
+	}
+
+	async function addCheckedToPantry(): Promise<void> {
+		const answer = await run({ op: 'pantryAddChecked' });
+		if (!answer?.pantryAdded?.length) return;
+		closeUndo();
+		pantryOffer = answer.pantryAdded;
+		undoTimer = setTimeout(() => (pantryOffer = null), UNDO_VISIBLE_MS);
+	}
+
+	async function removeAddedToPantry(): Promise<void> {
+		const keys = pantryOffer;
+		if (!keys) return;
+		clearTimeout(undoTimer);
+		pantryOffer = null;
+		// The normal removal: its answer offers Undo.
+		await run({ op: 'removeChecked', keys });
 	}
 
 	function removedText(r: Removed): string {
@@ -373,6 +396,9 @@
 			<div class="bulk">
 				{#if checkedCount > 0}
 					<button type="button" class="link-btn" onclick={() => run({ op: 'removeChecked' })}>{t().list.removeChecked}</button>
+					{#if checkedNotInPantry}
+						<button type="button" class="link-btn" onclick={addCheckedToPantry}>{t().list.addCheckedToPantry}</button>
+					{/if}
 					<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>{t().list.uncheckAll}</button>
 				{/if}
 				<button type="button" class="link-btn danger" onclick={clearAll} onblur={() => (confirmClear = false)}>
@@ -416,6 +442,12 @@
 
 {#if undoable}
 	<Toast message={removedText(undoable.removed)} actionLabel={t().list.undo} onaction={undoRemoval} />
+{:else if pantryOffer}
+	<Toast
+		message={t().list.addedToPantry(pantryOffer.length)}
+		actionLabel={t().list.removeFromList}
+		onaction={removeAddedToPantry}
+	/>
 {/if}
 
 <style>

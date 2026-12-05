@@ -174,6 +174,8 @@ const area = {
 		removeFromPantry: 'Remove from pantry',
 		addToPantry: 'Add to the pantry',
 		addToPantryItem: (name: string) => `Add ${name} to the pantry`,
+		addCheckedToPantry: 'Add checked to pantry',
+		addedToPantry: (n: number) => `Added ${n} ${plural('en', n, { one: 'item', other: 'items' })} to the pantry.`,
 		backToPantry: 'Do not buy: use the pantry',
 		backToPantryItem: (name: string) => `Do not buy ${name}: use the pantry`,
 		pantryWhich: (name: string) => `The pantry has more than one line for ${name}. Which line do you want to remove?`

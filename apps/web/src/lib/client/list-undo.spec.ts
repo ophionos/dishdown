@@ -25,6 +25,7 @@ describe('removedWhat', () => {
 	it('names a single checked item and a one-item list', () => {
 		const one = { ...list, items: [item('a|', 'batatas', true)] };
 		expect(removedWhat({ op: 'removeChecked' }, one)).toEqual({ kind: 'item', name: 'batatas' });
+		expect(removedWhat({ op: 'removeChecked', keys: ['b|', 'c|'] }, list)).toEqual({ kind: 'item', name: 'cebola' });
 		expect(removedWhat({ op: 'clear' }, one)).toEqual({ kind: 'item', name: 'batatas' });
 	});
 

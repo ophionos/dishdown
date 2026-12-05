@@ -56,7 +56,8 @@ export type ListOp =
 	/** Not idempotent: each call adds a row, once per `requestId` (`#lib/request-id.ts`). */
 	| { op: 'add'; text: string; requestId?: string }
 	| { op: 'remove'; key: string }
-	| { op: 'removeChecked' }
+	/** Removes the checked items; with `keys`, only those among them (#113). */
+	| { op: 'removeChecked'; keys?: string[] }
 	| { op: 'clear' }
 	/** Replaces every row of the recipe with the selected keys at this scale. No keys removes it. */
 	| { op: 'setRecipe'; slug: string; scale: number; keys: string[] }
@@ -78,7 +79,12 @@ export type PantryOp =
 	/** Appends the key's name as a staple (`- Name`), unless a staple of that name is there. */
 	| { op: 'pantryAdd'; key: string }
 	/** Removes the line of the key's name. With several, the answer has `pantryChoices` and the page sends `line`. */
-	| { op: 'pantryRemove'; key: string; line?: PantryChoice };
+	| { op: 'pantryRemove'; key: string; line?: PantryChoice }
+	/**
+	 * Appends a staple for each checked item that the pantry does not cover
+	 * (#113), in one write. The answer has the added keys as `pantryAdded`.
+	 */
+	| { op: 'pantryAddChecked' };
 
 /** The ops that `GroceryStore.apply` runs. */
 export type GroceryOp = Exclude<ListOp, PantryOp>;
@@ -90,15 +96,16 @@ export interface PantryChoice {
 }
 
 export function isPantryOp(op: ListOp): op is PantryOp {
-	return op.op === 'pantryAdd' || op.op === 'pantryRemove';
+	return op.op === 'pantryAdd' || op.op === 'pantryRemove' || op.op === 'pantryAddChecked';
 }
 
 /**
  * The answer of `POST /api/list`: the list, plus `undo` when a removal deleted
  * something, plus `pantryChoices` when a `pantryRemove` matched several lines
- * (nothing was written).
+ * (nothing was written), plus `pantryAdded` (the keys whose names it wrote)
+ * after a `pantryAddChecked`.
  */
-export type ListAnswer = GroceryListData & { undo?: string; pantryChoices?: PantryChoice[] };
+export type ListAnswer = GroceryListData & { undo?: string; pantryChoices?: PantryChoice[]; pantryAdded?: string[] };
 
 const MAX_TEXT = 500;
 const UNDO_ID = /^[A-Za-z0-9_-]{8,32}$/;
@@ -131,7 +138,11 @@ export function parseListOp(input: unknown): ListOp | string {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			return { op: 'remove', key: o.key };
 		case 'removeChecked':
-			return { op: 'removeChecked' };
+			if (o.keys === undefined) return { op: 'removeChecked' };
+			if (!Array.isArray(o.keys) || o.keys.length > MAX_KEYS || !o.keys.every((k) => isString(k))) {
+				return '"keys" must be an array of non-empty strings.';
+			}
+			return { op: 'removeChecked', keys: [...new Set(o.keys as string[])] };
 		case 'clear':
 			return { op: 'clear' };
 		case 'removePlan':
@@ -157,6 +168,8 @@ export function parseListOp(input: unknown): ListOp | string {
 		case 'pantryAdd':
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			return { op: 'pantryAdd', key: o.key };
+		case 'pantryAddChecked':
+			return { op: 'pantryAddChecked' };
 		case 'pantryRemove': {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			if (o.line === undefined) return { op: 'pantryRemove', key: o.key };
