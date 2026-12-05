@@ -25,6 +25,9 @@ const FOODS: Record<string, { source: string; food: NutritionFood }> = {
 
 const match = (key: string) => FOODS[key] ?? null;
 
+// A fixed olive oil density, so these sums do not move with the density table (#130).
+const WEIGHTS = [{ key: "azeite", unit: "ml", grams: 0.92 }, ...BUILTIN_GRAM_WEIGHTS];
+
 const LINES = [
 	{ parsed: pt("- *2* ovos"), factor: 1 },
 	{ parsed: pt("- *100 g* de arroz"), factor: 1 },
@@ -35,7 +38,7 @@ const LINES = [
 ];
 
 describe("estimateNutrition", () => {
-	const result = estimateNutrition({ lines: LINES, match, weights: BUILTIN_GRAM_WEIGHTS, servings: 2 });
+	const result = estimateNutrition({ lines: LINES, match, weights: WEIGHTS, servings: 2 });
 
 	it("gives each line its status, grams, source and food", () => {
 		expect(result.lines).toEqual([
@@ -66,15 +69,15 @@ describe("estimateNutrition", () => {
 	});
 
 	it("has no per-serving values without servings", () => {
-		expect(estimateNutrition({ lines: LINES, match, weights: BUILTIN_GRAM_WEIGHTS, servings: null }).perServing).toBeNull();
-		expect(estimateNutrition({ lines: LINES, match, weights: BUILTIN_GRAM_WEIGHTS, servings: 0 }).perServing).toBeNull();
+		expect(estimateNutrition({ lines: LINES, match, weights: WEIGHTS, servings: null }).perServing).toBeNull();
+		expect(estimateNutrition({ lines: LINES, match, weights: WEIGHTS, servings: 0 }).perServing).toBeNull();
 	});
 
 	it("gives a null total for a nutrient no counted line has, and an empty estimate for no counted lines", () => {
-		const salty = estimateNutrition({ lines: [LINES[1]!], match, weights: BUILTIN_GRAM_WEIGHTS, servings: 1 });
+		const salty = estimateNutrition({ lines: [LINES[1]!], match, weights: WEIGHTS, servings: 1 });
 		expect(salty.total.salt).toBeNull();
 		expect(salty.incomplete).toEqual(["salt"]);
-		const none = estimateNutrition({ lines: [LINES[3]!, LINES[5]!], match, weights: BUILTIN_GRAM_WEIGHTS, servings: 2 });
+		const none = estimateNutrition({ lines: [LINES[3]!, LINES[5]!], match, weights: WEIGHTS, servings: 2 });
 		expect(none.total).toEqual({ energyKcal: null, protein: null, fat: null, carbs: null, fibre: null, salt: null });
 		expect(none.perServing).toEqual({ energyKcal: null, protein: null, fat: null, carbs: null, fibre: null, salt: null });
 		expect(none.incomplete).toEqual([]);
@@ -98,7 +101,7 @@ describe("estimateNutrition", () => {
 	it("reads lines from a CRLF note the same way", () => {
 		const text = "- *2* ovos\r\n- *100 g* de arroz\r\n";
 		const lines = text.split("\n").filter((l) => l.trim()).map((l) => ({ parsed: pt(l), factor: 1 }));
-		const crlf = estimateNutrition({ lines, match, weights: BUILTIN_GRAM_WEIGHTS, servings: null });
+		const crlf = estimateNutrition({ lines, match, weights: WEIGHTS, servings: null });
 		expect(crlf.lines.map((l) => [l.key, l.grams, l.status])).toEqual([
 			["ovos", 110, "counted"],
 			["arroz", 100, "counted"],

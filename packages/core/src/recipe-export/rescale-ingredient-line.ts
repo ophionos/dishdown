@@ -18,6 +18,16 @@ import { normalisePhrase } from "../parser/phrase-normalise";
 import { scaleAmount } from "../parser/ingredient-amount";
 import { unitForAmount } from "../parser/locales/unit-plurals";
 import { scaleNameAmounts } from "./scale-name-amounts";
+import { scaleNumbers } from "../parser/ingredient-amount";
+import { displayAmount, type UnitSystem } from "../units/convert";
+import type { Density } from "../units/densities";
+
+/** Dishdown (#130): show the amount in the reader's units. */
+export interface AmountUnits {
+	system: UnitSystem;
+	/** The food's density, from `densityOf` on the server; null when unknown. */
+	density: Density | null;
+}
 
 // Captures the bullet/number marker plus an optional task-list checkbox
 // ("- [ ] ", "- [x] ", "1. [?] ") -- mirrors ingredient-clean.ts's
@@ -73,6 +83,8 @@ export interface ScaledIngredientOptions {
 	includeTags?: boolean;
 	/** For a scaled decimal in the name's second amount ("0,3"). Default ".". */
 	decimalSeparator?: string;
+	/** The reader's units (#130). Default: as written. */
+	units?: AmountUnits;
 }
 
 /**
@@ -83,8 +95,19 @@ export interface ScaledIngredientOptions {
 export function scaledAmountText(
 	parsed: ParsedIngredient,
 	multiplier: number,
-	options: Pick<ScaledIngredientOptions, "locale" | "rangeSeparator">,
+	options: Pick<ScaledIngredientOptions, "locale" | "rangeSeparator" | "units">,
 ): string {
+	// Dishdown (#130): convert after scaling, so the unit fits the size (g or kg).
+	if (options.units && options.units.system !== "as-written") {
+		const converted = displayAmount({ ...scaleNumbers(parsed, multiplier), unit: parsed.unit }, options.units.system, { locale: options.locale, density: options.units.density });
+		if (converted) {
+			const shown: ParsedIngredient = { ...parsed, quantity: converted.quantity, unit: converted.unit };
+			delete shown.alt;
+			if (converted.quantityMin === undefined) delete shown.quantityMin;
+			else shown.quantityMin = converted.quantityMin;
+			return scaledAmountText(shown, 1, { locale: options.locale, ...(options.rangeSeparator === undefined ? {} : { rangeSeparator: options.rangeSeparator }) });
+		}
+	}
 	// A range is rebuilt as "2-3" and a second measure as "/ 8 oz" so neither
 	// is dropped or pushed into the name when the line is rescaled.
 	const amount = scaleAmount(parsed, multiplier, options.rangeSeparator ?? "-");

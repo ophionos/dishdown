@@ -8,10 +8,13 @@
  */
 import {
 	decimalSeparatorFor,
+	displayAmount,
 	formatScaledIngredient,
 	localiseDecimals,
 	scaledAmountText,
 	scaleNameAmounts,
+	scaleNumbers,
+	type AmountUnits,
 	type ParsedIngredient
 } from '@dishdown/core';
 import { MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
@@ -119,6 +122,10 @@ export interface ScaledLineParts {
  * null when the line must stay as the author wrote it: at an effective
  * multiplier of 1, or when the line has no quantity.
  *
+ * With `units` (#130, the device's system and the food's density) the amount
+ * is converted after scaling, so a line that converts has parts even at an
+ * effective multiplier of 1. Without `units`, or as written, nothing changes.
+ *
  * The text comes from core's formatScaledIngredient (without #tags), so the
  * page and the Markdown rescaler agree. Ranges use an en dash for display.
  */
@@ -126,9 +133,17 @@ export function scaledLineParts(
 	parsed: ParsedIngredient | null,
 	effective: number,
 	joiner: string,
-	locale: string
+	locale: string,
+	units?: AmountUnits
 ): ScaledLineParts | null {
-	if (!parsed || effective === 1 || !(effective > 0)) return null;
+	if (!parsed || !(effective > 0)) return null;
+	const converts =
+		units !== undefined &&
+		units.system !== 'as-written' &&
+		parsed.quantity != null &&
+		displayAmount({ ...scaleNumbers(parsed, effective), unit: parsed.unit }, units.system, { locale, density: units.density }) !== null;
+	if (effective === 1 && !converts) return null;
+	const withUnits = units ? { units } : {};
 	const rangeSeparator = '–';
 	const sep = decimalSeparatorFor(locale);
 	if (parsed.quantity == null) {
@@ -137,8 +152,8 @@ export function scaledLineParts(
 		if (name === parsed.name) return null;
 		return { amount: '', rest: formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale, decimalSeparator: sep }) };
 	}
-	const full = formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale, decimalSeparator: sep });
-	const prefix = scaledAmountText(parsed, effective, { rangeSeparator, locale });
+	const full = formatScaledIngredient(parsed, effective, { joiner, rangeSeparator, includeTags: false, locale, decimalSeparator: sep, ...withUnits });
+	const prefix = scaledAmountText(parsed, effective, { rangeSeparator, locale, ...withUnits });
 	if (prefix && full.startsWith(prefix)) {
 		return {
 			amount: localiseDecimals(prefix, sep),

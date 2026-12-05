@@ -50,8 +50,15 @@ async function shippedFile(value: NutritionTable): Promise<string> {
 	return path;
 }
 
-function store(options: { shipped?: Record<string, string>; idleMs?: number } = {}): NutritionStore {
-	const s = new NutritionStore({ dataDir: dir, db, locks: new NoteLocks(), shipped: options.shipped ?? {}, idleMs: options.idleMs });
+function store(options: { shipped?: Record<string, string>; idleMs?: number; onWeightsChanged?: () => void } = {}): NutritionStore {
+	const s = new NutritionStore({
+		dataDir: dir,
+		db,
+		locks: new NoteLocks(),
+		shipped: options.shipped ?? {},
+		idleMs: options.idleMs,
+		onWeightsChanged: options.onWeightsChanged
+	});
 	stores.push(s);
 	return s;
 }
@@ -269,6 +276,50 @@ describe('NutritionStore: mapping.json', () => {
 		expect(await codeOf(() => s.weight('ovos', '', 50))).toBe('nutritionMappingInvalid');
 		expect(await readFile(mappingPath(), 'utf8')).toBe('{ "format": 1, "foods": [] }');
 		expect((await s.sources()).mappingInvalid).toBe(true);
+	});
+});
+
+describe('NutritionStore: density overrides (#130)', () => {
+	const mappingPath = () => join(nutritionDir, 'mapping.json');
+
+	it('is empty before the weights are loaded, and when there is no mapping.json', async () => {
+		const s = store();
+		expect(s.densityOverrides()).toEqual([]);
+		await s.loadWeights();
+		expect(s.densityOverrides()).toEqual([]);
+	});
+
+	it('loads the weights of mapping.json at start', async () => {
+		await mkdir(nutritionDir, { recursive: true });
+		const weights = [{ key: 'farinha', unit: 'ml', grams: 0.5 }];
+		await writeFile(mappingPath(), JSON.stringify({ format: 1, foods: {}, weights }));
+		const s = store();
+		await s.loadWeights();
+		expect(s.densityOverrides()).toEqual(weights);
+	});
+
+	it('refreshes after a weight change and calls onWeightsChanged', async () => {
+		const changed = vi.fn();
+		const s = store({ onWeightsChanged: changed });
+		await s.loadWeights();
+		await s.weight('farinha', 'ML', 0.5);
+		expect(s.densityOverrides()).toEqual([{ key: 'farinha', unit: 'ml', grams: 0.5 }]);
+		expect(changed).toHaveBeenCalledTimes(1);
+		await s.weight('farinha', 'ml', null);
+		expect(s.densityOverrides()).toEqual([]);
+		expect(changed).toHaveBeenCalledTimes(2);
+	});
+
+	it('is empty for a mapping.json that does not validate, and a refused change calls nothing', async () => {
+		await mkdir(nutritionDir, { recursive: true });
+		await writeFile(mappingPath(), '{ "format": 1, "foods": [] }');
+		const changed = vi.fn();
+		const s = store({ onWeightsChanged: changed });
+		await s.loadWeights();
+		expect(s.densityOverrides()).toEqual([]);
+		expect(await codeOf(() => s.weight('farinha', 'ml', 0.5))).toBe('nutritionMappingInvalid');
+		expect(s.densityOverrides()).toEqual([]);
+		expect(changed).not.toHaveBeenCalled();
 	});
 });
 
