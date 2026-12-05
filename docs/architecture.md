@@ -329,13 +329,19 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 - **Render on the server.** Only the interactive parts run on the client.
 - **Images are resized in the browser** before upload. The server does not resize.
 - **A service worker** caches the app, the recipes, the list and the plan. Offline
-  check-offs and typed items are queued on the device and sent later, in order. A
-  check-off sets a state, so a resend is harmless. A typed item (#112) keeps its request
-  id in the queue, and the server skips an id it applied before, so a resend does not
-  add it twice. No other change is queued: adding a recipe or a planned range, removals
-  and pantry changes need a connection. The queue is `dishdown.list.queue.v2`; v1
-  (check-offs only) is read once and removed, because a page of an older version would
-  drop the adds it does not know. The editor pages are never cached.
+  check-offs, typed items, recipe adds and planned ranges are queued on the device and
+  sent later, in order. A check-off sets a state, so a resend is harmless. A typed item
+  (#112) keeps its request id in the queue, and the server skips an id it applied
+  before, so a resend does not add it twice. A recipe add (`setRecipe`) and a planned
+  range (plan `addToList`) are sets on the server: they replace the rows of the recipe
+  or of each planned meal, so a resend adds nothing twice (#135). A late send uses the
+  state of that moment: a range sends the meals planned at send time. The list page
+  sends the queue; the layout also sends it on every other page (not `/s/`) on mount,
+  after each navigation and when the connection returns. No other change is queued: removals and pantry
+  changes need a connection. The queue is `dishdown.list.queue.v3`; v2 (check-offs and
+  typed items), else v1 (check-offs only), is read once and both are removed on write,
+  because a page of an older version would drop the kinds it does not know when it
+  writes the queue back. The editor pages are never cached.
 - **A service worker update waits.** The worker does not call `skipWaiting()` in
   `install`. The layout shows "A new version is ready" with a Reload button when a
   worker is waiting and the page has a controller. The button posts

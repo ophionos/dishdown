@@ -4,18 +4,28 @@ import { ListRequestError } from './grocery-client.ts';
 import {
 	LEGACY_QUEUE_STORAGE_KEY,
 	QUEUE_STORAGE_KEY,
+	QUEUE_STORAGE_KEYS,
+	V2_QUEUE_STORAGE_KEY,
 	applyPending,
 	enqueueAdd,
 	enqueueCheck,
+	enqueuePlanRange,
+	enqueueRecipe,
 	flushQueue,
 	parseQueue,
 	pendingAdds,
 	pendingChecks,
+	pendingPlanRanges,
+	pendingRecipes,
 	readQueue,
+	removePending,
 	removeSent,
+	sendPendingOp,
 	singleFlight,
 	writeQueue,
 	type PendingOp,
+	type PendingPlanRange,
+	type PendingRecipe,
 	type QueueStorage
 } from './list-queue.ts';
 
@@ -249,7 +259,7 @@ describe('list-queue', () => {
 			const result = await flushQueue(queue, async (op) => {
 				sent.push(op);
 				if ('key' in op) throw new ListRequestError('Unknown key', 400);
-				if (op.text === 'pão') throw new ListRequestError('Bad text', 422);
+				if ('text' in op && op.text === 'pão') throw new ListRequestError('Bad text', 422);
 				return { ...list, revision: 9 };
 			});
 			expect(sent).toEqual(queue);
@@ -260,6 +270,161 @@ describe('list-queue', () => {
 			]);
 			expect(result.list?.revision).toBe(9);
 			expect(result.offline).toBe(false);
+		});
+	});
+
+	describe('recipe adds and planned ranges (#135)', () => {
+		const idA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+		const idB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+		const idC = 'cccccccccccccccccccccccccccccccc';
+		const soup: PendingRecipe = { kind: 'recipe', id: idA, slug: 'sopa', title: 'Sopa', scale: 1, keys: ['batata', 'cebola'] };
+		const range: PendingPlanRange = { kind: 'plan', id: idC, from: '2026-12-07', to: '2026-12-09' };
+
+		it('keeps one entry per recipe: a later one replaces the earlier and moves to the end', () => {
+			let q: PendingOp[] = [];
+			q = enqueueRecipe(q, soup);
+			q = enqueueCheck(q, 'a', true);
+			q = enqueueRecipe(q, { kind: 'recipe', id: idB, slug: 'bolo', title: 'Bolo', scale: 2, keys: ['ovo'] });
+			q = enqueueRecipe(q, { ...soup, id: idC, scale: 2, keys: ['batata'] });
+			expect(q).toEqual([
+				{ key: 'a', checked: true },
+				{ kind: 'recipe', id: idB, slug: 'bolo', title: 'Bolo', scale: 2, keys: ['ovo'] },
+				{ ...soup, id: idC, scale: 2, keys: ['batata'] }
+			]);
+			expect(pendingRecipes(q).map((r) => r.slug)).toEqual(['bolo', 'sopa']);
+			expect(pendingChecks(q)).toEqual([{ key: 'a', checked: true }]);
+			expect(pendingAdds(q)).toEqual([]);
+		});
+
+		it('queues a planned range once per id', () => {
+			let q: PendingOp[] = [];
+			q = enqueuePlanRange(q, range);
+			q = enqueuePlanRange(q, range);
+			expect(q).toEqual([range]);
+			q = enqueuePlanRange(q, { ...range, id: idB });
+			expect(pendingPlanRanges(q)).toEqual([range, { ...range, id: idB }]);
+		});
+
+		it('reads stored recipe and plan entries and drops malformed ones', () => {
+			const stored = [
+				soup,
+				range,
+				{ ...soup, slug: 'zero', scale: 0 },
+				{ ...soup, slug: 'nan', scale: null },
+				{ ...soup, slug: 'neg', scale: -1 },
+				{ ...soup, slug: 'str', scale: '2' },
+				{ ...soup, slug: 'keys', keys: [1, 2] },
+				{ ...soup, slug: 'nokeys', keys: 'batata' },
+				{ ...soup, slug: 'empty', keys: [] },
+				{ ...soup, slug: '' },
+				{ ...soup, slug: 'notitle', title: 7 },
+				{ ...soup, slug: 'badid', id: 'short' },
+				{ kind: 'recipe', id: idB, title: 'Sem slug', scale: 1, keys: ['x'] },
+				{ ...range, from: '2026-13-01' },
+				{ ...range, to: '7 Dec' },
+				{ ...range, from: '2026-12-10' },
+				{ ...range, id: 'short' },
+				{ kind: 'other', id: idB }
+			];
+			expect(parseQueue(JSON.stringify(stored))).toEqual([soup, range]);
+			// NaN is stored as null by JSON; a parsed NaN is refused too.
+			expect(parseQueue('[{"kind":"recipe","id":"' + idA + '","slug":"s","title":"S","scale":1e999,"keys":["x"]}]')).toEqual([]);
+		});
+
+		it('keeps the stored shape of checks and adds next to the new kinds', () => {
+			const q: PendingOp[] = [{ key: 'a', checked: true }, { text: 'leite', requestId: idB }, soup, range];
+			expect(JSON.parse(JSON.stringify(q))).toEqual(parseQueue(JSON.stringify(q)));
+		});
+
+		it('reads v3 first, then v2, then v1, and removes v2 and v1 on write', () => {
+			const storage = memoryStorage();
+			storage.data.set(LEGACY_QUEUE_STORAGE_KEY, JSON.stringify([{ key: 'v1', checked: true }]));
+			expect(readQueue(storage)).toEqual([{ key: 'v1', checked: true }]);
+			storage.data.set(V2_QUEUE_STORAGE_KEY, JSON.stringify([{ key: 'v2', checked: true }]));
+			expect(readQueue(storage)).toEqual([{ key: 'v2', checked: true }]);
+			storage.data.set(QUEUE_STORAGE_KEY, JSON.stringify([soup]));
+			expect(readQueue(storage)).toEqual([soup]);
+			writeQueue(storage, [soup, range]);
+			expect(storage.data.has(V2_QUEUE_STORAGE_KEY)).toBe(false);
+			expect(storage.data.has(LEGACY_QUEUE_STORAGE_KEY)).toBe(false);
+			expect(JSON.parse(storage.data.get(QUEUE_STORAGE_KEY)!)).toEqual([soup, range]);
+			expect(QUEUE_STORAGE_KEY).toBe('dishdown.list.queue.v3');
+			expect(QUEUE_STORAGE_KEYS).toEqual([QUEUE_STORAGE_KEY, V2_QUEUE_STORAGE_KEY, LEGACY_QUEUE_STORAGE_KEY]);
+		});
+
+		it('removes sent recipe and plan entries by id', () => {
+			const newer = { ...soup, id: idB, scale: 3 };
+			const q: PendingOp[] = [newer, range, { key: 'a', checked: true }];
+			// The recipe was queued again during the send (a new id): the newer entry stays.
+			expect(removeSent(q, [soup, range])).toEqual([newer, { key: 'a', checked: true }]);
+			expect(removeSent(q, [newer])).toEqual([range, { key: 'a', checked: true }]);
+		});
+
+		it('removes one entry by its id (the Remove button)', () => {
+			const q: PendingOp[] = [{ text: 'leite', requestId: idB }, soup, range, { key: 'a', checked: true }];
+			expect(removePending(q, idA)).toEqual([{ text: 'leite', requestId: idB }, range, { key: 'a', checked: true }]);
+			expect(removePending(q, idC)).toEqual([{ text: 'leite', requestId: idB }, soup, { key: 'a', checked: true }]);
+			expect(removePending(q, idB)).toEqual([soup, range, { key: 'a', checked: true }]);
+		});
+
+		it('does not apply recipe or plan entries to the server list', () => {
+			expect(applyPending(list, [soup, range])).toBe(list);
+		});
+
+		describe('sendPendingOp', () => {
+			interface Call {
+				url: string;
+				body: unknown;
+			}
+
+			function fakeFetch(answer: (call: Call) => Response | Error): { calls: Call[]; fetcher: typeof fetch } {
+				const calls: Call[] = [];
+				const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+					const call = { url: String(input), body: JSON.parse(String(init?.body)) as unknown };
+					calls.push(call);
+					const r = answer(call);
+					if (r instanceof Error) throw r;
+					return r;
+				}) as typeof fetch;
+				return { calls, fetcher };
+			}
+
+			const json = (value: unknown, status = 200) =>
+				new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+
+			it('sends each kind to its endpoint and op', async () => {
+				const { calls, fetcher } = fakeFetch((c) => (c.url.startsWith('/api/plan') ? json({ from: '2026-12-07', days: [] }) : json(list)));
+				const queue: PendingOp[] = [{ key: 'a', checked: true }, { text: 'leite', requestId: idB }, soup, range];
+				for (const op of queue) await sendPendingOp(op, fetcher);
+				expect(calls).toEqual([
+					{ url: '/api/list', body: { op: 'check', key: 'a', checked: true } },
+					{ url: '/api/list', body: { op: 'add', text: 'leite', requestId: idB } },
+					{ url: '/api/list', body: { op: 'setRecipe', slug: 'sopa', scale: 1, keys: ['batata', 'cebola'] } },
+					{ url: '/api/plan', body: { op: 'addToList', from: '2026-12-07', to: '2026-12-09' } }
+				]);
+			});
+
+			it('takes the list only from list answers', async () => {
+				const { fetcher } = fakeFetch((c) => (c.url.startsWith('/api/plan') ? json({ from: '2026-12-07', revision: 99 }) : json({ ...list, revision: 7 })));
+				const result = await flushQueue([soup, range], (op) => sendPendingOp(op, fetcher));
+				expect(result.done).toEqual([soup, range]);
+				expect(result.list?.revision).toBe(7);
+				const planOnly = await flushQueue([range], (op) => sendPendingOp(op, fetcher));
+				expect(planOnly).toEqual({ done: [range], list: null, refused: [], offline: false });
+			});
+
+			it('drops a refused entry and stops at a connection failure', async () => {
+				const { calls, fetcher } = fakeFetch((c) => {
+					const body = c.body as { slug?: string };
+					if (body.slug === 'gone') return json({ message: 'Not found' }, 404);
+					if (c.url.startsWith('/api/plan')) return new TypeError('Failed to fetch');
+					return json(list);
+				});
+				const gone: PendingRecipe = { ...soup, id: idB, slug: 'gone' };
+				const result = await flushQueue([gone, range, soup], (op) => sendPendingOp(op, fetcher));
+				expect(calls.map((c) => c.url)).toEqual(['/api/list', '/api/plan']);
+				expect(result).toEqual({ done: [gone], list: null, refused: [gone], offline: true });
+			});
 		});
 	});
 

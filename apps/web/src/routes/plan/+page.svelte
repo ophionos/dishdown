@@ -7,9 +7,10 @@
 	import { errorText } from '#lib/client/error-text.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { slotKey } from '#lib/client/plan-view.ts';
+	import { enqueuePlanRange, readQueue, writeQueue } from '#lib/client/list-queue.ts';
 	import { QUEUE_DROP } from '#lib/client/plan-drag.ts';
 	import { createPlanDrag } from '#lib/client/plan-drag-dom.ts';
-	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
+	import { newRequestId, retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import PlanAddForm from '#lib/components/PlanAddForm.svelte';
@@ -78,6 +79,8 @@
 	const busy = $derived(inFlight > 0);
 	// The meals the last "Add to list" skipped (see addDaysToList).
 	let lastSkipped: PlanSkippedMeal[] = [];
+	// True when the last run got no answer (status 0): "Add to list" then queues the range (#135).
+	let lastOffline = false;
 
 	// One request id per add action, kept for its retries (#lib/request-id.ts).
 	const addKey = retryKey();
@@ -86,6 +89,7 @@
 	async function run(op: PlanOp, key?: RetryKey): Promise<boolean> {
 		errorMessage = '';
 		notice = '';
+		lastOffline = false;
 		inFlight++;
 		const seq = ++requestSeq;
 		try {
@@ -97,6 +101,7 @@
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
 				// No answer: the server may have applied it. A retry keeps the id.
+				lastOffline = true;
 				errorMessage = t().plan.offlineAction;
 				return false;
 			}
@@ -185,16 +190,37 @@
 
 	// --- Shopping list ---
 
+	/** Writes the range into the device's list queue (#135). False when storage is blocked. */
+	function saveRangeOnDevice(from: string, to: string): boolean {
+		let storage: Storage | null = null;
+		try {
+			storage = localStorage;
+		} catch {
+			return false;
+		}
+		return writeQueue(storage, enqueuePlanRange(readQueue(storage), { kind: 'plan', id: newRequestId(), from, to }));
+	}
+
 	async function addDaysToList(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (listTo < listFrom) {
 			errorMessage = t().plan.listRangeInvalid;
 			return;
 		}
-		if (await run({ op: 'addToList', from: listFrom, to: listTo })) {
+		const from = listFrom;
+		const to = listTo;
+		const ok = await run({ op: 'addToList', from, to });
+		const lang = currentLanguage();
+		const range = t().plan.rangeText(formatPlanDate(from, lang), formatPlanDate(to, lang));
+		if (!ok && lastOffline && saveRangeOnDevice(from, to)) {
+			// No connection or no answer: the range waits on the device and is
+			// sent later with the meals planned then. A resend rewrites the same rows.
+			errorMessage = '';
+			notice = t().plan.savedOffline(range);
+			return;
+		}
+		if (ok) {
 			const skipped = lastSkipped;
-			const lang = currentLanguage();
-			const range = t().plan.rangeText(formatPlanDate(listFrom, lang), formatPlanDate(listTo, lang));
 			if (skipped.length === 0) {
 				notice = t().plan.addedToList(range);
 			} else {

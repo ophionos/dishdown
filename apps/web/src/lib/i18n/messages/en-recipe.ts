@@ -88,7 +88,9 @@ const area = {
 		selectAll: 'Select all',
 		selectNone: 'Select none',
 		removeFromList: 'Remove from list',
-		addCount: (n: number) => `Add ${n}`
+		addCount: (n: number) => `Add ${n}`,
+		/** "Add to list" without a connection (#135): the add waits on the device. */
+		savedOffline: 'Saved on this device. It goes to the list when you are online.'
 	},
 	share: {
 		share: 'Share',
