@@ -570,6 +570,10 @@ describe('parsePlanOp', () => {
 		expect(parsePlanOp({ op: 'addEntry', label: '  Pizza  ' })).toMatchObject({ date: null, label: 'Pizza' });
 		expect(parsePlanOp({ op: 'setWindow', date: MON, mealTypeId: 1, window: { kind: 'away' } })).toMatchObject({ window: { kind: 'away' } });
 		expect(parsePlanOp({ op: 'setRedom', id: 3, portions: null })).toEqual({ op: 'setRedom', id: 3, portions: null });
+		expect(parsePlanOp({ op: 'copyWeek', from: MON, to: '2026-11-16' })).toEqual({ op: 'copyWeek', from: MON, to: '2026-11-16' });
+		expect(parsePlanOp({ op: 'copyWeek', from: MON, to: '2026-11-16', requestId: 'f0e1d2c3b4a5968778695a4b3c2d1e0f' })).toMatchObject({
+			requestId: 'f0e1d2c3b4a5968778695a4b3c2d1e0f'
+		});
 		expect(parsePlanOp({ op: 'setTakesLeftovers', id: 2, takesLeftovers: false })).toEqual({
 			op: 'setTakesLeftovers',
 			id: 2,
@@ -610,9 +614,114 @@ describe('parsePlanOp', () => {
 		expect(parsePlanOp({ op: 'setWindows', mealTypeId: 1, dates: [MON], window: { kind: 'home', start: 900, end: 810 } })).toMatch(/window/);
 		expect(parsePlanOp({ op: 'addToList', from: MON, to: '2026-12-31' })).toMatch(/31 days/);
 		expect(parsePlanOp({ op: 'addToList', from: TUE, to: MON })).toMatch(/before/);
+		expect(parsePlanOp({ op: 'copyWeek', from: MON, to: TUE })).toMatch(/Monday/);
+		expect(parsePlanOp({ op: 'copyWeek', from: TUE, to: '2026-11-16' })).toMatch(/Monday/);
+		expect(parsePlanOp({ op: 'copyWeek', from: MON, to: MON })).toMatch(/another week/);
+		expect(parsePlanOp({ op: 'copyWeek', from: MON, to: '2026-02-30' })).toMatch(/"to"/);
+		expect(parsePlanOp({ op: 'copyWeek', from: 5, to: '2026-11-16' })).toMatch(/"from"/);
+		expect(parsePlanOp({ op: 'copyWeek', from: MON, to: '2026-11-16', requestId: 'x' })).toMatch(/requestId/);
 		expect(parsePlanOp({ op: 'moveMealType', id: 1, offset: 2 })).toMatch(/offset/);
 		expect(parsePlanOp({ op: 'setRedom', id: 1, portions: 0 })).toMatch(/portions/);
 		expect(parsePlanOp({ op: 'nope' })).toMatch(/Unknown/);
+	});
+});
+
+describe('PlanStore: copy a week (#111)', () => {
+	const NEXT = '2026-11-16';
+	const NEXT_TUE = '2026-11-17';
+	const NEXT_WED = '2026-11-18';
+	const ID = 'a0e1d2c3b4a5968778695a4b3c2d1e0f';
+	const copy = (requestId?: string): PlanData => {
+		app.plan.apply({ op: 'copyWeek', from: MON, to: NEXT, ...(requestId ? { requestId } : {}) }, 'ana');
+		return app.plan.week(NEXT);
+	};
+	const add = (date: string | null, mealTypeId: number | null, slug: string | null, label: string | null, scale = 1): number => {
+		const before = new Set(entries(app.plan.week(MON)).concat(entries(app.plan.week(NEXT))).map((e) => e.id));
+		app.plan.apply({ op: 'addEntry', date, mealTypeId, slug, label, scale }, null);
+		const after = entries(app.plan.week(MON)).concat(entries(app.plan.week(NEXT)));
+		return after.find((e) => !before.has(e.id))!.id;
+	};
+
+	it('copies recipe and label meals with their scale onto the same weekday and type; the target keeps its own first; the queue stays', () => {
+		const { almoco, jantar } = types();
+		add(MON, jantar, SOPA, null, 2);
+		add(WED, almoco, null, 'Pizza', 1.5);
+		add(THU, null, ARROZ, null); // "Other" stays without a type
+		add(null, null, null, 'In the queue');
+		const own = add(NEXT, jantar, ARROZ, null);
+
+		const week = copy();
+		expect(week.days[0]!.entries.map((e) => [e.recipe?.slug ?? e.label, e.scale, e.mealTypeId])).toEqual([
+			[ARROZ, 1, jantar],
+			[SOPA, 2, jantar]
+		]);
+		expect(week.days[0]!.entries[0]!.id).toBe(own);
+		expect(week.days[2]!.entries.map((e) => [e.label, e.scale, e.mealTypeId, e.date])).toEqual([['Pizza', 1.5, almoco, NEXT_WED]]);
+		expect(week.days[3]!.entries.map((e) => [e.recipe?.slug, e.mealTypeId])).toEqual([[ARROZ, null]]);
+		expect(week.queue.map((e) => e.label)).toEqual(['In the queue']);
+		// The source week is unchanged.
+		expect(entries(app.plan.week(MON)).filter((e) => e.date !== null)).toHaveLength(3);
+	});
+
+	it('keeps the windows of the target and does not copy those of the source', () => {
+		const { almoco, jantar } = types();
+		add(MON, jantar, SOPA, null);
+		apply({ op: 'setWindow', date: MON, mealTypeId: jantar, window: { kind: 'away' } });
+		apply({ op: 'setWindow', date: TUE, mealTypeId: almoco, window: { kind: 'home', start: 700, end: 800 } });
+		apply({ op: 'setWindow', date: NEXT, mealTypeId: almoco, window: { kind: 'home', start: 600, end: 700 } });
+		const week = copy();
+		expect(week.days[0]!.windows).toEqual([{ mealTypeId: almoco, window: { kind: 'home', start: 600, end: 700 } }]);
+		expect(week.days[1]!.windows).toEqual([]);
+		expect(week.days[0]!.entries).toHaveLength(1);
+	});
+
+	it('copies a Redom meal with its portions and places its leftovers again, not copies them', () => {
+		const { almoco, jantar } = types();
+		const dinner = add(MON, jantar, SOPA, null);
+		apply({ op: 'setRedom', id: dinner, portions: 3 });
+		expect(app.plan.week(MON).days[1]!.entries[0]!.leftoversOf?.id).toBe(dinner);
+		// The target's Tuesday lunch is taken: the leftovers go to Tuesday dinner.
+		add(NEXT_TUE, almoco, null, 'Sobras do avô');
+
+		const week = copy();
+		const meal = week.days[0]!.entries[0]!;
+		expect(meal).toMatchObject({ redomPortions: 3, mealTypeId: jantar, leftoversOf: null });
+		expect(week.days[1]!.entries.map((e) => [e.mealTypeId, e.leftoversOf?.id ?? null])).toEqual([
+			[almoco, null],
+			[jantar, meal.id]
+		]);
+		expect(entries(week).filter((e) => e.leftoversOf).length).toBe(1);
+		// The source's leftovers entry is still the source's.
+		expect(app.plan.week(MON).days[1]!.entries[0]!.leftoversOf?.id).toBe(dinner);
+	});
+
+	it('puts the leftovers of a copied meal in the queue when no slot is free', () => {
+		const { almoco, jantar } = types();
+		const dinner = add(MON, jantar, SOPA, null);
+		apply({ op: 'setRedom', id: dinner, portions: 3 });
+		apply({ op: 'setWindow', date: NEXT_TUE, mealTypeId: almoco, window: { kind: 'away' } });
+		apply({ op: 'setWindow', date: NEXT_TUE, mealTypeId: jantar, window: { kind: 'away' } });
+		const week = copy();
+		expect(week.days[1]!.entries).toEqual([]);
+		const meal = week.days[0]!.entries[0]!;
+		expect(week.queue.map((e) => e.leftoversOf?.id)).toEqual([meal.id]);
+	});
+
+	it('copies once when the same request id is sent twice', () => {
+		const { jantar } = types();
+		add(MON, jantar, SOPA, null);
+		copy(ID);
+		const week = copy(ID);
+		expect(week.days[0]!.entries).toHaveLength(1);
+	});
+
+	it('copies an empty week without a change, and adds nothing to the shopping list', () => {
+		const { jantar } = types();
+		expect(entries(copy())).toEqual([]);
+		add(MON, jantar, SOPA, null, 2);
+		expect(entries(copy())).toHaveLength(1);
+		expect(app.grocery.list().items).toEqual([]);
+		expect(app.plan.week(NEXT).days[0]!.entries[0]!.onList).toBe(false);
 	});
 });
 

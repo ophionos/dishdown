@@ -14,6 +14,10 @@
  *   takes leftovers; else in the queue. A free slot has no entry and is not
  *   "not at home". Moving the meal places its leftovers again; so does a
  *   "not at home" on their slot. Removing the meal removes them.
+ * - "Copy this week to..." (#111) adds the dated meals of one week to another
+ *   week, on the same weekday and meal type, after the meals it has. Windows,
+ *   the queue and leftovers entries are not copied; each copied Redom meal gets
+ *   its leftovers placed again by the rule above. Nothing goes on the list.
  * - "Add days to list" writes each planned recipe meal's rows on the shopping
  *   list through the GroceryStore helpers, in this store's transaction. A
  *   meal that is on the list keeps its rows in step: a new scale, Redom or
@@ -384,6 +388,16 @@ export class PlanStore {
 			.run(slot.date, slot.mealTypeId, this.nextPosition(slot.date, slot.mealTypeId), leftovers.id);
 	}
 
+	/** Inserts the leftovers entry of a Redom meal, in the slot `leftoversSlot` picks. */
+	private insertLeftovers(meal: EntryRow, now: string, userId: string | null): void {
+		const slot = this.leftoversSlot(meal, null);
+		this.stmt(
+				`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, leftovers_of, position, created_at, created_by)
+				 VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
+			)
+			.run(slot.date, slot.mealTypeId, meal.recipe_path, meal.recipe_title, meal.label, meal.id, this.nextPosition(slot.date, slot.mealTypeId), now, userId);
+	}
+
 	/** The factor of a meal's rows: the note's multiplier and the reader's scale, plus the Redom's extra portions, which stay absolute. */
 	private factor(row: EntryRow, recipe: IndexedRecipe): number {
 		return mealFactor(recipe.multiplier, row.scale, recipe.servings, row.redom_portions);
@@ -466,12 +480,7 @@ export class PlanStore {
 					if (op.portions === null) {
 						this.stmt('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
 					} else if (!this.stmt('SELECT 1 FROM plan_entry WHERE leftovers_of = ?').get(op.id)) {
-						const slot = this.leftoversSlot(row, null);
-						this.stmt(
-								`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, leftovers_of, position, created_at, created_by)
-								 VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
-							)
-							.run(slot.date, slot.mealTypeId, row.recipe_path, row.recipe_title, row.label, op.id, this.nextPosition(slot.date, slot.mealTypeId), now, userId);
+						this.insertLeftovers(row, now, userId);
 					}
 					listChanged = this.syncRows(op.id, userId, now);
 					break;
@@ -499,6 +508,40 @@ export class PlanStore {
 						}
 						listChanged = this.grocery.writeEntryRows(row.id, recipe, this.factor(row, recipe), userId, now) || listChanged;
 					}
+					break;
+				}
+				case 'copyWeek': {
+					// Sent before and applied: the answer is the current week.
+					if (!claimRequest(this.db, op.requestId)) break;
+					const source = this.stmt(
+							`SELECT e.* FROM plan_entry e LEFT JOIN meal_type m ON m.id = e.meal_type_id
+							 WHERE e.date BETWEEN ? AND ? AND e.leftovers_of IS NULL
+							 ORDER BY e.date, COALESCE(m.position, 2147483647), e.position, e.id`
+						)
+						.all(op.from, addDays(op.from, 6)) as unknown as EntryRow[];
+					const insert = this.stmt(
+						`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, redom_portions, position, created_at, created_by)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+					);
+					const copies: number[] = [];
+					for (const row of source) {
+						const date = addDays(op.to, daysBetween(op.from, row.date!));
+						const r = insert.run(
+							date,
+							row.meal_type_id,
+							row.recipe_path,
+							row.recipe_title,
+							row.label,
+							row.scale,
+							row.redom_portions,
+							this.nextPosition(date, row.meal_type_id),
+							now,
+							userId
+						);
+						if (row.redom_portions !== null) copies.push(Number(r.lastInsertRowid));
+					}
+					// Leftovers last, in date order, so each sees the slots the copies took.
+					for (const id of copies) this.insertLeftovers(this.entry(id), now, userId);
 					break;
 				}
 				case 'addMealType': {
@@ -558,6 +601,11 @@ export class PlanStore {
 		if (listChanged) this.grocery.notifyChanged();
 		return skipped;
 	}
+}
+
+/** Whole days from `a` to `b` (both YYYY-MM-DD, `b` not before `a`). */
+function daysBetween(a: string, b: string): number {
+	return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 }
 
 function toWindow(row: WindowRow): TimeWindow {
