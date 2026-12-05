@@ -11,6 +11,7 @@
 	import FeedTokens from '#lib/components/FeedTokens.svelte';
 	import ApiTokens from '#lib/components/ApiTokens.svelte';
 	import NutritionSources from '#lib/components/NutritionSources.svelte';
+	import TrashList from '#lib/components/TrashList.svelte';
 	import { applyTheme, themeChoice } from '#lib/client/theme.svelte.ts';
 	import { THEMES } from '#lib/theme.ts';
 	import { LANGUAGE_NAMES, LANGUAGES } from '#lib/i18n/languages.ts';
@@ -266,6 +267,12 @@
 		<h2 id="nutrition-title">{t().nutritionSources.title}</h2>
 		<p class="intro">{t().nutritionSources.intro}</p>
 		<NutritionSources data={data.nutrition} />
+	</section>
+
+	<section aria-labelledby="trash-title">
+		<h2 id="trash-title">{t().trash.title}</h2>
+		<p class="intro">{t().trash.intro}</p>
+		<TrashList entries={data.trash} />
 	</section>
 </div>
 

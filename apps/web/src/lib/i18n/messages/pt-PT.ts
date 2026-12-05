@@ -181,6 +181,32 @@ const messages: Messages = {
 		apiCreated: (date: string) => `Criado a ${date}`,
 		apiRevoke: (name: string) => `Revogar ${name}`
 	},
+	trash: {
+		title: 'Lixo',
+		intro:
+			'Uma receita apagada vai para a pasta trash na pasta de dados. Recupere-a para a pasta de onde veio, ou apague-a de vez. Apagar de vez também apaga as imagens que só essa receita usava.',
+		none: 'O lixo está vazio.',
+		deleted: (date: string) => `Apagada a ${date}`,
+		topFolder: 'Pasta de receitas',
+		restore: 'Recuperar',
+		restoreLabel: (title: string) => `Recuperar ${title}`,
+		deleteForever: 'Apagar de vez',
+		deleteForeverLabel: (title: string) => `Apagar ${title} de vez`,
+		confirmDelete: 'Apagar de vez?',
+		empty: 'Esvaziar o lixo',
+		confirmEmpty: (n: number) => `Apagar ${n} ${plural('pt-PT', n, { one: 'receita', other: 'receitas' })} de vez?`,
+		restored: 'Recuperada:',
+		restoredAs: 'Já existe uma receita com este nome, por isso voltou como:',
+		erased: (n: number) =>
+			n === 0
+				? 'Apagada de vez.'
+				: `Apagada de vez, com ${n} ${plural('pt-PT', n, { one: 'imagem que só ela usava', other: 'imagens que só ela usava' })}.`,
+		emptied: (n: number) =>
+			n === 0
+				? 'O lixo está vazio.'
+				: `O lixo está vazio. ${plural('pt-PT', n, { one: 'Foi também apagada 1 imagem', other: `Foram também apagadas ${n} imagens` })} que só essas receitas usavam.`,
+		offline: 'Está sem ligação. O lixo precisa de ligação.'
+	},
 	modes: {
 		name: 'Nome',
 		useAsDefault: 'Usar como modo predefinido',
