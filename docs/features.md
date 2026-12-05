@@ -182,7 +182,9 @@ The README has the short list. This page describes each part as it works today.
 ## Shopping list
 
 - Add a recipe from its page at the current scale, add a planned date range, or type an
-  item ("2 kg batatas").
+  item ("2 kg batatas"). Enter empties the field at once, so the next item can be typed
+  while the last one is sent; the items reach the list in the order typed. Text the
+  server refuses comes back into the field with the reason.
 - The add field suggests the items typed before, the most frequent first. It matches
   the name after a typed amount, so "2 kg bat" offers "batatas", and a pick adds
   "2 kg batatas" at once. The history is shared by the household and stays when the
