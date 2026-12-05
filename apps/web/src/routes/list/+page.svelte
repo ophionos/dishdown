@@ -425,6 +425,7 @@
 				{grouping}
 				locale={list.locale}
 				recipeSlugs={list.recipeSlugs}
+				aisles={list.aisles ?? []}
 				onchecked={setChecked}
 				{run}
 			/>

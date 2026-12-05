@@ -183,3 +183,30 @@ export function categorize(name: string, options: CategorizeOptions): string {
 	// 3. The locale's keyword dictionary
 	return dictionaryCategory(name, locale);
 }
+
+const wholeNames = new Map<string, RegExp>();
+
+/** A folded name as one whole-name pattern, each word with its regular plural forms. */
+function wholeNameRe(folded: string): RegExp {
+	let re = wholeNames.get(folded);
+	if (!re) {
+		const body = folded.split(" ").map((w) => `(?:${wordPattern(w)})`).join(" ");
+		re = new RegExp(`^${body}$`, "u");
+		if (wholeNames.size > 2000) wholeNames.clear();
+		wholeNames.set(folded, re);
+	}
+	return re;
+}
+
+/**
+ * True when two item names are the same name, ignoring case, accents,
+ * punctuation and the regular plural of each word (#137): "Cebolas" and
+ * "cebola" are one name, "cebola roxa" is another. The whole name must match,
+ * unlike the dictionary's keywords.
+ */
+export function sameItemName(a: string, b: string): boolean {
+	const fa = foldForCategory(a);
+	const fb = foldForCategory(b);
+	if (!fa || !fb) return false;
+	return fa === fb || wholeNameRe(fa).test(fb) || wholeNameRe(fb).test(fa);
+}

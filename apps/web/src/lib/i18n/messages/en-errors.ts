@@ -42,6 +42,7 @@ const area = {
 		itemNameMissing: 'Write an item name, for example "2 kg potatoes".',
 		undoExpired: 'It is too late to undo this.',
 		pantryFenced: 'pantry.md has this line inside a code block, or ends inside one. Change it in a text editor.',
+		aislesFenced: 'aisles.md has this line inside a code block, or ends inside one. Change it in a text editor.',
 		modeUnknown: 'Unknown suggester mode.',
 		builtInModeDelete: 'A built-in mode cannot be deleted. Reset it instead.',
 		notBuiltInMode: 'Only a built-in mode can be reset.',

@@ -19,11 +19,13 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import {
 	applyPantry,
+	categoryTable,
 	consolidateGrocery,
 	ingredientKey,
 	ingredientParserOptions,
 	parseIngredientLine,
 	expandedContributionLines,
+	type AisleOverride,
 	type GroceryCheck,
 	type GroceryContribution,
 	type PantryLine,
@@ -80,6 +82,12 @@ export interface PantrySource {
 	lines(): readonly PantryLine[];
 }
 
+/** The household's aisles as the list reads them (#137): the AisleStore, or a fake in specs. */
+export interface AisleSource {
+	overrides(): readonly AisleOverride[];
+	names(): string[];
+}
+
 /** A request the store refuses, with a message for the client (HTTP 400, 404, 409 or 410). */
 export class ListOpError extends Error {
 	override name = 'ListOpError';
@@ -112,7 +120,9 @@ export class GroceryStore {
 		/** The clock of the undo expiry; specs move it. */
 		private readonly clock: () => Date = () => new Date(),
 		/** pantry.md (#33), applied when the list is read. None: an empty pantry. */
-		private readonly pantry?: PantrySource
+		private readonly pantry?: PantrySource,
+		/** aisles.md (#137), applied when the list is read. None: the dictionary's aisles only. */
+		private readonly aisles?: AisleSource
 	) {
 		this.statements = new StatementCache(db);
 	}
@@ -199,10 +209,15 @@ export class GroceryStore {
 		);
 		return {
 			locale: this.locale,
-			items: applyPantry(consolidateGrocery(contributions, checks, { locale: this.locale }), this.pantry?.lines() ?? [], buyAnyway),
+			items: applyPantry(
+				consolidateGrocery(contributions, checks, { locale: this.locale, aisles: this.aisles?.overrides() ?? [] }),
+				this.pantry?.lines() ?? [],
+				buyAnyway
+			),
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
 			recipeSlugs,
+			aisles: this.aisles?.names() ?? categoryTable(this.locale).order,
 			revision: this.revision
 		};
 	}
