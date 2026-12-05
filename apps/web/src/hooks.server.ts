@@ -7,7 +7,10 @@ import { authAnswer } from '#lib/server/auth-answer.ts';
 import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
+import { featureGate } from '#lib/feature-types.ts';
 import { bearerToken, feedToken, isApiPath, isFeedPath } from '#lib/access-token-types.ts';
+
+const FEATURE_OFF_MESSAGE = 'This feature is turned off in Settings.';
 
 /** A missing, unknown, revoked or wrong-scope API token: the same answer for each. */
 function apiUnauthorized(): Response {
@@ -42,7 +45,8 @@ export const init: ServerInit = async () => {
  * assets and `static/` files are served by adapter-node before this hook.
  */
 const answer: Handle = async ({ event, resolve }) => {
-	const { auth, config, tokens } = await getApp();
+	const app = await getApp();
+	const { auth, config, tokens } = app;
 	// The language is the layout load's: cookie, else config. The 401 and 403 answers use it too.
 	const language = parseLanguage(event.cookies.get(LANGUAGE_COOKIE)) ?? config.language;
 	const feed = isFeedPath(event.url.pathname);
@@ -69,6 +73,18 @@ const answer: Handle = async ({ event, resolve }) => {
 		if (result.kind !== 'user') return authAnswer(result, language);
 		event.locals.userId = result.userId;
 	}
+	// Household feature toggles (#124): an endpoint of a feature that is off answers 404 and never
+	// reaches its route. A page route goes on: its load throws the 404 (`requireFeature`), so the
+	// normal error page renders, also for the client's `__data.json` request.
+	const gate = featureGate(event.url.pathname, app.features.effective());
+	if (gate === 'json') {
+		return new Response(JSON.stringify({ message: FEATURE_OFF_MESSAGE, code: 'featureOff' }), {
+			status: 404,
+			headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+		});
+	}
+	if (gate === 'feed') return new Response('Not found', { status: 404, headers: FEED_HEADERS });
+	if (gate === 'plain') return new Response(FEATURE_OFF_MESSAGE, { status: 404, headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
 	// The only call of `resolve`: it renders the device's theme and UI language into the
 	// page. `transformPageChunk` runs on HTML pages only, so other
 	// responses are untouched.

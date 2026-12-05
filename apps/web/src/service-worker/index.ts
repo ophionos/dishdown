@@ -197,6 +197,9 @@ async function networkFirst(event: FetchEvent, request: Request, url: URL): Prom
 			await cache.put(key, response.clone());
 			// In the background: the page should not wait for a second render.
 			if (url.pathname === '/list/__data.json') event.waitUntil(refreshPages());
+		} else if (response.status === 404) {
+			// A page of a feature that was turned off (#124), or a recipe that is gone: the saved copy must not answer offline.
+			await cache.delete(key);
 		}
 		return response;
 	});

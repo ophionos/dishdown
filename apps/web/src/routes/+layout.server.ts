@@ -2,6 +2,7 @@ import { getApp } from '#lib/server/app-state.ts';
 import { LANGUAGE_COOKIE, parseLanguage, type Language } from '#lib/i18n/languages.ts';
 import { THEME_COOKIE, parseTheme, type Theme } from '#lib/theme.ts';
 import type { ClockFormat } from '@dishdown/core';
+import type { FeatureFlags } from '#lib/feature-types.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -10,19 +11,21 @@ import type { LayoutServerLoad } from './$types';
  * Also the device's theme and UI language, from their cookies; the
  * language falls back to `DISHDOWN_LANGUAGE`. And the household's clock format
  * (#65, `display.clockFormat`), so the server renders the plan windows with it;
- * the settings page invalidates `dishdown:display` after a change.
+ * the settings page invalidates `dishdown:display` after a change. And the effective feature
+ * flags (#124): the nav and the pages hide what is off.
  */
 export const load: LayoutServerLoad = async ({
 	locals,
 	cookies,
 	depends
-}): Promise<{ userId: string | null; theme: Theme; language: Language; clockFormat: ClockFormat }> => {
+}): Promise<{ userId: string | null; theme: Theme; language: Language; clockFormat: ClockFormat; features: FeatureFlags }> => {
 	depends('dishdown:display');
 	const app = await getApp();
 	return {
 		userId: locals.userId,
 		theme: parseTheme(cookies.get(THEME_COOKIE)),
 		language: parseLanguage(cookies.get(LANGUAGE_COOKIE)) ?? app.config.language,
-		clockFormat: app.display.clockFormat()
+		clockFormat: app.display.clockFormat(),
+		features: app.features.effective()
 	};
 };

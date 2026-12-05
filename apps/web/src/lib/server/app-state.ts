@@ -38,6 +38,7 @@ import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
 import { NutritionStore } from './nutrition/nutrition-store.ts';
 import { DisplaySettings } from './display-settings.ts';
+import { FeatureSettings } from './feature-settings.ts';
 
 const UPLOAD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -63,6 +64,8 @@ export interface AppState {
 	nutrition: NutritionStore;
 	/** Household display settings (#65): the clock format. */
 	display: DisplaySettings;
+	/** Household feature toggles (#124): own and effective settings. */
+	features: FeatureSettings;
 	/** Recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
@@ -122,7 +125,9 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const locks = new NoteLocks();
 	const pantry = new PantryStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
 	await pantry.reload();
-	const grocery = new GroceryStore(db, settings, index, options.now, pantry);
+	const features = new FeatureSettings(db);
+	// Pantry off (#124): the list is not adjusted by pantry.md.
+	const grocery = new GroceryStore(db, settings, index, options.now, pantry, () => features.effective().pantry);
 	// An edit of pantry.md outside the app (Obsidian, a text editor) applies at once.
 	const pantryWatcher =
 		options.watch === false || !existsSync(config.dataDir)
@@ -188,6 +193,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		auth,
 		nutrition,
 		display,
+		features,
 		importer: {
 			fromUrl: (url) => importFromUrl(url, config.locale, fetcher),
 			fromText: (text, title) => importFromText(text, title, config.locale),

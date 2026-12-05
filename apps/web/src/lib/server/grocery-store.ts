@@ -112,7 +112,9 @@ export class GroceryStore {
 		/** The clock of the undo expiry; specs move it. */
 		private readonly clock: () => Date = () => new Date(),
 		/** pantry.md (#33), applied when the list is read. None: an empty pantry. */
-		private readonly pantry?: PantrySource
+		private readonly pantry?: PantrySource,
+		/** False when the Pantry feature is off (#124): pantry.md is then not applied. */
+		private readonly pantryOn: () => boolean = () => true
 	) {
 		this.statements = new StatementCache(db);
 	}
@@ -199,7 +201,7 @@ export class GroceryStore {
 		);
 		return {
 			locale: this.locale,
-			items: applyPantry(consolidateGrocery(contributions, checks, { locale: this.locale }), this.pantry?.lines() ?? [], buyAnyway),
+			items: applyPantry(consolidateGrocery(contributions, checks, { locale: this.locale }), this.pantryOn() ? (this.pantry?.lines() ?? []) : [], buyAnyway),
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
 			recipeSlugs,

@@ -159,6 +159,31 @@ const en = {
 		clock: 'Clock',
 		clockIntro: 'Applies to everyone in the household, on every device.',
 		clockFormats: { '24h': '24-hour (13h30)', '12h': '12-hour (1:30 PM)' },
+		features: 'Features',
+		featuresIntro:
+			'Turn off what your household does not use. Recipes are always on. Turning a feature off hides it and keeps its data: turn it on again to get everything back. Applies to everyone in the household, on every device.',
+		featureLabels: {
+			plan: 'Meal plan',
+			list: 'Shopping list',
+			pantry: 'Pantry',
+			nutrition: 'Nutrition',
+			cookHistory: 'Cook history',
+			suggest: 'Suggestions',
+			share: 'Share links',
+			aiImport: 'AI import'
+		},
+		featureHints: {
+			plan: 'Planned meals, leftovers and the calendar feed.',
+			list: 'The shopping list, and "Add to list" on recipes and the plan.',
+			pantry: 'What you already have at home, taken off the shopping list.',
+			nutrition: 'Nutrition estimates in the recipe editor.',
+			cookHistory: 'Notes, ratings and photos of each time you cooked a recipe.',
+			suggest: 'Suggested recipes when you plan a meal.',
+			share: 'Public links to a recipe.',
+			aiImport: 'Read a recipe from a photo or a text with the AI server.'
+		},
+		featureNeeds: (name: string) => `Needs the ${name.toLowerCase()}.`,
+		featureNoAi: 'AI import is not set up on this server.',
 		modes: 'Suggester modes',
 		modesIntro:
 			'"Suggest" on the meal plan ranks recipes with a mode. Filters narrow the recipes; scoring rules rank what is left, and the top rule matters most. Built-in modes can be changed and reset, but not deleted.',

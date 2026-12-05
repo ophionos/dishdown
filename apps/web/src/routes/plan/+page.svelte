@@ -426,22 +426,24 @@
 		{@render addForm(null, null)}
 	</section>
 
-	<section class="panel" aria-labelledby="to-list-title">
-		<h2 id="to-list-title">{t().plan.toListTitle}</h2>
-		<p class="muted">{t().plan.toListHelp}</p>
-		<form class="field-row" onsubmit={addDaysToList}>
-			<label>{t().plan.dateFrom} <input type="date" bind:value={listFrom} required /></label>
-			<label>{t().plan.dateTo} <input type="date" bind:value={listTo} required /></label>
-			<button type="submit" class="btn primary" disabled={busy}><Icon name="cart" /> {t().plan.addToList}</button>
-		</form>
-		<!-- Next to the form, not at the top of the page: the form is at the bottom (#91).
-		     The region stays in the DOM so a screen reader announces the new text. -->
-		<div role="status">
-			{#if notice}
-				<p class="notice">{notice} <a href="/list">{t().plan.openList}</a></p>
-			{/if}
-		</div>
-	</section>
+	{#if data.features.list}
+		<section class="panel" aria-labelledby="to-list-title">
+			<h2 id="to-list-title">{t().plan.toListTitle}</h2>
+			<p class="muted">{t().plan.toListHelp}</p>
+			<form class="field-row" onsubmit={addDaysToList}>
+				<label>{t().plan.dateFrom} <input type="date" bind:value={listFrom} required /></label>
+				<label>{t().plan.dateTo} <input type="date" bind:value={listTo} required /></label>
+				<button type="submit" class="btn primary" disabled={busy}><Icon name="cart" /> {t().plan.addToList}</button>
+			</form>
+			<!-- Next to the form, not at the top of the page: the form is at the bottom (#91).
+			     The region stays in the DOM so a screen reader announces the new text. -->
+			<div role="status">
+				{#if notice}
+					<p class="notice">{notice} <a href="/list">{t().plan.openList}</a></p>
+				{/if}
+			</div>
+		</section>
+	{/if}
 
 	<PlanMealTypes mealTypes={plan.mealTypes} {clockFormat} {busy} {run} onerror={showError} onadd={addMealType} />
 	<div role="status">

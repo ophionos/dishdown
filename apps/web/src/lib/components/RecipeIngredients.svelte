@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { checkedKey, readIdSet, writeIdSet } from '#lib/client/session-store.ts';
@@ -53,7 +54,7 @@
 			<button type="button" class="link-btn" lang={currentLanguage()} onclick={clearChecks}>{t().recipe.uncheckAll}</button>
 		{/if}
 	</div>
-	{#if !shared}
+	{#if !shared && page.data.features.list}
 		<div class="list-action" lang={currentLanguage()}>
 			<AddToList {recipe} {scale} {onList} />
 		</div>

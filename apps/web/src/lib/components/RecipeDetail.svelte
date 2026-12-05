@@ -173,7 +173,7 @@
 		<div class="top-links">
 			<a class="back" href="/"><Icon name="back" /> {t().recipe.allRecipes}</a>
 			<div class="top-actions">
-				<ShareLinks slug={recipe.slug} links={shares} />
+				{#if page.data.features.share}<ShareLinks slug={recipe.slug} links={shares} />{/if}
 				<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> {t().common.edit}</a>
 			</div>
 		</div>
@@ -229,7 +229,7 @@
 		<div class="main-col">
 			<RecipeMethod {recipe} {hasMethod} />
 
-			{#if !shared}<CookHistory slug={recipe.slug} history={recipe.history} />{/if}
+			{#if !shared && page.data.features.cookHistory}<CookHistory slug={recipe.slug} history={recipe.history} />{/if}
 
 			{#if !shared && recipe.usedIn.length > 0}
 				<section id="used-in" class="used-in" aria-labelledby="used-in-title">

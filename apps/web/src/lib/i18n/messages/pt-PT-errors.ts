@@ -67,6 +67,7 @@ const area: typeof en = {
 		fetchTooLarge: (p: { mb: number }) => `A transferência tem mais de ${p.mb} MB.`,
 		fetchTimeout: 'O site demorou demasiado a responder.',
 		fetchFailed: (p: { detail: string }) => `Não foi possível ler a página (${p.detail}).`,
+		featureOff: 'Esta funcionalidade está desativada nas Definições.',
 		aiOff: 'A importação com IA não está configurada neste servidor.',
 		aiUnavailable: (p: { host: string }) => `O servidor de IA (${p.host}) não respondeu. Confirme que está a funcionar e tente novamente.`,
 		aiTimeout: (p: { host: string }) => `O servidor de IA (${p.host}) demorou demasiado a responder.`,

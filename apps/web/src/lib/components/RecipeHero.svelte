@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatMinutes, readRating } from '@dishdown/core';
+	import { page } from '$app/state';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import { formatNumber, formatScaleLabel } from '#lib/client/scale.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
@@ -108,9 +109,11 @@
 			{#if recipe.meta.allergens.length > 0}
 				<div class="badge warn"><dt>{t().recipe.allergens}</dt><dd>{recipe.meta.allergens.join(', ')}</dd></div>
 			{/if}
-			{#each nutrition as n (n.key)}
-				<div class="badge"><dt>{t().recipe.nutrition[n.key]}</dt><dd>{n.value}</dd></div>
-			{/each}
+			{#if page.data.features.nutrition}
+				{#each nutrition as n (n.key)}
+					<div class="badge"><dt>{t().recipe.nutrition[n.key]}</dt><dd>{n.value}</dd></div>
+				{/each}
+			{/if}
 		</dl>
 		{#if source}
 			<p class="source" lang={currentLanguage()}>

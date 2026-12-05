@@ -1,3 +1,4 @@
+import { requireFeature } from '#lib/server/require-feature.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import type { PantryPageData } from '#lib/pantry-types.ts';
 import type { PageServerLoad } from './$types';
@@ -6,6 +7,8 @@ import type { PageServerLoad } from './$types';
 // page shares the list's key.
 export const load: PageServerLoad = async ({ depends }): Promise<{ pantry: PantryPageData }> => {
 	depends('dishdown:list');
-	const { pantry } = await getApp();
+	const app = await getApp();
+	requireFeature(app, 'pantry');
+	const { pantry } = app;
 	return { pantry: await pantry.page() };
 };

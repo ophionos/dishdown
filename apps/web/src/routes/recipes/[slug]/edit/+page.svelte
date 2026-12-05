@@ -277,7 +277,7 @@
 					{/each}
 				</div>
 				{#if !nutritionOk}<p class="hint" role="alert">{t().editor.nutritionNumber}</p>{/if}
-				<NutritionEstimate path={data.path} onuse={useEstimate} />
+				{#if data.features.nutrition}<NutritionEstimate path={data.path} onuse={useEstimate} />{/if}
 			</details>
 		</div>
 	{:else}
