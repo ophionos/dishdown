@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { startApp, type AppState } from './app-state.ts';
 import { handleMcp, MCP_TOOLS, type McpContext } from './mcp.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
@@ -32,6 +33,11 @@ describe('handleMcp', () => {
 			serverInfo: { name: 'dishdown' }
 		});
 		expect(rpc('initialize', { protocolVersion: '2099-01-01' }).result.protocolVersion).toBe('2025-06-18');
+	});
+
+	it('reports the app version from package.json (#126)', () => {
+		const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
+		expect(rpc('initialize', {}).result.serverInfo.version).toBe(pkg.version);
 	});
 
 	it('answers 202 with no body to a notification', () => {

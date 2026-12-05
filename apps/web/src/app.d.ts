@@ -3,6 +3,9 @@
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 
 declare global {
+	/** The version in `apps/web/package.json`, set by `define` in `vite.config.ts`. */
+	const __DISHDOWN_VERSION__: string;
+
 	namespace App {
 		/**
 		 * `message` stays English. An error a user can see also has a `code`

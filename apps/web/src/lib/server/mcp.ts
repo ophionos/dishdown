@@ -175,7 +175,7 @@ export function handleMcp(text: string, ctx: McpContext): McpAnswer {
 			return rpcResult(id, {
 				protocolVersion: version,
 				capabilities: { tools: { listChanged: false } },
-				serverInfo: { name: 'dishdown', title: 'Dishdown', version: '1.0.0' },
+				serverInfo: { name: 'dishdown', title: 'Dishdown', version: __DISHDOWN_VERSION__ },
 				instructions:
 					'Dishdown is a household recipe app. These tools read and change its shopping list and read its meal plan. Write list items in the household language (see "locale" in the answers).'
 			});
