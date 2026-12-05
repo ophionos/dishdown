@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fieldAfterRefusal, queueAdd } from '#lib/client/add-field.ts';
 	import { matchItems } from '#lib/client/item-match.ts';
 	import { t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -22,15 +23,25 @@
 
 	let newItem = $state('');
 	let adding = $state(false);
+	// Texts submitted and not yet sent (#118). Enter clears the field at once, so
+	// the next item can be typed while an add is in flight; one add at a time.
+	let queue: string[] = [];
 
 	async function addItem(event?: SubmitEvent): Promise<void> {
 		event?.preventDefault();
-		const text = newItem.trim();
-		if (!text || adding) return;
+		if (newItem.trim() === '') return;
 		closeSuggestions();
+		queue = queueAdd(queue, newItem);
+		newItem = '';
+		if (adding) return;
 		adding = true;
 		try {
-			if (await onadd(text)) newItem = '';
+			while (queue.length > 0) {
+				const [text, ...rest] = queue;
+				queue = rest;
+				// A refused add (its reason is shown) gives its text back to fix.
+				if (!(await onadd(text!))) newItem = fieldAfterRefusal(text!, newItem);
+			}
 		} finally {
 			adding = false;
 		}
@@ -120,7 +131,8 @@
 			</ul>
 		{/if}
 	</div>
-	<button type="submit" class="btn primary" disabled={adding || newItem.trim() === ''}>
+	<!-- Not disabled while adding: a disabled default button blocks Enter, which queues the next add (#118). -->
+	<button type="submit" class="btn primary" disabled={newItem.trim() === ''}>
 		<Icon name="plus" /> {t().list.add}
 	</button>
 </form>
