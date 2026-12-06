@@ -97,8 +97,9 @@ One volume (`/data`) is the full backup.
   `recipes/`, so the recipe index never reads it. Its list items have the ingredient line
   shape and are parsed with the configured locale; headings only group them. Core's
   `applyPantry` matches by the name part of the grocery key: a line with no amount covers
-  the item, an amount is subtracted when the units convert (metric mass and volume only),
-  and otherwise the item is covered with a warning. Nothing about the pantry is stored on
+  the item, an amount is subtracted when the units convert (the one conversion, see
+  "Units": mass, volume, and the two crossed with the food's density), and otherwise the
+  item is covered with a warning. Nothing about the pantry is stored on
   the list; only "buy anyway" is a row per key in SQLite, pruned with the check-offs. The
   app adds and removes one line at a time under "Writes to notes"; "Add checked to
   pantry" (#113) appends all its lines in one write (one lock turn, the file read inside
@@ -231,8 +232,16 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
 - **Atomic, and one at a time per note.** A write goes to a temp file whose name starts
   with "." and is then renamed. Every write to a note (editor, cook history, rename,
   delete) runs in one per-note queue.
-- **Nothing is erased.** A delete moves the note to `trash/`. A create never overwrites a
-  note.
+- **Nothing is erased without a second step.** A delete moves the note to
+  `trash/<stamp>/<path>`. A create never overwrites a note. A restore from the trash
+  (#129) is a create at the note's old path; when that is taken, it is a create at
+  `Name (2)`, `Name (3)`, ... with the `# Title` heading renamed by the rule below, and
+  the plan, the list and shares keep pointing at the old path. Only "Delete forever" and
+  "Empty trash" on `/settings`, each confirmed with a second click, erase a note. They
+  also erase the files in `images/` that an erased note names (its file name as a whole
+  word, any case, plain or URL-encoded) and no other note names (anywhere in its text,
+  in `recipes/` or still in the trash). Files beside the notes in `recipes/` are never
+  erased. A trash entry runs in the per-note queue under its own key.
 - **A rename renames the title heading too** (#93). The page takes the title from the file
   name and hides the `# Title` heading that matches it. In the same turn as the move, the
   rename rewrites that heading's text (core `renameTitleHeading`): the first heading that
@@ -241,6 +250,34 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
 - **References follow renames.** A rename in Dishdown rewrites `recipe_path` in every table
   that holds one. A note renamed outside Dishdown is followed when exactly one
   unreferenced note has the missing note's SHA-256. Nothing is matched by title.
+
+## Units
+
+Issue #130. Core: `packages/core/src/units/`.
+
+- **One conversion for the whole app.** `measures.ts` has the size of every mass and
+  volume unit the parser gives (`cup` is the US customary cup, `chávena` 240 ml; `copo`
+  has no size). `densities.ts` has the density table: grams per US cup from the household
+  measures of USDA SR Legacy, with the NDB number of each food, and a `weighed` flag (how a
+  metric cook measures it). The household's gram weights per ml in `mapping.json` override
+  the table for their key. The nutrition estimate (`gramsOf`), the pantry (`applyPantry`)
+  and the unit display all read these, so "1 cup flour" has one weight everywhere.
+- **The display setting is per device**, in the cookie `dishdown-units`: as written (the
+  default), metric or US. It changes what the recipe page, cook mode, print, share pages
+  and the list show, never a note: the edit form shows the stored text. API v1 answers
+  as written.
+- **Display rules** (`displayAmount`): convert after scaling, so the unit fits the size
+  (g or kg). Spoons, counts, `copo` and unknown units stay as written in both systems. In
+  metric, a US volume of a weighed food becomes grams and any other volume millilitres. In
+  US, grams of a weighed food become cups and other grams ounces or pounds; millilitres
+  become teaspoons, tablespoons or cups. A pt-PT recipe gets its own words (`chávena`,
+  `c. sopa`). A second measure in the target system is used as written. Temperatures in
+  steps change between °C and °F (`displayTemperatures`); text that already gives the
+  target scale stays.
+- **Densities reach the browser per request**, keyed by ingredient name, beside the
+  cached recipe view, because the household's weights can change.
+- The import still converts US measures to metric once (#37), with its own rounding and
+  no density table, so the baselines do not move.
 
 ## Nutrition estimates
 
@@ -252,6 +289,9 @@ Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:c
   below 0). Protein is N × 6.25 (CIQUAL: the "crude" column, not the Jones factors). Salt
   is given, else sodium × 2.5. Alcohol, polyols and organic acids are not counted, so
   drinks with alcohol read low.
+- **Grams come from the one conversion** ("Units"): mass units directly, a volume with
+  the food's density (the household's weight per ml, then the table), a count with a
+  weight for that name and unit.
 - **Unknown is not zero.** `-`, an empty cell and a missing USDA row are null; `traces`
   and `< x` are 0. An estimate counts only lines with an amount, grams and a food; it
   lists every other line, and names the nutrients that a counted line does not have.

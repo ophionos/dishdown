@@ -5,8 +5,12 @@ import { BUILTIN_GRAM_WEIGHTS, gramsOf, type GramWeight } from "../../src/nutrit
 import { parseIngredientLine } from "../../src/parser/ingredient-parse";
 import { parseRecipeFile } from "../../src/parser/recipe-ingredients";
 import { DEFAULT_SETTINGS } from "../../src/settings/settings-defaults";
+import { densityOf } from "../../src/units/densities";
+import { VOLUME_ML } from "../../src/units/measures";
 
 const W = BUILTIN_GRAM_WEIGHTS;
+/** g/ml from the one density table (#130). */
+const d = (food: string): number => densityOf(food)!.gPerMl;
 
 function pt(line: string) {
 	const p = parseIngredientLine(line, { locale: "pt-PT" });
@@ -30,30 +34,30 @@ describe("gramsOf", () => {
 	});
 
 	it("converts a volume with the food's density, and gives null without one", () => {
-		expect(gramsOf(pt("- *2 dl* de leite"), W)).toBeCloseTo(206, 6);
+		expect(gramsOf(pt("- *2 dl* de leite"), W)).toBeCloseTo(200 * d("leite"), 6);
 		expect(gramsOf(pt("- *1 l* de água"), W)).toBe(1000);
-		expect(gramsOf(pt("- *2 dl* de natas"), W)).toBeNull();
+		expect(gramsOf(pt("- *2 dl* de caldo"), W)).toBeNull();
 	});
 
 	it("knows the spoon and cup volumes in both locales", () => {
-		expect(gramsOf(pt("- *2 c. sopa* de azeite"), W)).toBeCloseTo(27.6, 6);
-		expect(gramsOf(pt("- *1 colher de chá* de sal"), W)).toBeCloseTo(6, 6);
-		expect(gramsOf(pt("- *2 colheres de sobremesa* de mel"), W)).toBeCloseTo(28.4, 6);
-		expect(gramsOf(pt("- *1 chávena* de farinha"), W)).toBeCloseTo(127.2, 6);
-		expect(gramsOf(en("- 2 tbsp butter"), W)).toBeCloseTo(28.8, 6);
-		expect(gramsOf(en("- 1 tsp salt"), W)).toBeCloseTo(6, 6);
-		expect(gramsOf(en("- 1 cup rice"), W)).toBeCloseTo(204, 6);
-		expect(gramsOf(pt("- *2 c. café* de sal"), W)).toBeCloseTo(6, 6);
-		expect(gramsOf(pt("- *1 colher de café* de açúcar"), W)).toBeCloseTo(2.125, 6);
+		expect(gramsOf(pt("- *2 c. sopa* de azeite"), W)).toBeCloseTo(30 * d("azeite"), 6);
+		expect(gramsOf(pt("- *1 colher de chá* de sal"), W)).toBeCloseTo(5 * d("sal"), 6);
+		expect(gramsOf(pt("- *2 colheres de sobremesa* de mel"), W)).toBeCloseTo(20 * d("mel"), 6);
+		expect(gramsOf(pt("- *1 chávena* de farinha"), W)).toBeCloseTo(240 * d("farinha"), 6);
+		expect(gramsOf(en("- 2 tbsp butter"), W)).toBeCloseTo(30 * d("butter"), 6);
+		expect(gramsOf(en("- 1 tsp salt"), W)).toBeCloseTo(5 * d("salt"), 6);
+		expect(gramsOf(en("- 1 cup rice"), W)).toBeCloseTo(185, 6);
+		expect(gramsOf(pt("- *2 c. café* de sal"), W)).toBeCloseTo(5 * d("sal"), 6);
+		expect(gramsOf(pt("- *1 colher de café* de açúcar"), W)).toBeCloseTo(2.5 * d("açúcar"), 6);
 	});
 
 	it("knows the US volumes with the parser's spellings", () => {
 		const cases: [string, string, number][] = [
-			["- 1 fl oz milk", "fl oz", 29.5735 * 1.03],
-			["- 1 fluid ounce water", "fl oz", 29.5735],
-			["- 1 pint milk", "pt", 473.176 * 1.03],
-			["- 1 quart water", "qt", 946.353],
-			["- 1 gallon water", "gal", 3785.41],
+			["- 1 fl oz milk", "fl oz", VOLUME_ML["fl oz"]! * d("milk")],
+			["- 1 fluid ounce water", "fl oz", VOLUME_ML["fl oz"]!],
+			["- 1 pint milk", "pt", VOLUME_ML.pt! * d("milk")],
+			["- 1 quart water", "qt", VOLUME_ML.qt!],
+			["- 1 gallon water", "gal", VOLUME_ML.gal!],
 		];
 		for (const [line, unit, grams] of cases) {
 			const p = en(line);
@@ -98,7 +102,7 @@ describe("gramsOf", () => {
 		const weights = [...user, ...W];
 		expect(gramsOf(pt("- *2* ovos"), weights)).toBe(120);
 		expect(gramsOf(pt("- *2 c. sopa* de farinha"), weights)).toBe(16);
-		expect(gramsOf(pt("- *1 chávena* de farinha"), weights)).toBeCloseTo(127.2, 6);
+		expect(gramsOf(pt("- *1 chávena* de farinha"), weights)).toBeCloseTo(240 * d("farinha"), 6);
 		expect(gramsOf(pt("- *1 dl* de natas"), weights)).toBeCloseTo(101, 6);
 	});
 
@@ -115,16 +119,16 @@ describe("BUILTIN_GRAM_WEIGHTS", () => {
 		["- *1 dente* de alho", 5],
 		["- *1* cebola", 150],
 		["- *2* cebolas", 300],
-		["- *1 c. sopa* de azeite", 13.8],
-		["- *1 c. sopa* de óleo", 13.8],
-		["- *1 dl* de leite", 103],
+		["- *1 c. sopa* de azeite", 15 * d("azeite")],
+		["- *1 c. sopa* de óleo", 15 * d("óleo")],
+		["- *1 dl* de leite", 100 * d("leite")],
 		["- *1 dl* de água", 100],
-		["- *1 c. sopa* de açúcar", 12.75],
-		["- *1 dl* de farinha", 53],
-		["- *1 dl* de arroz", 85],
-		["- *1 c. sopa* de manteiga", 14.4],
-		["- *1 c. chá* de sal", 6],
-		["- *1 c. sopa* de mel", 21.3],
+		["- *1 c. sopa* de açúcar", 15 * d("açúcar")],
+		["- *1 dl* de farinha", 100 * d("farinha")],
+		["- *1 dl* de arroz", 100 * d("arroz")],
+		["- *1 c. sopa* de manteiga", 15 * d("manteiga")],
+		["- *1 c. chá* de sal", 5 * d("sal")],
+		["- *1 c. sopa* de mel", 15 * d("mel")],
 		["- *1* limão", 100],
 		["- *2* limões", 200],
 		["- *1* tomate", 120],
@@ -142,16 +146,16 @@ describe("BUILTIN_GRAM_WEIGHTS", () => {
 		["- 1 garlic clove", 5],
 		["- 1 onion", 150],
 		["- 2 onions", 300],
-		["- 1 tbsp olive oil", 13.8],
-		["- 1 tbsp oil", 13.8],
-		["- 1 cup milk", 247.2],
-		["- 1 cup water", 240],
-		["- 1 tbsp sugar", 12.75],
-		["- 1 cup flour", 127.2],
-		["- 1 cup rice", 204],
-		["- 1 tbsp butter", 14.4],
-		["- 1 tsp salt", 6],
-		["- 1 tbsp honey", 21.3],
+		["- 1 tbsp olive oil", 15 * d("olive oil")],
+		["- 1 tbsp oil", 15 * d("oil")],
+		["- 1 cup milk", 244],
+		["- 1 cup water", VOLUME_ML.cup!],
+		["- 1 tbsp sugar", 15 * d("sugar")],
+		["- 1 cup flour", 125],
+		["- 1 cup rice", 185],
+		["- 1 tbsp butter", 15 * d("butter")],
+		["- 1 tsp salt", 5 * d("salt")],
+		["- 1 tbsp honey", 15 * d("honey")],
 		["- 1 lemon", 100],
 		["- 2 lemons", 200],
 		["- 1 tomato", 120],
@@ -175,7 +179,7 @@ describe("BUILTIN_GRAM_WEIGHTS", () => {
 		const settings = { ...DEFAULT_SETTINGS, ingredientsHeading: "Ingredientes", recipeLocale: "pt-PT" };
 		const lines = parseRecipeFile("Receitas/Teste.md", note, settings);
 		expect(lines.map((l) => [l.name, l.unit])).toEqual([["ovos", ""], ["alho", "dente"], ["azeite", "c. sopa"]]);
-		expect(lines.map((l) => gramsOf(l, W))).toEqual([110, 10, expect.closeTo(13.8, 6)]);
+		expect(lines.map((l) => gramsOf(l, W))).toEqual([110, 10, expect.closeTo(15 * d("azeite"), 6)]);
 	});
 
 	it("has every builtin entry with a positive weight and no duplicate key and unit", () => {

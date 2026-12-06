@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { RecipeView } from '#lib/recipe-types.ts';
+	import { displayTemperatures } from '@dishdown/core';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { durationSpansToButtons } from '#lib/client/duration-buttons.ts';
 	import { stepNumberStart } from '#lib/client/step-numbers.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
@@ -10,7 +12,12 @@
 	 */
 	let { recipe, hasMethod }: { recipe: RecipeView; hasMethod: boolean } = $props();
 
-	const methodHtml = $derived(durationSpansToButtons(recipe.methodHtml, t().recipe.startTimerFor));
+	// Temperatures follow the device's units (#130); durations become buttons.
+	function shown(html: string): string {
+		return durationSpansToButtons(displayTemperatures(html, currentUnits(), recipe.locale), t().recipe.startTimerFor);
+	}
+
+	const methodHtml = $derived(shown(recipe.methodHtml));
 </script>
 
 {#if hasMethod}
@@ -24,7 +31,7 @@
 			{#if group.steps.length > 0}
 				<ol class="steps" start={stepNumberStart(recipe.instructionGroups, gi)}>
 					{#each group.steps as step, si (si)}
-						<li class="prose">{@html durationSpansToButtons(step.html, t().recipe.startTimerFor)}</li>
+						<li class="prose">{@html shown(step.html)}</li>
 					{/each}
 				</ol>
 			{/if}
@@ -37,7 +44,7 @@
 		{#if section.heading}
 			{#if section.level <= 2}<h2>{section.heading}</h2>{:else}<h3>{section.heading}</h3>{/if}
 		{/if}
-		<div class="prose">{@html durationSpansToButtons(section.html, t().recipe.startTimerFor)}</div>
+		<div class="prose">{@html shown(section.html)}</div>
 	</section>
 {/each}
 

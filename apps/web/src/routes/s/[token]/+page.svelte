@@ -14,5 +14,5 @@
 
 <!-- The public page of a share link: the recipe, with scaling and timers, and nothing else. -->
 {#key recipe.slug}
-	<RecipeDetail {recipe} onList={null} shared />
+	<RecipeDetail {recipe} onList={null} densities={data.densities} shared />
 {/key}

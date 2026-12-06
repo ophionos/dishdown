@@ -1,5 +1,7 @@
 <script lang="ts">
+	import type { Density } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import type { ListRecipe } from '#lib/grocery-types.ts';
 	import { checkedKey, readIdSet, writeIdSet } from '#lib/client/session-store.ts';
 	import { scaledLineParts } from '#lib/client/scale.ts';
@@ -12,7 +14,8 @@
 		scale,
 		effective,
 		onList,
-		shared
+		shared,
+		densities
 	}: {
 		recipe: RecipeView;
 		/** The reader's scale, without the note's multiplier. */
@@ -22,6 +25,8 @@
 		onList: ListRecipe | null;
 		/** The public page of a share link: no list action. */
 		shared: boolean;
+		/** The density of each ingredient name that has one (#130). */
+		densities: Record<string, Density>;
 	} = $props();
 
 	// --- Ingredient checkboxes (sessionStorage, restored after mount) ---------
@@ -55,7 +60,7 @@
 	</div>
 	{#if !shared}
 		<div class="list-action" lang={currentLanguage()}>
-			<AddToList {recipe} {scale} {onList} />
+			<AddToList {recipe} {scale} {onList} {densities} />
 		</div>
 	{/if}
 	{#each recipe.ingredientGroups as group, gi (gi)}
@@ -64,7 +69,10 @@
 			<ul class="ingredient-list">
 				{#each group.lines as line, li (li)}
 					{@const id = `${gi}-${li}`}
-					{@const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale)}
+					{@const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale, {
+						system: currentUnits(),
+						density: line.parsed ? (densities[line.parsed.name] ?? null) : null
+					})}
 					<li class:checked={checked[id]}>
 						<label>
 							<input

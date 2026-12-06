@@ -13,6 +13,7 @@ const list: GroceryListData = {
 	plan: { meals: 3, from: '2026-11-09', to: '2026-11-11' },
 	recipeSlugs: {},
 	aisles: [],
+	densities: {},
 	revision: 1
 };
 

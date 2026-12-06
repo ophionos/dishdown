@@ -53,6 +53,8 @@ export const ERROR_CODES = [
 	// Access tokens (the calendar feed, the API).
 	'tooManyTokens',
 	'tokenGone',
+	// The trash (#129).
+	'trashEntryGone',
 	// Nutrition estimates (#44). `source` is a table id, `id` a food id of that table.
 	'nutritionSourceUnknown',
 	'nutritionFoodUnknown',

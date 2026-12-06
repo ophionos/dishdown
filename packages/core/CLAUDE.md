@@ -19,6 +19,7 @@ change its behaviour. The plugin repository is read-only.
 | `src/grocery/` | `consolidateGrocery`, `categorize`, `staples.ts`, `pantry.ts` (#33), `recipe-refs.ts` (`expandRecipeRefs`, #36) | pt-PT names and keywords in `category-dictionary-pt.ts` |
 | `src/timer/`, `src/gallery/` | Duration and gallery maths for the client | |
 | `src/nutrition/` | Food tables, the converter's readers, `grams.ts`, `match.ts`, `estimate.ts` (#44) | See "Nutrition" below |
+| `src/units/` | Unit sizes, the density table, `convertQuantity`, `displayAmount`, `displayTemperatures` (#130) | See "Units" below |
 | `src/plan/` | `plan-dates.ts`, `time-window.ts` (`fitTimeWindow`, `mealFactor`, `mealPortions`) | |
 | `src/note-write/` | `setFrontmatterKeys` | |
 | `src/cook-history/` | Cook history entries in frontmatter | |
@@ -56,13 +57,30 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
   water, "q.b."); it throws for an unknown locale. Only the "Add to list" dialog uses it.
   It is not the pantry.
 - `pantry.ts` (#33): reads the household's `pantry.md` (`parsePantry`), matches it against
-  list items (`applyPantry`, by the name part of the key; metric units convert within
-  mass and volume), and edits it as text (`appendPantryLine`, `removePantryLine`:
-  fence-aware, line endings kept, only the one line changes).
+  list items (`applyPantry`, by the name part of the key; units convert with
+  `convertQuantity`, and its required 4th argument is the household's gram weights),
+  and edits it as text (`appendPantryLine`, `removePantryLine`: fence-aware, line
+  endings kept, only the one line changes).
 - `aisles.ts` (#137): `parseAisles`, `aisleOverrideFor`, `setItemAisle` (composes the
   pantry's line edits). Matching is `sameItemName` in `category-match.ts`: whole name,
   each word's plural folded with the dictionary's `wordPattern`, tried both ways.
   `consolidateGrocery` takes `aisles` in its options.
+
+## Units
+
+The rules are in `docs/architecture.md` "Units".
+
+- `measures.ts`: `MASS_G`, `VOLUME_ML`, `measureOf`. `grams.ts` and the pantry read these;
+  do not add a second unit table.
+- `densities.ts`: `DENSITIES` (grams per US cup, USDA SR Legacy, NDB number in `source`),
+  `densityOf(name, overrides)`, `foodKey`. Each key has a test that parses a real line in
+  its locale; a key the parser cannot give (a qualifier such as "ralado" is dropped) is
+  left out.
+- `convert.ts`: `convertQuantity`, `displayAmount` (null means "as written"),
+  `displayTemperatures`, `parseUnitSystem`. The formatters (`scaledAmountText`,
+  `formatScaledIngredient`, `formatGroceryAmount`) take an optional `units`.
+- The browser imports `convert.ts` and `measures.ts`; `densities.ts` pulls in the parser's
+  key cleaning, so the server computes densities.
 
 ## Nutrition
 
@@ -77,11 +95,12 @@ The rules are in `docs/architecture.md` "Nutrition estimates".
 - `convert.ts`, `csv.ts`, `xlsx.ts`: whole tables for `scripts/nutrition-convert.mjs`.
   Node runs these files by type stripping, so every import in `nutrition/` has a `.ts`
   extension, and the converter's files import nothing outside the folder.
-- `grams.ts`: `gramsOf` (mass direct; volume needs a `ml` weight; a count needs a weight
-  for its unit; a weight for the exact unit wins; `dúzia`/`dozen` is 12 pieces; `copo`
-  is never converted) and `BUILTIN_GRAM_WEIGHTS`. Keys are
-  the name part of the grocery key, and the parser keeps plurals, so both forms are
-  listed. Each builtin key has a test that parses a real line.
+- `grams.ts`: `gramsOf` (mass direct, sizes from `units/measures.ts`; volume needs a `ml`
+  weight; a count needs a weight for its unit; a weight for the exact unit wins;
+  `dúzia`/`dozen` is 12 pieces; `copo` is never converted) and `BUILTIN_GRAM_WEIGHTS`,
+  which takes its densities from `units/densities.ts`. Keys are the name part of the
+  grocery key, and the parser keeps plurals, so both forms are listed. Each builtin key
+  has a test that parses a real line.
 - `match.ts`: `nutritionCandidates` (word starts, no accents; a plural query word also
   tries its singular, "ovos" → "ovo", "limões" → "limão"; start of name, then raw,
   then fewer extra words, where cru/crua/crus/cruas/raw are not extra words). `estimate.ts`: `estimateNutrition`; `match` gets the name part of

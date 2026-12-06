@@ -16,6 +16,8 @@
 </script>
 
 <script lang="ts">
+	import { displayTemperatures } from '@dishdown/core';
+	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { durationSpansToButtons } from '#lib/client/duration-buttons.ts';
 	import { readCookStep, writeCookStep } from '#lib/client/session-store.ts';
 	import { ingredientsForStep, stepText } from '#lib/client/step-ingredients.ts';
@@ -101,7 +103,7 @@
 				<h2 class="step-title">{t().recipe.stepOf(step.number, steps.length)}</h2>
 				{#if step.heading}<p class="step-group" lang={locale}>{step.heading}</p>{/if}
 			</div>
-			<div class="step-text" lang={locale}>{@html durationSpansToButtons(step.html, t().recipe.startTimerFor)}</div>
+			<div class="step-text" lang={locale}>{@html durationSpansToButtons(displayTemperatures(step.html, currentUnits(), locale), t().recipe.startTimerFor)}</div>
 
 			{#if matched.length > 0}
 				<div class="step-ingredients">

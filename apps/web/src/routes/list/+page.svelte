@@ -426,6 +426,7 @@
 				locale={list.locale}
 				recipeSlugs={list.recipeSlugs}
 				aisles={list.aisles ?? []}
+				densities={list.densities ?? {}}
 				onchecked={setChecked}
 				{run}
 			/>
@@ -435,6 +436,7 @@
 			<ListPantry
 				items={inPantry}
 				locale={list.locale}
+				densities={list.densities ?? {}}
 				ask={pantryAsk}
 				oncancelask={() => (pantryAsk = null)}
 				onremove={removeFromPantry}
