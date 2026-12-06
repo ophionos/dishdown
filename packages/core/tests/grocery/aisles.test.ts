@@ -149,7 +149,7 @@ describe("arrangeAisles (#145)", () => {
 
 	it("moves whole sections, adds empty headings, sets the key; item lines keep their bytes", () => {
 		const out = arrangeAisles(SRC, ["Frio", "Padaria", "Mercado", "Outros"], "pt-PT", "Corredores");
-		expect(out).toBe(["---", "aisleOrder: arranged", "---", "# Corredores", "", "## Frio", "- Natas", "## Padaria", "## Mercado", "- Cebolas", "", ""].join("\n"));
+		expect(out).toBe(["---", "aisleOrder: arranged", "---", "# Corredores", "", "## Frio", "- Natas", "", "## Padaria", "", "## Mercado", "- Cebolas", ""].join("\n"));
 		const note = parseAisles(out, PT);
 		expect(note.arranged).toBe(true);
 		expect(note.overrides.map((o) => [o.aisle, o.name])).toEqual([
@@ -176,6 +176,23 @@ describe("arrangeAisles (#145)", () => {
 		const fenced = "## Mercado\n```\n## Frio\n```\n## Talho\n";
 		expect(arrangeAisles(fenced, ["Talho", "Mercado"], "pt-PT", "C")).toBe("---\naisleOrder: arranged\n---\n## Talho\n## Mercado\n```\n## Frio\n```\n");
 		expect(() => arrangeAisles("## Mercado\n```\n", ["Mercado"], "pt-PT", "C")).toThrow(PantryWriteError);
+	});
+
+	it("keeps a blank line between sections when the note has them (#168)", () => {
+		const src = "## Peixaria\n- Cebola\n\n## Talho\n- Bacalhau\n";
+		const out = arrangeAisles(src, ["Talho", "Peixaria"], "pt-PT", "C");
+		expect(out).toBe("---\naisleOrder: arranged\n---\n## Talho\n- Bacalhau\n\n## Peixaria\n- Cebola\n");
+		const crlf = src.replace(/\n/g, "\r\n");
+		expect(arrangeAisles(crlf, ["Talho", "Peixaria"], "pt-PT", "C")).toBe(
+			"---\r\naisleOrder: arranged\r\n---\r\n## Talho\r\n- Bacalhau\r\n\r\n## Peixaria\r\n- Cebola\r\n",
+		);
+		// A new empty heading in such a note is separated too.
+		const added = arrangeAisles(src, ["Talho", "Padaria", "Peixaria"], "pt-PT", "C");
+		expect(added).toBe("---\naisleOrder: arranged\n---\n## Talho\n- Bacalhau\n\n## Padaria\n\n## Peixaria\n- Cebola\n");
+		// A note without blank lines between sections gets none.
+		expect(arrangeAisles("## Peixaria\n- Cebola\n## Talho\n- Bacalhau\n", ["Talho"], "pt-PT", "C")).toBe(
+			"---\naisleOrder: arranged\n---\n## Talho\n- Bacalhau\n## Peixaria\n- Cebola\n",
+		);
 	});
 
 	it("writes nothing when already arranged in that order", () => {
