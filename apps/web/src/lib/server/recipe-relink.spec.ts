@@ -63,6 +63,27 @@ describe('RecipeRelinker', () => {
 		expect(sopaEntry().recipe?.path).toBe('Sopa nova.md');
 	});
 
+	it('notifies the list and plan pages when a sync changes a note they refer to (#173)', async () => {
+		const revisions: number[] = [];
+		app.grocery.subscribe((r) => revisions.push(r));
+		// A note that nothing refers to: no notice.
+		await appendFile(file('Arroz de tomate com ovo.md'), '\r\nMais uma nota.\r\n');
+		await app.index.sync();
+		expect(revisions).toHaveLength(0);
+		// The planned note, changed in place (a new title, for example): one notice.
+		await appendFile(file('Sopa de legumes.md'), '\r\nMais uma nota.\r\n');
+		await app.index.sync();
+		expect(revisions).toHaveLength(1);
+		// The planned note, removed: one notice.
+		await rename(file('Sopa de legumes.md'), join(dir, 'away.md'));
+		await app.index.sync();
+		expect(revisions).toHaveLength(2);
+		// Back under its old name: the sync adds a note that is referred to.
+		await rename(join(dir, 'away.md'), file('Sopa de legumes.md'));
+		await app.index.sync();
+		expect(revisions).toHaveLength(3);
+	});
+
 	it('does not follow a note that was also edited, or one with a copy', async () => {
 		await rename(file('Sopa de legumes.md'), file('Sopa 1.md'));
 		await copyFile(file('Sopa 1.md'), file('Sopa 2.md'));
