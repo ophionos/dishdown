@@ -355,9 +355,9 @@ function apiMealOf(plan: PlanStore, id: number, date: string, origin: string): A
 
 const MEAL_GONE_MESSAGE = 'No meal in the plan has this id.';
 
-function applyPlan(plan: PlanStore, op: PlanOp, userId: string | null): { entryId: number | null } {
+function applyPlan(plan: PlanStore, op: PlanOp, userId: string | null, options: { redomPortions?: number } = {}): { entryId: number | null } {
 	try {
-		return plan.apply(op, userId);
+		return plan.apply(op, userId, options);
 	} catch (e) {
 		if (e instanceof PlanOpError) throw new ApiError(e.status, e.code === 'mealGone' ? MEAL_GONE_MESSAGE : e.message);
 		throw e;
@@ -425,10 +425,10 @@ export function apiAddMeal(plan: PlanStore, input: unknown, userId: string | nul
 
 	const op: Extract<PlanOp, { op: 'addEntry' }> = { op: 'addEntry', date, mealTypeId, slug, label, scale };
 	if (requestId !== undefined) op.requestId = requestId;
-	const { entryId } = applyPlan(plan, op, userId);
+	// The meal and its Redom portions in one transaction (#169): a failure adds nothing.
+	const { entryId } = applyPlan(plan, op, userId, redom === null ? {} : { redomPortions: redom });
 	// A replay of a request id added nothing.
 	if (entryId === null) return { meal: null };
-	if (redom !== null) applyPlan(plan, { op: 'setRedom', id: entryId, portions: redom }, userId);
 	return { meal: apiMealOf(plan, entryId, date, origin) };
 }
 
