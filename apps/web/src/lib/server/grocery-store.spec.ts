@@ -83,6 +83,45 @@ describe('GroceryStore: recipes', () => {
 	});
 });
 
+describe('GroceryStore: the kept list (#170)', () => {
+	it('answers the same frozen list until something changes', () => {
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) });
+		const first = app.grocery.list();
+		expect(app.grocery.list()).toBe(first);
+		expect(Object.isFrozen(first)).toBe(true);
+
+		const after = apply({ op: 'check', key: CEBOLA, checked: true });
+		expect(after).not.toBe(first);
+		expect(item(after, CEBOLA)?.checked).toBe(true);
+		expect(item(first, CEBOLA)?.checked).toBe(false);
+	});
+
+	it('builds the list again when the Pantry feature changes', () => {
+		const before = app.grocery.list();
+		app.features.set('pantry', false);
+		expect(app.grocery.list()).not.toBe(before);
+	});
+
+	it('gives the recipe page the same entry as the list, from the recipe rows only', () => {
+		const path = app.index.bySlug(ARROZ)!.path;
+		expect(app.grocery.recipeOnList(path)).toBeNull();
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 2, keys: allKeys(ARROZ) });
+		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
+		const entry = app.grocery.list().recipes.find((r) => r.path === path);
+		expect(entry).toBeDefined();
+		expect(app.grocery.recipeOnList(path)).toEqual(entry);
+	});
+
+	it('shows the new dates of a planned meal on the list after a move', () => {
+		const mealTypeId = app.plan.mealTypes()[0]!.id;
+		const { entryId } = app.plan.apply({ op: 'addEntry', date: '2026-11-09', mealTypeId, slug: ARROZ, label: null, scale: 1 }, null);
+		app.plan.apply({ op: 'addToList', from: '2026-11-09', to: '2026-11-09' }, null);
+		expect(app.grocery.list().plan).toEqual({ meals: 1, from: '2026-11-09', to: '2026-11-09' });
+		app.plan.apply({ op: 'moveEntry', id: entryId!, date: '2026-11-11', mealTypeId }, null);
+		expect(app.grocery.list().plan).toEqual({ meals: 1, from: '2026-11-11', to: '2026-11-11' });
+	});
+});
+
 describe('GroceryStore: manual items and checks', () => {
 	it('parses a manual item with the locale and merges it with a recipe line', () => {
 		apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: allKeys(SOPA) });
