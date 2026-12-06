@@ -15,6 +15,7 @@
 import { findHeadingIndex } from "../parser/recipe-heading-search";
 import { findRecipeMdIngredients } from "../parser/recipemd-sections";
 import { markFencedLines } from "../parser/code-fence";
+import { notesHeadingWords } from "../parser/locales";
 import { splitBodyAroundIngredients } from "../parser/recipe-ingredient-groups";
 import { RECIPEMD_SECTION_LEVEL } from "../parser/recipe-instruction-groups";
 
@@ -75,6 +76,25 @@ export function locateSection(
 	return { headingIdx: index, start: index + 1, level, end: sectionEnd(lines, index + 1, level, fenced), unsafe };
 }
 
+/**
+ * Dishdown (#185): the notes section under the configured word or any locale's word
+ * ("Notes", "Notas"), case-insensitive, so a note keeps its notes whatever language
+ * wrote them. With two such headings, the first one in the note is the section.
+ */
+function locateNotes(lines: string[], configured: string, fenced: readonly boolean[]): SectionSpan | null {
+	let first: SectionSpan | null = null;
+	const words = [configured, ...notesHeadingWords()];
+	const seen = new Set<string>();
+	for (const word of words) {
+		const key = word.trim().toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const span = locateSection(lines, word, fenced, false);
+		if (span && (!first || span.headingIdx < first.headingIdx)) first = span;
+	}
+	return first;
+}
+
 function firstBreaks(lines: string[], fenced: readonly boolean[]): number[] {
 	const breaks: number[] = [];
 	for (let i = 0; i < lines.length && breaks.length < 2; i++) {
@@ -86,7 +106,7 @@ function firstBreaks(lines: string[], fenced: readonly boolean[]): number[] {
 /** Every section of the body. `lines` is `body.split("\n")` of an LF body. */
 export function locateSections(lines: string[], headings: SectionHeadings): NoteSections {
 	const fenced = markFencedLines(lines);
-	const notes = locateSection(lines, headings.notes, fenced, false);
+	const notes = locateNotes(lines, headings.notes, fenced);
 	const body = lines.join("\n");
 	const reader = splitBodyAroundIngredients(body, headings.ingredients);
 	if (!reader.isRecipeMd) {

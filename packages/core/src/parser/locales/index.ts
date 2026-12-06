@@ -24,6 +24,21 @@ export function getLocale(id: string): RecipeLocale | null {
 	return LOCALES.find((l) => l.id === id) ?? null;
 }
 
+/** Dishdown (#185): the notes heading word of the English base. */
+export const BASE_NOTES_HEADING = "Notes";
+
+/** The notes heading word the app writes in a locale: its own, else the English base. */
+export function notesHeadingFor(id: string): string {
+	return getLocale(id)?.notesHeading ?? BASE_NOTES_HEADING;
+}
+
+/** Every locale's notes heading word, English first. The editor reads all of them. */
+export function notesHeadingWords(): string[] {
+	const words = [BASE_NOTES_HEADING];
+	for (const l of LOCALES) if (l.notesHeading && !words.includes(l.notesHeading)) words.push(l.notesHeading);
+	return words;
+}
+
 /** Every registered locale, so the contract test can check all of them at once. */
 export function allLocales(): readonly RecipeLocale[] {
 	return LOCALES;

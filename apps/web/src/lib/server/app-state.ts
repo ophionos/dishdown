@@ -15,7 +15,7 @@
 import type { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, ingredientParserOptions, type GramWeight, type RecipeBoxSettings } from '@dishdown/core';
+import { DEFAULT_SETTINGS, ingredientParserOptions, notesHeadingFor, type GramWeight, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
 import { CookHistoryStore } from './cook-history-store.ts';
@@ -114,7 +114,8 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	// A bad auth setting stops the server before it does anything else.
 	const auth = new Authenticator(parseAuthConfig(options.env ?? process.env));
 	if (auth.mode !== 'none') log.info(`Auth mode: ${auth.mode}.`);
-	const settings: RecipeBoxSettings = { ...DEFAULT_SETTINGS, recipeLocale: config.locale };
+	// New notes sections take the locale's word: "## Notas" in pt-PT (#185).
+	const settings: RecipeBoxSettings = { ...DEFAULT_SETTINGS, recipeLocale: config.locale, notesHeading: notesHeadingFor(config.locale) };
 
 	if (!existsSync(config.recipesDir)) {
 		log.warn(`No recipes folder at ${config.recipesDir}. The index is empty. Set DISHDOWN_DATA_DIR to the folder that holds recipes/.`);

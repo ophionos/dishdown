@@ -183,6 +183,11 @@ optional description
 - The built-in templates write only the body; core `buildRecipeNote` writes the
   frontmatter through `setFrontmatterKeys`, in the order above, and leaves out every
   key without a value. A custom template is written as it is.
+- The notes heading is the locale's word (#185): `## Notas` in pt-PT, `## Notes` in en
+  (`notesHeading` in the locale table, core `notesHeadingFor`). New notes, imports and the
+  edit form write it. The edit form reads a notes section under any locale's word, case
+  insensitive (`notesHeadingWords`), so a note in the other language keeps its notes; with
+  two such headings, the first one is the section. There is no setting for the word.
 - Sub-group headings inside a RecipeMD body are `###`. A level-2 heading ends the method.
   This differs from the RecipeMD spec, which has no notes section and treats everything
   after the second divider as instructions.
