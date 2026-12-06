@@ -82,7 +82,15 @@ export interface UnitAmount {
  * and volume. An amount without a quantity adds nothing and keeps no unit.
  */
 export function addAmounts(a: UnitAmount, b: UnitAmount): UnitAmount {
-	if (a.unit.toLowerCase() === b.unit.toLowerCase()) return { quantity: sumQuantities(a.quantity, b.quantity), unit: a.unit };
+	if (a.unit.toLowerCase() === b.unit.toLowerCase()) {
+		const quantity = sumQuantities(a.quantity, b.quantity);
+		// A sum in grams or millilitres shows as a mixed sum does, kg or l from 1000 (#167).
+		const base = a.unit.toLowerCase();
+		if (quantity !== null && quantity >= 1000 && (base === "g" || base === "ml")) {
+			return { quantity: roundQuantity(quantity / 1000), unit: base === "g" ? "kg" : "l" };
+		}
+		return { quantity, unit: a.unit };
+	}
 	if (a.quantity === null) return b.quantity === null ? a : b;
 	if (b.quantity === null) return a;
 	const base = mergeUnit(a.unit);
