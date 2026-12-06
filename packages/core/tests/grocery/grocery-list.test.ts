@@ -1,6 +1,7 @@
 // Dishdown tests for the shopping list derived from contribution rows.
 import { describe, it, expect } from "vitest";
 import {
+	addAmounts,
 	consolidateGrocery,
 	formatGroceryAmount,
 	groupGroceryItems,
@@ -11,7 +12,7 @@ import {
 } from "../../src/grocery/grocery-list";
 import { exportGroceryList } from "../../src/grocery/export-render";
 import { ingredientParserOptions, parseIngredientLine } from "../../src/parser/ingredient-parse";
-import { ingredientKey } from "../../src/parser/ingredient-clean";
+import { currentItemKey, ingredientKey } from "../../src/parser/ingredient-clean";
 import { stripFrontmatter } from "../../src/parser/recipe-frontmatter-strip";
 import { splitBodyAroundIngredients } from "../../src/parser/recipe-ingredient-groups";
 import { DEFAULT_SETTINGS } from "../../src/settings/settings-defaults";
@@ -165,6 +166,79 @@ describe("consolidateGrocery", () => {
 		expect(item!.checkedBy).toBe("ana@example.org");
 		const unchecked = new Map([[r.key, { checked: false, by: "ana@example.org" }]]);
 		expect(consolidateGrocery([r], unchecked, { locale: "pt-PT" })[0]!.checkedBy).toBeNull();
+	});
+});
+
+describe("one item in any unit of its mass or volume (#130)", () => {
+	it("gives every mass one key and every volume but the spoons another", () => {
+		expect(ingredientKey("arroz", "kg")).toBe(ingredientKey("arroz", "g"));
+		expect(ingredientKey("arroz", "lb")).toBe("arroz|g");
+		expect(ingredientKey("leite", "cup")).toBe(ingredientKey("leite", "ml"));
+		expect(ingredientKey("leite", "chávena")).toBe("leite|ml");
+		expect(ingredientKey("leite", "l")).toBe("leite|ml");
+		expect(ingredientKey("azeite", "c. sopa")).toBe("azeite|c. sopa");
+		expect(ingredientKey("azeite", "tbsp")).toBe("azeite|tbsp");
+		expect(ingredientKey("vinho", "copo")).toBe("vinho|copo");
+		expect(ingredientKey("ovos", "")).toBe("ovos|");
+		expect(ingredientKey("Alho", "Dentes")).toBe("alho|dentes");
+	});
+
+	it("turns a key written before into the key of today, and keeps a key of today", () => {
+		expect(currentItemKey("arroz|kg")).toBe("arroz|g");
+		expect(currentItemKey("leite|fl oz")).toBe("leite|ml");
+		expect(currentItemKey("arroz|g")).toBe("arroz|g");
+		expect(currentItemKey("azeite|c. sopa")).toBe("azeite|c. sopa");
+		expect(currentItemKey("ovos|")).toBe("ovos|");
+		expect(currentItemKey("molho a|b|kg")).toBe("molho a|b|g");
+	});
+
+	it("adds in one unit as written, and two units in grams or millilitres", () => {
+		expect(addAmounts({ quantity: 300, unit: "g" }, { quantity: 900, unit: "g" })).toEqual({ quantity: 1200, unit: "g" });
+		expect(addAmounts({ quantity: 1, unit: "kg" }, { quantity: 200, unit: "g" })).toEqual({ quantity: 1.2, unit: "kg" });
+		expect(addAmounts({ quantity: 200, unit: "g" }, { quantity: 0.5, unit: "kg" })).toEqual({ quantity: 700, unit: "g" });
+		expect(addAmounts({ quantity: 1, unit: "cup" }, { quantity: 100, unit: "ml" })).toEqual({ quantity: 336.588, unit: "ml" });
+		expect(addAmounts({ quantity: 1, unit: "l" }, { quantity: 2, unit: "dl" })).toEqual({ quantity: 1.2, unit: "l" });
+		expect(addAmounts({ quantity: 1, unit: "lb" }, { quantity: 1, unit: "oz" })).toEqual({ quantity: 481.942, unit: "g" });
+	});
+
+	it("keeps the unit of the amount that has a quantity", () => {
+		expect(addAmounts({ quantity: null, unit: "kg" }, { quantity: 200, unit: "g" })).toEqual({ quantity: 200, unit: "g" });
+		expect(addAmounts({ quantity: 200, unit: "g" }, { quantity: null, unit: "kg" })).toEqual({ quantity: 200, unit: "g" });
+		expect(addAmounts({ quantity: null, unit: "Kg" }, { quantity: null, unit: "kg" })).toEqual({ quantity: null, unit: "Kg" });
+	});
+
+	it("merges a manual kilogram with a recipe's grams, and shows each source in the item's unit", () => {
+		const items = consolidateGrocery(
+			[row("arroz", "kg", 1), row("arroz", "g", 250, recipe("Arroz de pato")), row("arroz", "kg", 0.5, recipe("Risotto"))],
+			NO_CHECKS,
+			PT_LIST,
+		);
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ key: "arroz|g", quantity: 1.75, unit: "kg" });
+		expect(items[0]!.sources.map((s) => s.quantity)).toEqual([1, 0.25, 0.5]);
+	});
+
+	it("keeps an item in one unit as written", () => {
+		const items = consolidateGrocery([row("farinha", "g", 600), row("farinha", "g", 500)], NO_CHECKS, PT_LIST);
+		expect(items[0]).toMatchObject({ quantity: 1100, unit: "g" });
+	});
+
+	it("keeps spoons apart from millilitres", () => {
+		const items = consolidateGrocery([row("azeite", "c. sopa", 2), row("azeite", "ml", 100)], NO_CHECKS, PT_LIST);
+		expect(items.map((i) => `${i.quantity} ${i.unit}`).sort()).toEqual(["100 ml", "2 c. sopa"]);
+	});
+
+	const MIXED = "# Bolo\n\n---\n\n- *1 kg* farinha\n- *250 g* farinha\n- *1 chávena* leite\n- *100 ml* leite\n\n---\n\n1. Misturar.\n";
+
+	it("adds the units of one key within a recipe", () => {
+		const lines = recipeContributionLines(parsedLines(MIXED), 1, PT_LIST);
+		const byName = Object.fromEntries(lines.map((l) => [l.name, `${l.quantity} ${l.unit}`]));
+		expect(byName).toEqual({ farinha: "1.25 kg", leite: "340 ml" });
+	});
+
+	it("reads a CRLF recipe the same as LF", () => {
+		const lf = recipeContributionLines(parsedLines(MIXED), 1, PT_LIST);
+		expect(recipeContributionLines(parsedLines(MIXED.replace(/\n/g, "\r\n")), 1, PT_LIST)).toEqual(lf);
 	});
 });
 

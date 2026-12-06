@@ -21,6 +21,7 @@ import {
 	applyPantry,
 	categoryTable,
 	consolidateGrocery,
+	currentItemKey,
 	densityOf,
 	ingredientKey,
 	ingredientParserOptions,
@@ -325,7 +326,8 @@ export class GroceryStore {
 	 * Applies one operation. Throws ListOpError for a request it refuses.
 	 * Returns the id of an undo when a removal deleted rows, else null.
 	 */
-	apply(op: GroceryOp, userId: string | null): string | null {
+	apply(sent: GroceryOp, userId: string | null): string | null {
+		const op = withCurrentKeys(sent);
 		const now = new Date().toISOString();
 		let changed = false;
 		let snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } | null = null;
@@ -609,6 +611,16 @@ export class GroceryStore {
 		for (const id of entryIds) changes += Number(del.run(id).changes);
 		return changes > 0;
 	}
+}
+
+/**
+ * The op with the keys of today (#130). A page loaded before the update, or an
+ * op queued offline, can still send a key with the unit as written ("arroz|kg").
+ */
+function withCurrentKeys(op: GroceryOp): GroceryOp {
+	if ('key' in op) return { ...op, key: currentItemKey(op.key) };
+	if ((op.op === 'setRecipe' || op.op === 'removeChecked') && op.keys) return { ...op, keys: [...new Set(op.keys.map((k) => currentItemKey(k)))] };
+	return op;
 }
 
 /** The lines a recipe adds to the list; a recipe reference (#36) is expanded into the linked recipe's lines. */

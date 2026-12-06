@@ -232,6 +232,50 @@ describe('the database file', () => {
 	});
 });
 
+describe('GroceryStore: one item in any unit of its mass or volume (#130)', () => {
+	const ARROZ_G = ingredientKey('arroz', 'g');
+
+	it('merges a manual kilogram and grams into one item, in kilograms', () => {
+		apply({ op: 'add', text: '1 kg arroz' });
+		const list = apply({ op: 'add', text: '200 g arroz' });
+		expect(list.items.filter((i) => i.key === ARROZ_G)).toEqual([expect.objectContaining({ quantity: 1.2, unit: 'kg' })]);
+	});
+
+	it('accepts a key written before (an old page or a queued op)', () => {
+		apply({ op: 'add', text: '1 kg arroz' });
+		expect(item(apply({ op: 'check', key: 'arroz|kg', checked: true }), ARROZ_G)?.checked).toBe(true);
+		expect(item(apply({ op: 'remove', key: 'arroz|kg' }), ARROZ_G)).toBeUndefined();
+	});
+
+	it('migration 13 re-keys stored rows, and resets the check-offs of a changed key once', () => {
+		const db = new DatabaseSync(':memory:');
+		migrate(db, 12);
+		const add = db.prepare("INSERT INTO grocery_contribution (source_kind, key, name, unit, quantity, created_at) VALUES ('manual', ?, ?, ?, ?, 'x')");
+		add.run('arroz|kg', 'arroz', 'kg', 1);
+		add.run('arroz|g', 'arroz', 'g', 200);
+		add.run('leite|chávena', 'leite', 'chávena', 1);
+		add.run('leite|fl oz', 'leite', 'fl oz', 2);
+		add.run('azeite|c. sopa', 'azeite', 'c. sopa', 2);
+		add.run('ovos|', 'ovos', '', 6);
+		for (const key of ['arroz|kg', 'azeite|c. sopa', 'ovos|']) db.prepare("INSERT INTO grocery_check (key, checked_at) VALUES (?, 'x')").run(key);
+		db.prepare("INSERT INTO grocery_buy_anyway (key, set_at) VALUES ('leite|chávena', 'x')").run();
+		db.prepare("INSERT INTO grocery_shop (key, shop, set_at) VALUES ('leite|chávena', 'Mercado', 'x')").run();
+		migrate(db);
+		expect((db.prepare('SELECT key FROM grocery_contribution ORDER BY id').all() as { key: string }[]).map((r) => r.key)).toEqual([
+			'arroz|g',
+			'arroz|g',
+			'leite|ml',
+			'leite|ml',
+			'azeite|c. sopa',
+			'ovos|'
+		]);
+		expect((db.prepare('SELECT key FROM grocery_check ORDER BY key').all() as { key: string }[]).map((r) => r.key)).toEqual(['azeite|c. sopa', 'ovos|']);
+		expect(db.prepare('SELECT key FROM grocery_buy_anyway').all()).toEqual([]);
+		expect(db.prepare('SELECT key FROM grocery_shop').all()).toEqual([]);
+		db.close();
+	});
+});
+
 describe('parseListOp', () => {
 	it('accepts valid operations and normalises them', () => {
 		expect(parseListOp({ op: 'add', text: '  2 ovos ' })).toEqual({ op: 'add', text: '2 ovos' });

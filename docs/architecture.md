@@ -293,6 +293,14 @@ Issue #130. Core: `packages/core/src/units/`.
   `c. sopa`). A second measure in the target system is used as written. Temperatures in
   steps change between °C and °F (`displayTemperatures`); text that already gives the
   target scale stays.
+- **The list merges one item in any unit of its mass or volume.** The unit part of the
+  grocery key is `mergeUnit`: "g" for every mass unit, "ml" for every volume unit except
+  the spoons, else the unit. `addAmounts` keeps one unit as written; two units add up in
+  grams or millilitres (kilograms or litres from 1000), never with a density, and the
+  sources follow the item's unit. Migration 13 re-keyed the stored rows once, which reset
+  the check-offs, "buy anyway" rows and shop moves of those keys; `GroceryStore.apply`
+  reads a key from before (`currentItemKey`), so an old page or a queued op still works.
+  The rows keep the unit as written.
 - **Densities reach the browser per request**, keyed by ingredient name, beside the
   cached recipe view, because the household's weights can change.
 - The import still converts US measures to metric once (#37), with its own rounding and

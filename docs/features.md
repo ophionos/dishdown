@@ -235,6 +235,10 @@ The README has the short list. This page describes each part as it works today.
   A recipe whose note is gone stays plain text.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
+- Amounts of one ingredient in different units add up: "1 kg arroz" and "200 g arroz"
+  make "1.2 kg", and "1 cup" and "100 ml" of milk make one line in millilitres (each
+  device then shows it in its own units). Mass and volume never mix, and spoons stay a
+  line of their own. Amounts in one unit stay in that unit.
 - A recipe reference adds the linked recipe's ingredients, at the batches times the
   scale. The dialog marks those rows "from <recipe>". They belong to the recipe that has
   the reference, so removing that recipe removes them. References inside the linked

@@ -21,7 +21,8 @@ import type { ExpandedIngredient } from "./recipe-refs";
 import { formatQuantity } from "../parser/quantity-format";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
 import { unitForAmount } from "../parser/locales/unit-plurals";
-import { displayAmount } from "../units/convert";
+import { convertQuantity, displayAmount } from "../units/convert";
+import { mergeUnit } from "../units/measures";
 import type { AmountUnits } from "../recipe-export/rescale-ingredient-line";
 import { categorize, categoryTable, foldForCategory, type CategorizeOptions } from "./category-match";
 import { aisleOverrideFor, type AisleOverride } from "./aisles";
@@ -65,6 +66,33 @@ export function sumQuantities(a: number | null, b: number | null): number | null
 /** Three decimals: enough for any shop amount, and it hides float noise from scaling. */
 export function roundQuantity(n: number): number {
 	return Math.round(n * 1000) / 1000;
+}
+
+/** An amount with its unit, as a contribution or an item has it. */
+export interface UnitAmount {
+	quantity: number | null;
+	unit: string;
+}
+
+/**
+ * Dishdown (#130): two amounts of one key, added. In one unit (case folded),
+ * the plugin's rule (`sumQuantities`) in that unit. In two units of one merge
+ * unit ("kg" and "g", "cup" and "ml"), both in grams or millilitres, shown in
+ * kilograms or litres from 1000. Never with a density: a key never mixes mass
+ * and volume. An amount without a quantity adds nothing and keeps no unit.
+ */
+export function addAmounts(a: UnitAmount, b: UnitAmount): UnitAmount {
+	if (a.unit.toLowerCase() === b.unit.toLowerCase()) return { quantity: sumQuantities(a.quantity, b.quantity), unit: a.unit };
+	if (a.quantity === null) return b.quantity === null ? a : b;
+	if (b.quantity === null) return a;
+	const base = mergeUnit(a.unit);
+	const x = convertQuantity(a.quantity, a.unit, base, null);
+	const y = convertQuantity(b.quantity, b.unit, base, null);
+	// Not reached for two amounts of one key; kept so a bad caller loses nothing.
+	if (x === null || y === null || mergeUnit(b.unit) !== base) return { quantity: sumQuantities(a.quantity, b.quantity), unit: a.unit };
+	const sum = x + y;
+	if (sum >= 1000) return { quantity: roundQuantity(sum / 1000), unit: base === "g" ? "kg" : "l" };
+	return { quantity: roundQuantity(sum), unit: base };
 }
 
 /** One line a recipe adds to the list, before it gets an id and a source. */
@@ -114,7 +142,9 @@ export function expandedContributionLines(
 		const quantity = p.quantity === null ? null : roundQuantity(p.quantity * f);
 		const prev = byKey.get(key);
 		if (prev) {
-			prev.quantity = sumQuantities(prev.quantity, quantity);
+			const sum = addAmounts(prev, { quantity, unit: p.unit });
+			prev.quantity = sum.quantity;
+			prev.unit = sum.unit;
 			prev.name = sumNameAmounts(prev.name, name, nameOptions);
 		} else byKey.set(key, { key, name, unit: p.unit, quantity });
 	}
@@ -160,18 +190,24 @@ export function consolidateGrocery(
 ): GroceryItem[] {
 	const byKey = new Map<string, GroceryItem>();
 	const overrides = new Map<string, string>();
+	// The unit of each source's quantity, to show it in the item's unit at the end (#130).
+	const sourceUnits = new Map<GroceryItem, string[]>();
 	const nameOptions = nameAmountOptions(options.locale);
 	for (const c of contributions) {
 		if (c.categoryOverride && !overrides.has(c.key)) overrides.set(c.key, c.categoryOverride);
 		const item = byKey.get(c.key);
 		if (item) {
-			item.quantity = sumQuantities(item.quantity, c.quantity);
+			// One key holds one item's mass or volume in any unit (#130): "1 kg" + "200 g" is 1.2 kg.
+			const sum = addAmounts(item, c);
+			item.quantity = sum.quantity;
+			item.unit = sum.unit;
 			item.name = sumNameAmounts(item.name, c.name, nameOptions);
 			item.sources.push(sourceOf(c));
+			sourceUnits.get(item)!.push(c.unit);
 			continue;
 		}
 		const check = checks.get(c.key);
-		byKey.set(c.key, {
+		const created: GroceryItem = {
 			key: c.key,
 			name: c.name,
 			unit: c.unit,
@@ -180,10 +216,20 @@ export function consolidateGrocery(
 			sources: [sourceOf(c)],
 			checked: check?.checked ?? false,
 			checkedBy: check?.checked ? check.by : null,
-		});
+		};
+		byKey.set(c.key, created);
+		sourceUnits.set(created, [c.unit]);
 	}
 
 	const items = [...byKey.values()];
+	for (const [item, units] of sourceUnits) {
+		units.forEach((unit, i) => {
+			const source = item.sources[i]!;
+			if (source.quantity === null || unit.toLowerCase() === item.unit.toLowerCase()) return;
+			const q = convertQuantity(source.quantity, unit, item.unit, null);
+			if (q !== null) source.quantity = roundQuantity(q);
+		});
+	}
 	for (const item of items) {
 		const keyName = item.key.slice(0, item.key.lastIndexOf("|"));
 		item.category =
