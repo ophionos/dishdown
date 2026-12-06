@@ -23,7 +23,8 @@ import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale"
 import { unitForAmount } from "../parser/locales/unit-plurals";
 import { displayAmount } from "../units/convert";
 import type { AmountUnits } from "../recipe-export/rescale-ingredient-line";
-import { categorize, categoryTable, type CategorizeOptions } from "./category-match";
+import { categorize, categoryTable, foldForCategory, type CategorizeOptions } from "./category-match";
+import { aisleOverrideFor, type AisleOverride } from "./aisles";
 import { scaleNameAmounts, sumNameAmounts, type ScaleNameOptions } from "../recipe-export/scale-name-amounts";
 
 /** A second amount in a list name keeps the author's "-" range and the locale's decimal mark. */
@@ -134,16 +135,28 @@ function collator(locale: string): Intl.Collator {
 	}
 }
 
+export interface ConsolidateOptions extends CategorizeOptions {
+	/** The household's aisle overrides (`parseAisles`, #137). */
+	aisles?: readonly AisleOverride[];
+	/**
+	 * The aisles in list order (`aisleOrder`, #145), "Other" last. Without it,
+	 * the locale's order. An aisle it does not name goes just before "Other".
+	 */
+	aisleOrder?: readonly string[];
+}
+
 /**
- * The consolidated list: one item per key, in the locale's category order,
+ * The consolidated list: one item per key, in the household's aisle order
+ * (#145) or the locale's category order,
  * then by name. The name, unit and order of sources follow the contributions'
  * order (oldest first, as storage returns them). A manual item's category
- * override wins over the dictionary.
+ * override wins, then the household's aisle for the item's name (`aisles.md`,
+ * #137), then the dictionary.
  */
 export function consolidateGrocery(
 	contributions: readonly GroceryContribution[],
 	checks: ReadonlyMap<string, GroceryCheck>,
-	options: CategorizeOptions,
+	options: ConsolidateOptions,
 ): GroceryItem[] {
 	const byKey = new Map<string, GroceryItem>();
 	const overrides = new Map<string, string>();
@@ -172,14 +185,18 @@ export function consolidateGrocery(
 
 	const items = [...byKey.values()];
 	for (const item of items) {
-		item.category = overrides.get(item.key) ?? categorize(item.name, options);
+		const keyName = item.key.slice(0, item.key.lastIndexOf("|"));
+		item.category =
+			overrides.get(item.key) ?? (options.aisles?.length ? aisleOverrideFor(keyName, options.aisles) : null) ?? categorize(item.name, options);
 	}
 
 	const { order, other } = categoryTable(options.locale);
 	// A category the table does not know (from an override or a tag) goes
 	// after the known ones and before "Other", which stays last.
+	const household = options.aisleOrder ? new Map(options.aisleOrder.map((a, i) => [foldForCategory(a), i])) : null;
 	const rank = (c: string) => {
-		if (c === other) return order.length + 1;
+		if (c === other) return Number.MAX_SAFE_INTEGER;
+		if (household) return household.get(foldForCategory(c)) ?? household.size;
 		const i = order.indexOf(c);
 		return i >= 0 ? i : order.length;
 	};

@@ -67,6 +67,7 @@ URL, PWA label). Use "Dishdown: Redom Kitchen" only for display. "Redom" is *(Re
   images/           recipe images, cook photos (cooked/), imported images (imported/)
   trash/            deleted notes, as trash/<time>/<path>
   pantry.md         what the household has (#33), editable in any Markdown editor
+  aisles.md         the household's aisle for an item (#137), editable in any Markdown editor
   dishdown.db       SQLite: meal plan, shopping list, settings, suggester modes, shares,
                     access tokens
   nutrition/        nutrition tables (<id>.json, #44) and mapping.json (confirmed
@@ -103,8 +104,24 @@ One volume (`/data`) is the full backup.
   app adds and removes one line at a time under "Writes to notes"; "Add checked to
   pantry" (#113) appends all its lines in one write (one lock turn, the file read inside
   it). A watch on the data
-  folder, filtered to the file name, picks up outside edits; it is not recursive, because
-  the database lives in the same folder.
+  folder, filtered to the file names (`pantry.md`, `aisles.md`), picks up outside edits;
+  it is not recursive, because the database lives in the same folder.
+- **Aisle overrides are a note, applied when the list is read** (#137). `aisles.md` has a
+  `## Aisle` heading per aisle (level 2 or deeper) with the items under it; items outside
+  such a heading are ignored. An item matches by its whole name (core `sameItemName`:
+  case, accents and each word's regular plural folded), not by keyword; the first
+  heading wins. Order on the list: a contribution's own category, then `aisles.md`, then
+  the dictionary. "Move to aisle" (`setAisle`) removes the name's lines and adds one under
+  the aisle's heading (added at the end when new), with the pantry's line edits and under
+  "Writes to notes"; the item's dictionary aisle only removes the lines. Nothing about it
+  is stored in SQLite.
+- **Aisle order is explicit once arranged** (#145). With `aisleOrder: arranged` in the
+  frontmatter of `aisles.md`, the list order is the note's heading order, then the
+  locale's aisles the note lacks; without it, the locale's order, then the household's
+  own aisles (core `aisleOrder`). "Other" is always last. "Arrange aisles"
+  (`arrangeAisles`) moves whole sections (a heading of level 2 or deeper and its lines,
+  with their bytes), adds empty headings for the other aisles, and refuses a note that
+  ends inside a code block. One order for the household until shops exist (#138).
 - **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the
   safety net.
 

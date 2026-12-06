@@ -79,6 +79,11 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `link`s it, so it never overwrites. A rename and a delete use `link` + `unlink`
   (case-only rename: `rename`). After a write, the store calls `index.sync()` before it
   answers.
+- **Data-folder notes** (`data-note.ts`): `pantry.md` and `aisles.md` (#137) write through
+  `writeDataNote` (per-note queue, read in the turn, atomic rename, `link` for a create).
+  `watchPantry` takes `files`; app-state reloads both stores on any event. `setAisle` is a
+  file op like the pantry ops (`list-op.ts`), outside `GroceryStore.apply`, not queued;
+  so is `arrangeAisles` (#145). `AisleStore.names()` is the list order the list data carries.
 - **Trash** (`trash-store.ts`, #129): `/api/trash` lists, restores and erases notes in
   `trash/<stamp>/<path>`. An id is `<stamp>/<path>`; one that is not a Dishdown stamp and
   a valid recipe path is `trashEntryGone`. Restore goes through `RecipeStore.create`, so

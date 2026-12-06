@@ -41,6 +41,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import ListAddField from '#lib/components/ListAddField.svelte';
 	import ListAddedOffline from '#lib/components/ListAddedOffline.svelte';
+	import ListArrange from '#lib/components/ListArrange.svelte';
 	import ListGroup from '#lib/components/ListGroup.svelte';
 	import ListPantry from '#lib/components/ListPantry.svelte';
 	import ListRecipes from '#lib/components/ListRecipes.svelte';
@@ -67,6 +68,16 @@
 	let grouping = $state<ListGrouping>('category');
 	let errorMessage = $state('');
 	let confirmClear = $state(false);
+	// "Arrange aisles" (#145): the groups give way to the arrange form.
+	let arranging = $state(false);
+	let arrangeBusy = $state(false);
+
+	async function saveOrder(order: string[]): Promise<void> {
+		arrangeBusy = true;
+		const answer = await run({ op: 'arrangeAisles', order });
+		arrangeBusy = false;
+		if (answer) arranging = false;
+	}
 	let copied = $state(false);
 	let live = $state<'connecting' | 'live' | 'offline'>('connecting');
 	// False after a request failed for lack of a connection, until one succeeds.
@@ -412,11 +423,24 @@
 					{/if}
 					<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>{t().list.uncheckAll}</button>
 				{/if}
+				{#if grouping === 'category' && !arranging}
+					<button type="button" class="link-btn" onclick={() => (arranging = true)}>{t().list.arrangeAisles}</button>
+				{/if}
 				<button type="button" class="link-btn danger" onclick={clearAll} onblur={() => (confirmClear = false)}>
 					{confirmClear ? t().list.clearConfirm : t().list.clear}
 				</button>
 			</div>
 		</div>
+
+		{#if arranging && grouping === 'category'}
+			<ListArrange
+				aisles={list.aisles ?? []}
+				locale={list.locale}
+				busy={arrangeBusy}
+				onsave={saveOrder}
+				oncancel={() => (arranging = false)}
+			/>
+		{/if}
 
 		{#each groups as group (group.name)}
 			<ListGroup
@@ -425,6 +449,7 @@
 				{grouping}
 				locale={list.locale}
 				recipeSlugs={list.recipeSlugs}
+				aisles={list.aisles ?? []}
 				densities={list.densities ?? {}}
 				onchecked={setChecked}
 				{run}

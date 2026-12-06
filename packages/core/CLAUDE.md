@@ -61,6 +61,12 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
   `convertQuantity`, and its required 4th argument is the household's gram weights),
   and edits it as text (`appendPantryLine`, `removePantryLine`: fence-aware, line
   endings kept, only the one line changes).
+- `aisles.ts` (#137): `parseAisles`, `aisleOverrideFor`, `setItemAisle` (composes the
+  pantry's line edits). Matching is `sameItemName` in `category-match.ts`: whole name,
+  each word's plural folded with the dictionary's `wordPattern`, tried both ways.
+  `consolidateGrocery` takes `aisles` and `aisleOrder` in its options. #145 adds
+  `aisleOrder` (the list order, "Other" last) and `arrangeAisles` (moves whole sections,
+  sets `aisleOrder: arranged`).
 
 ## Units
 

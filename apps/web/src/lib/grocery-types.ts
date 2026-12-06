@@ -52,6 +52,11 @@ export interface GroceryListData {
 	 * that is gone has no entry: its name stays plain text.
 	 */
 	recipeSlugs: Record<string, string>;
+	/**
+	 * The aisles "Move to aisle" offers (#137): the locale's aisles in list
+	 * order, then the household's own from aisles.md.
+	 */
+	aisles: string[];
 	/** Increases on every change while the server runs. */
 	revision: number;
 }
@@ -74,7 +79,39 @@ export type ListOp =
 	| { op: 'undo'; id: string }
 	/** Keeps an item that pantry.md covers in its aisle (`on`), or lets the pantry cover it again. Sets a state. */
 	| { op: 'buyAnyway'; key: string; on: boolean }
-	| PantryOp;
+	| PantryOp
+	| AisleOp;
+
+/**
+ * Moves the item of `key` to `aisle` and remembers it for the household in
+ * aisles.md (#137): the next time an item of that name (plurals folded) is on
+ * the list, it goes there. The item's own dictionary aisle removes the
+ * override. A file write like the pantry ops; not queued offline.
+ */
+export type AisleOp =
+	| { op: 'setAisle'; key: string; aisle: string }
+	/**
+	 * "Arrange aisles" (#145): the aisles in the household's order, "Other"
+	 * left out (it stays last). Rewrites the order of the sections of
+	 * aisles.md and marks it arranged.
+	 */
+	| { op: 'arrangeAisles'; order: string[] };
+
+/** At most this many aisles in an `arrangeAisles`. */
+export const MAX_AISLES = 100;
+
+/** An aisle name a client may send, trimmed, or null. */
+function aisleName(value: unknown): string | null {
+	const aisle = typeof value === 'string' ? value.trim() : '';
+	return aisle && aisle.length <= MAX_AISLE_NAME && !/[\r\n#]/.test(aisle) && !aisle.startsWith('-') ? aisle : null;
+}
+
+/** The longest aisle name a client may send. */
+export const MAX_AISLE_NAME = 60;
+
+export function isAisleOp(op: ListOp): op is AisleOp {
+	return op.op === 'setAisle' || op.op === 'arrangeAisles';
+}
 
 /**
  * Writes to pantry.md (#33). The `/api/list` route runs them through the
@@ -93,7 +130,7 @@ export type PantryOp =
 	| { op: 'pantryAddChecked' };
 
 /** The ops that `GroceryStore.apply` runs. */
-export type GroceryOp = Exclude<ListOp, PantryOp>;
+export type GroceryOp = Exclude<ListOp, PantryOp | AisleOp>;
 
 /** A pantry.md line: its 0-based index and its text as read. */
 export interface PantryChoice {
@@ -176,6 +213,18 @@ export function parseListOp(input: unknown): ListOp | string {
 			return { op: 'pantryAdd', key: o.key };
 		case 'pantryAddChecked':
 			return { op: 'pantryAddChecked' };
+		case 'setAisle': {
+			if (!isString(o.key)) return '"key" must be a non-empty string.';
+			const aisle = aisleName(o.aisle);
+			if (aisle === null) return `"aisle" must be an aisle name of one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
+			return { op: 'setAisle', key: o.key, aisle };
+		}
+		case 'arrangeAisles': {
+			if (!Array.isArray(o.order) || o.order.length > MAX_AISLES) return `"order" must be a list of at most ${MAX_AISLES} aisle names.`;
+			const order = o.order.map((a: unknown) => aisleName(a));
+			if (order.some((a) => a === null)) return `Each aisle in "order" must be one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
+			return { op: 'arrangeAisles', order: order as string[] };
+		}
 		case 'pantryRemove': {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			if (o.line === undefined) return { op: 'pantryRemove', key: o.key };

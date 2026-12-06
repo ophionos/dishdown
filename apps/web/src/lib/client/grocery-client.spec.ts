@@ -14,7 +14,7 @@ function item(key: string, checked = false): GroceryItem {
 	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null };
 }
 
-const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, recipeSlugs: {}, densities: {}, revision: 3 };
+const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, recipeSlugs: {}, aisles: [], densities: {}, revision: 3 };
 
 describe('the pantry on the list page (#33)', () => {
 	const pantry = (state: 'covered' | 'partial', buyAnyway = false, toBuy: number | null = null) => ({

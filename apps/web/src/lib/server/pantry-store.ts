@@ -13,9 +13,8 @@
  * exist yet, the temp file is `link`ed instead, so a create never overwrites a
  * pantry.md that appeared meanwhile.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
-import { link, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
 	addPantryGroup,
@@ -37,6 +36,7 @@ import {
 import type { PantryChoice } from '#lib/grocery-types.ts';
 import type { PantryPageData, PantryPageOp } from '#lib/pantry-types.ts';
 import type { NoteLocks } from './note-locks.ts';
+import { readOrNull, writeDataNote } from './data-note.ts';
 import { consoleLogger, type Logger } from './recipe-index.ts';
 
 export const PANTRY_FILE = 'pantry.md';
@@ -58,15 +58,6 @@ function sha256(text: string): string {
 
 function nameOfLine(line: PantryLine): string {
 	return nameOfKey(ingredientKey(line.parsed.name, ''));
-}
-
-async function readOrNull(path: string): Promise<string | null> {
-	try {
-		return await readFile(path, 'utf8');
-	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-		throw e;
-	}
 }
 
 export class PantryStore {
@@ -206,47 +197,18 @@ export class PantryStore {
 		});
 	}
 
-	/**
-	 * Runs `step` on the current text in the per-note queue and writes its
-	 * answer atomically. `step` answers null for "no change". True when the
-	 * file changed. The cache is reloaded in every case.
-	 */
+	/** Runs `step` on the current text in the per-note queue and writes its answer (`writeDataNote`). The cache is reloaded in every case. */
 	private write(step: (current: string) => string | null): Promise<boolean> {
-		return this.locks.serial(PANTRY_FILE, async () => {
-			for (let attempt = 0; ; attempt++) {
-				const current = await readOrNull(this.path);
-				const next = step(current ?? '');
-				if (next === null || next === current) {
-					await this.reload();
-					return false;
-				}
-				const temp = join(this.dataDir, `.pantry-${randomBytes(6).toString('hex')}.tmp`);
-				try {
-					await writeFile(temp, next, { encoding: 'utf8', flag: 'wx' });
-					if (current === null) {
-						try {
-							await link(temp, this.path);
-						} catch (e) {
-							// Created meanwhile (Obsidian, a sync tool): read it and do the step again, once.
-							if ((e as NodeJS.ErrnoException).code === 'EEXIST' && attempt === 0) continue;
-							throw e;
-						}
-					} else {
-						await rename(temp, this.path);
-					}
-				} finally {
-					await rm(temp, { force: true });
-				}
-				await this.reload();
-				return true;
-			}
-		});
+		return writeDataNote(this.locks, this.dataDir, PANTRY_FILE, step, () => this.reload());
 	}
 }
 
-/** True for a watch event that can be a change of pantry.md (an event without a name can be anything). */
-export function isPantryEvent(filename: string | null | undefined): boolean {
-	return !filename || filename.toLowerCase() === PANTRY_FILE;
+/**
+ * True for a watch event that can be a change of one of `files` (pantry.md, and
+ * aisles.md, #137). An event without a name can be anything.
+ */
+export function isPantryEvent(filename: string | null | undefined, files: readonly string[] = [PANTRY_FILE]): boolean {
+	return !filename || files.includes(filename.toLowerCase());
 }
 
 export interface PantryWatchHandle {
@@ -260,9 +222,10 @@ export interface PantryWatchHandle {
 export function watchPantry(
 	dataDir: string,
 	onChange: () => Promise<unknown>,
-	options: { debounceMs?: number; log?: Logger } = {}
+	options: { debounceMs?: number; log?: Logger; files?: readonly string[] } = {}
 ): PantryWatchHandle {
 	const debounceMs = options.debounceMs ?? 150;
+	const files = options.files ?? [PANTRY_FILE];
 	const log = options.log ?? consoleLogger;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let closed = false;
@@ -276,7 +239,7 @@ export function watchPantry(
 
 	try {
 		watcher = watch(dataDir, { persistent: false }, (_event, filename) => {
-			if (closed || !isPantryEvent(filename)) return;
+			if (closed || !isPantryEvent(filename, files)) return;
 			if (timer) clearTimeout(timer);
 			timer = setTimeout(run, debounceMs);
 		});
