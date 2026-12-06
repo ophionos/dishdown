@@ -395,6 +395,20 @@ export class PlanStore {
 			.run(slot.date, slot.mealTypeId, this.nextPosition(slot.date, slot.mealTypeId), leftovers.id);
 	}
 
+	/**
+	 * Sets a meal's Redom portions (null: none), adds or removes its leftovers entry and
+	 * rewrites its list rows. Inside an op's transaction. Returns true when the list changed.
+	 */
+	private writeRedom(row: EntryRow, portions: number | null, userId: string | null, now: string): boolean {
+		this.stmt('UPDATE plan_entry SET redom_portions = ? WHERE id = ?').run(portions, row.id);
+		if (portions === null) {
+			this.stmt('DELETE FROM plan_entry WHERE leftovers_of = ?').run(row.id);
+		} else if (!this.stmt('SELECT 1 FROM plan_entry WHERE leftovers_of = ?').get(row.id)) {
+			this.insertLeftovers(row, now, userId);
+		}
+		return this.syncRows(row.id, userId, now);
+	}
+
 	/** Inserts the leftovers entry of a Redom meal, in the slot `leftoversSlot` picks. */
 	private insertLeftovers(meal: EntryRow, now: string, userId: string | null): void {
 		const slot = this.leftoversSlot(meal, null);
@@ -430,7 +444,12 @@ export class PlanStore {
 	 * applied `addEntry` inserted (null for every other operation, and for an
 	 * `addEntry` that a request id replay skipped).
 	 */
-	apply(op: PlanOp, userId: string | null): { skipped: PlanSkippedMeal[]; entryId: number | null } {
+	apply(
+		op: PlanOp,
+		userId: string | null,
+		/** Server only (the API, #169): Redom portions for an `addEntry`, set in the same transaction. */
+		options: { redomPortions?: number } = {}
+	): { skipped: PlanSkippedMeal[]; entryId: number | null } {
 		const now = new Date().toISOString();
 		let listChanged = false;
 		let entryId: number | null = null;
@@ -455,6 +474,10 @@ export class PlanStore {
 						)
 						.run(op.date, op.mealTypeId, path, title, op.label, op.scale, this.nextPosition(op.date, op.mealTypeId), now, userId);
 					entryId = Number(inserted.lastInsertRowid);
+					if (options.redomPortions !== undefined) {
+						if (path === null) throw new PlanOpError('badRequest', 'Only a recipe meal has Redom portions.');
+						listChanged = this.writeRedom(this.entry(entryId), options.redomPortions, userId, now);
+					}
 					break;
 				}
 				case 'moveEntry': {
@@ -487,13 +510,7 @@ export class PlanStore {
 				case 'setRedom': {
 					const row = this.entry(op.id);
 					if (row.leftovers_of !== null) throw new PlanOpError('badRequest', 'Leftovers cannot make leftovers.');
-					this.stmt('UPDATE plan_entry SET redom_portions = ? WHERE id = ?').run(op.portions, op.id);
-					if (op.portions === null) {
-						this.stmt('DELETE FROM plan_entry WHERE leftovers_of = ?').run(op.id);
-					} else if (!this.stmt('SELECT 1 FROM plan_entry WHERE leftovers_of = ?').get(op.id)) {
-						this.insertLeftovers(row, now, userId);
-					}
-					listChanged = this.syncRows(op.id, userId, now);
+					listChanged = this.writeRedom(row, op.portions, userId, now);
 					break;
 				}
 				case 'setWindow': {

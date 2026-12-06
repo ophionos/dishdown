@@ -257,6 +257,25 @@ describe('plan writes (#125)', () => {
 		expect(app.plan.range('2026-01-01', '2026-12-31').entries).toHaveLength(0);
 	});
 
+	it('adds the meal and its Redom portions in one transaction (#169)', () => {
+		// Make the leftovers fail: nothing of the meal may stay.
+		const store = app.plan as unknown as { insertLeftovers: () => void };
+		const spy = vi.spyOn(store, 'insertLeftovers').mockImplementation(() => {
+			throw new Error('disk full');
+		});
+		try {
+			const body = { date: DAY, recipe: SOPA, redomPortions: 2, requestId: 'abcdefghijklmnop' };
+			expect(() => apiAddMeal(app.plan, body, null, ORIGIN)).toThrow('disk full');
+			expect(app.plan.range('2026-01-01', '2026-12-31').entries).toHaveLength(0);
+			// The request id was not claimed: a retry adds the meal.
+			spy.mockRestore();
+			expect(apiAddMeal(app.plan, body, null, ORIGIN).meal).not.toBeNull();
+			expect(app.plan.range('2026-01-01', '2026-12-31').entries).toHaveLength(2);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	it('adds once per requestId, and answers a replay with no meal', () => {
 		const body = { date: DAY, recipe: SOPA, redomPortions: 2, requestId: 'abcdefghijklmnop' };
 		expect(apiAddMeal(app.plan, body, null, ORIGIN).meal).not.toBeNull();
