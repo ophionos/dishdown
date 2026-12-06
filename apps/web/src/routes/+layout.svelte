@@ -29,7 +29,7 @@
 	// it carries no user, and opening one must not clear a signed-in user's data.
 	const userChange: Promise<void> =
 		browser && !isSharePath(page.url.pathname)
-			? noteUser(untrack(() => data.userId), { storage: safeLocalStorage(), caches: 'caches' in window ? window.caches : null }).done
+			? noteUser(untrack(() => data.userId), { storage: safeLocalStorage(), caches: 'caches' in window ? window.caches : null }, untrack(() => data.role)).done
 			: Promise.resolve();
 
 	function safeLocalStorage(): Storage | null {

@@ -386,3 +386,7 @@ The README has the short list. This page describes each part as it works today.
 
 - A shared password (`basic`), or the user from a reverse proxy such as
   `tailscale serve` (`header`). See "Authentication" in the README.
+- Read-only sign-in: a second password (`basic`), or a list of proxy users (`header`),
+  signs in as read-only. A read-only person sees the recipes, the plan and the list, and
+  checks items off the list; nothing else can be changed, and share links and tokens are
+  not shown.

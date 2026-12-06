@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_QUEUE_STORAGE_KEY, QUEUE_STORAGE_KEY, V2_QUEUE_STORAGE_KEY } from './list-queue.ts';
-import { noteUser, USER_STORAGE_KEY } from './user-change.ts';
+import { noteUser, ROLE_STORAGE_KEY, USER_STORAGE_KEY } from './user-change.ts';
 
 function memoryStorage(init: Record<string, string> = {}) {
 	const data = new Map(Object.entries(init));
@@ -51,6 +51,19 @@ describe('noteUser', () => {
 		await result.done;
 		expect(result.changed).toBe(true);
 		expect([...caches.live]).toEqual(['dishdown-shell-1', 'dishdown-images']);
+	});
+
+	it('treats a change of role as a change of user (#139)', async () => {
+		// basic mode: both passwords have no user id.
+		const storage = memoryStorage({ [USER_STORAGE_KEY]: 'null', [QUEUE_STORAGE_KEY]: '[{"text":"x","requestId":"r"}]' });
+		expect(noteUser(null, { storage, caches: null }, 'full').changed).toBe(false);
+		expect(storage.data.has(QUEUE_STORAGE_KEY)).toBe(true);
+		expect(noteUser(null, { storage, caches: null }, 'read-only').changed).toBe(true);
+		expect(storage.data.has(QUEUE_STORAGE_KEY)).toBe(false);
+		expect(storage.data.get(ROLE_STORAGE_KEY)).toBe('read-only');
+		expect(noteUser(null, { storage, caches: null }, 'read-only').changed).toBe(false);
+		expect(noteUser(null, { storage, caches: null }).changed).toBe(true);
+		expect(storage.data.has(ROLE_STORAGE_KEY)).toBe(false);
 	});
 
 	it('treats a change between a user and no user as a change', async () => {

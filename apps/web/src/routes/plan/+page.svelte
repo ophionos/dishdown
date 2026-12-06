@@ -13,6 +13,7 @@
 	import { createPlanDrag } from '#lib/client/plan-drag-dom.ts';
 	import { newRequestId, retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import PlanAddForm from '#lib/components/PlanAddForm.svelte';
 	import PlanDayCard from '#lib/components/PlanDayCard.svelte';
@@ -383,6 +384,7 @@
 		</nav>
 	</header>
 
+	{#if can.change}
 	<div class="copy-week">
 		{#if !copyOpen}
 			<button type="button" class="btn small" onclick={() => (copyOpen = true)}>{t().plan.copyWeek}</button>
@@ -399,12 +401,13 @@
 			</form>
 		{/if}
 	</div>
+	{/if}
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
 	{/if}
 
-	{#if plan.mealTypes.length === 0}
+	{#if plan.mealTypes.length === 0 && can.change}
 		<p class="empty">{@html t().plan.noMealTypesHtml}</p>
 	{/if}
 
@@ -428,9 +431,11 @@
 	<section class="panel" aria-labelledby="queue-title" data-plan-drop={QUEUE_DROP}>
 		<div class="panel-head">
 			<h2 id="queue-title">{t().plan.queue} <span class="count">{plan.queue.length}</span></h2>
-			<button type="button" class="btn small" onclick={() => openAdd(null, null)}>
-				<Icon name="plus" /> {t().plan.add}
-			</button>
+			{#if can.change}
+				<button type="button" class="btn small" onclick={() => openAdd(null, null)}>
+					<Icon name="plus" /> {t().plan.add}
+				</button>
+			{/if}
 		</div>
 		<p class="muted">{t().plan.queueHelp}</p>
 		{#if plan.queue.length > 0}
@@ -443,7 +448,7 @@
 		{@render addForm(null, null)}
 	</section>
 
-	{#if data.features.list}
+	{#if data.features.list && can.change}
 		<section class="panel" aria-labelledby="to-list-title">
 			<h2 id="to-list-title">{t().plan.toListTitle}</h2>
 			<p class="muted">{t().plan.toListHelp}</p>
@@ -462,7 +467,7 @@
 		</section>
 	{/if}
 
-	<PlanMealTypes mealTypes={plan.mealTypes} {clockFormat} {busy} {run} onerror={showError} onadd={addMealType} />
+	{#if can.change}<PlanMealTypes mealTypes={plan.mealTypes} {clockFormat} {busy} {run} onerror={showError} onadd={addMealType} />{/if}
 	<div role="status">
 		{#if copied !== null}
 			<div class="copy-bar">

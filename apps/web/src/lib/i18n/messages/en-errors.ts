@@ -53,6 +53,7 @@ const area = {
 		shareGone: 'This share link does not exist or is no longer active.',
 		tooManyTokens: (p: { max: number }) => `There can be at most ${p.max} of these. Revoke one first.`,
 		tokenGone: 'This address does not exist any more.',
+		readOnlyUser: 'You are signed in as read-only. Only check-offs on the list are saved.',
 		trashEntryGone: 'This note is no longer in the trash.',
 		nutritionSourceUnknown: (p: { source: string }) => `There is no nutrition table "${p.source}". Reload the page.`,
 		nutritionFoodUnknown: (p: { source: string; id: string }) => `The table "${p.source}" has no food ${p.id}. Reload the page.`,

@@ -13,6 +13,13 @@
  *   ADDRESS_HEADER: either one is a value that the client can send.
  *
  * Share links and `/health` need no login (`isPublicPath`).
+ *
+ * Roles (#139): a signed-in request is "full" (every change) or "read-only"
+ * (it sees the recipes, the plan and the list and checks off list items). In
+ * `basic` mode an optional second password signs in as read-only; in
+ * `header` mode `DISHDOWN_READ_ONLY_USERS` names the proxy users that are
+ * read-only. `hooks.server.ts` refuses every other change of a read-only
+ * request (`readOnlyRefusal`).
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -24,6 +31,10 @@ export const AUTH_MODES = ['none', 'basic', 'header'] as const;
 export type AuthMode = (typeof AUTH_MODES)[number];
 
 export const DEFAULT_AUTH_HEADER = 'tailscale-user-login';
+
+/** What a signed-in request may change (#139). API and feed tokens have their own rights. */
+export const ROLES = ['full', 'read-only'] as const;
+export type Role = (typeof ROLES)[number];
 export const MAX_USER_ID = 200;
 
 /** A parsed scrypt hash. */
@@ -40,11 +51,13 @@ export type TrustedProxies = (address: string | undefined) => boolean;
 
 export type AuthConfig =
 	| { mode: 'none' }
-	| { mode: 'basic'; hash: PasswordHash }
-	| { mode: 'header'; header: string; trusted: TrustedProxies };
+	/** `readOnlyHash`: the optional second password, which signs in as read-only. */
+	| { mode: 'basic'; hash: PasswordHash; readOnlyHash: PasswordHash | null }
+	/** `readOnlyUsers`: proxy user names, lower case, that are read-only. */
+	| { mode: 'header'; header: string; trusted: TrustedProxies; readOnlyUsers: ReadonlySet<string> };
 
 export type AuthResult =
-	| { kind: 'user'; userId: string | null }
+	| { kind: 'user'; userId: string | null; role: Role }
 	/** 401 with a Basic challenge. */
 	| { kind: 'challenge' }
 	/** 403: this request may not use the app at all. The text is in `messages.auth[reason]`. */
@@ -157,28 +170,60 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 
+/**
+ * A password hash from `<name>` or the file in `<name>_FILE`, or null when
+ * neither is set. Both set, an unreadable file or a bad hash is a ConfigError.
+ */
+function readHash(env: Env, name: string, readFile: (path: string) => string): PasswordHash | null {
+	const inline = env[name]?.trim() || '';
+	const file = env[`${name}_FILE`]?.trim() || '';
+	if (inline && file) throw new ConfigError(`Set ${name} or ${name}_FILE, not both.`);
+	if (!inline && !file) return null;
+	let text = inline;
+	if (file) {
+		try {
+			text = readFile(file);
+		} catch {
+			throw new ConfigError(`${name}_FILE: cannot read ${file}.`);
+		}
+	}
+	return parsePasswordHash(text);
+}
+
+/**
+ * `DISHDOWN_READ_ONLY_USERS`: proxy user names, comma-separated. Compared
+ * without case: a name listed as "Bob@example.com" also makes "bob@example.com"
+ * read-only, so a difference in case never gives more rights.
+ */
+export function parseUserList(text: string): ReadonlySet<string> {
+	const names = text
+		.split(',')
+		.map((s) => s.trim().toLowerCase())
+		.filter((s) => s !== '');
+	for (const name of names) {
+		if (name.length > MAX_USER_ID) throw new ConfigError(`DISHDOWN_READ_ONLY_USERS: a user name is longer than ${MAX_USER_ID} characters.`);
+	}
+	return new Set(names);
+}
+
 /** Reads the auth variables. A bad or incomplete setting stops the server (ConfigError). */
 export function parseAuthConfig(env: Env, readFile: (path: string) => string = (p) => readFileSync(p, 'utf8')): AuthConfig {
 	const mode = env.DISHDOWN_AUTH?.trim() || 'none';
 	if (!(AUTH_MODES as readonly string[]).includes(mode)) {
 		throw new ConfigError(`DISHDOWN_AUTH="${mode}" is not a known mode. Use one of: ${AUTH_MODES.join(', ')}.`);
 	}
+	if (mode !== 'header' && env.DISHDOWN_READ_ONLY_USERS?.trim()) {
+		throw new ConfigError('DISHDOWN_READ_ONLY_USERS works only with DISHDOWN_AUTH=header. In basic mode, set a read-only password (DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH).');
+	}
+	if (mode !== 'basic' && (env.DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH?.trim() || env.DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH_FILE?.trim())) {
+		throw new ConfigError('DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH works only with DISHDOWN_AUTH=basic. In header mode, list the read-only users in DISHDOWN_READ_ONLY_USERS.');
+	}
 	if (mode === 'basic') {
-		const inline = env.DISHDOWN_BASIC_PASSWORD_HASH?.trim() || '';
-		const file = env.DISHDOWN_BASIC_PASSWORD_HASH_FILE?.trim() || '';
-		if (inline && file) throw new ConfigError('Set DISHDOWN_BASIC_PASSWORD_HASH or DISHDOWN_BASIC_PASSWORD_HASH_FILE, not both.');
-		if (!inline && !file) {
+		const hash = readHash(env, 'DISHDOWN_BASIC_PASSWORD_HASH', readFile);
+		if (hash === null) {
 			throw new ConfigError('DISHDOWN_AUTH=basic needs DISHDOWN_BASIC_PASSWORD_HASH or DISHDOWN_BASIC_PASSWORD_HASH_FILE. Make a hash with "npm run hash-password".');
 		}
-		let text = inline;
-		if (file) {
-			try {
-				text = readFile(file);
-			} catch {
-				throw new ConfigError(`DISHDOWN_BASIC_PASSWORD_HASH_FILE: cannot read ${file}.`);
-			}
-		}
-		return { mode, hash: parsePasswordHash(text) };
+		return { mode, hash, readOnlyHash: readHash(env, 'DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH', readFile) };
 	}
 	if (mode === 'header') {
 		const proxies = env.DISHDOWN_TRUSTED_PROXIES?.trim() || '';
@@ -189,7 +234,7 @@ export function parseAuthConfig(env: Env, readFile: (path: string) => string = (
 		}
 		const header = env.DISHDOWN_AUTH_HEADER?.trim() || DEFAULT_AUTH_HEADER;
 		if (!HEADER_NAME.test(header)) throw new ConfigError(`DISHDOWN_AUTH_HEADER="${header}" is not a header name.`);
-		return { mode, header: header.toLowerCase(), trusted: parseTrustedProxies(proxies) };
+		return { mode, header: header.toLowerCase(), trusted: parseTrustedProxies(proxies), readOnlyUsers: parseUserList(env.DISHDOWN_READ_ONLY_USERS ?? '') };
 	}
 	return { mode: 'none' };
 }
@@ -222,8 +267,8 @@ export function peerAddress(event: {
 const CACHE_LIMIT = 64;
 
 export class Authenticator {
-	/** SHA-256 of `Authorization` values that passed, so scrypt runs once per value. */
-	private readonly verified = new Set<string>();
+	/** SHA-256 of `Authorization` values that passed, with their role, so scrypt runs once per value. */
+	private readonly verified = new Map<string, Role>();
 	private readonly failDelayMs: number;
 
 	constructor(
@@ -238,20 +283,30 @@ export class Authenticator {
 	}
 
 	async check(pathname: string, headers: Headers, peer: string | undefined): Promise<AuthResult> {
-		if (this.config.mode === 'none' || isPublicPath(pathname)) return { kind: 'user', userId: null };
-		if (this.config.mode === 'basic') return this.checkBasic(headers.get('authorization'), this.config.hash);
-		return this.checkHeader(headers, peer, this.config.header, this.config.trusted);
+		// A public path (a share link, `/health`) has no user. It counts as read-only: the share
+		// routes check their own token and never ask for a role.
+		if (isPublicPath(pathname)) return { kind: 'user', userId: null, role: 'read-only' };
+		if (this.config.mode === 'none') return { kind: 'user', userId: null, role: 'full' };
+		if (this.config.mode === 'basic') return this.checkBasic(headers.get('authorization'), this.config);
+		return this.checkHeader(headers, peer, this.config);
 	}
 
-	private async checkBasic(value: string | null, hash: PasswordHash): Promise<AuthResult> {
+	private async checkBasic(value: string | null, config: Extract<AuthConfig, { mode: 'basic' }>): Promise<AuthResult> {
 		if (!value) return { kind: 'challenge' };
 		const digest = createHash('sha256').update(value).digest('base64url');
-		if (this.verified.has(digest)) return { kind: 'user', userId: null };
+		const known = this.verified.get(digest);
+		if (known) return { kind: 'user', userId: null, role: known };
 		const password = basicPassword(value);
-		if (password !== null && (await verifyPassword(password, hash))) {
+		// The full password is tried first: when both hashes hold the same password, it signs in as full.
+		let role: Role | null = null;
+		if (password !== null) {
+			if (await verifyPassword(password, config.hash)) role = 'full';
+			else if (config.readOnlyHash && (await verifyPassword(password, config.readOnlyHash))) role = 'read-only';
+		}
+		if (role) {
 			if (this.verified.size >= CACHE_LIMIT) this.verified.clear();
-			this.verified.add(digest);
-			return { kind: 'user', userId: null };
+			this.verified.set(digest, role);
+			return { kind: 'user', userId: null, role };
 		}
 		// A slow answer to a wrong password. No lockout: behind a proxy every
 		// client has the proxy's address, so a lockout would lock out everyone.
@@ -259,11 +314,11 @@ export class Authenticator {
 		return { kind: 'challenge' };
 	}
 
-	private checkHeader(headers: Headers, peer: string | undefined, header: string, trusted: TrustedProxies): AuthResult {
-		if (!trusted(peer)) return { kind: 'forbidden', reason: 'notThroughProxy' };
-		const user = headers.get(header)?.trim() ?? '';
+	private checkHeader(headers: Headers, peer: string | undefined, config: Extract<AuthConfig, { mode: 'header' }>): AuthResult {
+		if (!config.trusted(peer)) return { kind: 'forbidden', reason: 'notThroughProxy' };
+		const user = headers.get(config.header)?.trim() ?? '';
 		if (user === '' || user.length > MAX_USER_ID) return { kind: 'forbidden', reason: 'noUser' };
-		return { kind: 'user', userId: user };
+		return { kind: 'user', userId: user, role: config.readOnlyUsers.has(user.toLowerCase()) ? 'read-only' : 'full' };
 	}
 }
 

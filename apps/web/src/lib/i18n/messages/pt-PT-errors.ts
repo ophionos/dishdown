@@ -52,6 +52,7 @@ const area: typeof en = {
 		shareGone: 'Esta ligação de partilha não existe ou já não está ativa.',
 		tooManyTokens: (p: { max: number }) => `Pode haver no máximo ${p.max}. Revogue um primeiro.`,
 		tokenGone: 'Este endereço já não existe.',
+		readOnlyUser: 'Entrou só com permissão de leitura. Só as marcações na lista são guardadas.',
 		trashEntryGone: 'Esta nota já não está no lixo.',
 		nutritionSourceUnknown: (p: { source: string }) => `Não existe a tabela nutricional "${p.source}". Recarregue a página.`,
 		nutritionFoodUnknown: (p: { source: string; id: string }) => `A tabela "${p.source}" não tem o alimento ${p.id}. Recarregue a página.`,

@@ -177,6 +177,15 @@ describe('list-queue', () => {
 		}
 	});
 
+	it('drops an op that a read-only sign-in may not send (403 readOnlyUser, #139)', async () => {
+		const add = { text: 'leite', requestId: 'r-1' };
+		const result = await flushQueue([add, { key: 'a', checked: true }], async (op) => {
+			if ('text' in op) throw new ListRequestError('Read-only', 403, 'readOnlyUser');
+			return null;
+		});
+		expect(result).toEqual({ done: [add, { key: 'a', checked: true }], list: null, refused: [add], offline: false });
+	});
+
 	describe('adds (#112)', () => {
 		const idA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 		const idB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';

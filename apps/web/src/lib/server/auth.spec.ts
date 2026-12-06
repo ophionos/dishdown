@@ -9,6 +9,7 @@ import {
 	parseAuthConfig,
 	parsePasswordHash,
 	parseTrustedProxies,
+	parseUserList,
 	peerAddress,
 	verifyPassword,
 	type AuthConfig
@@ -146,6 +147,47 @@ describe('parseAuthConfig', () => {
 		expect(custom.mode === 'header' && custom.header).toBe('remote-user');
 		expect(() => parseAuthConfig({ DISHDOWN_AUTH: 'header', DISHDOWN_TRUSTED_PROXIES: '127.0.0.1', DISHDOWN_AUTH_HEADER: 'bad header' }, readFile)).toThrow(ConfigError);
 	});
+
+	it('basic: reads an optional read-only password, inline or from a file (#139)', async () => {
+		const hash = await hashPassword('pw', FAST);
+		const guest = await hashPassword('guest', FAST);
+		files['/run/secrets/guest'] = `${guest}\n`;
+		const none = parseAuthConfig({ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_PASSWORD_HASH: hash }, readFile);
+		expect(none.mode === 'basic' && none.readOnlyHash).toBeNull();
+		const inline = parseAuthConfig({ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_PASSWORD_HASH: hash, DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH: guest }, readFile);
+		expect(inline.mode === 'basic' && inline.readOnlyHash !== null).toBe(true);
+		const file = parseAuthConfig({ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_PASSWORD_HASH: hash, DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH_FILE: '/run/secrets/guest' }, readFile);
+		expect(file.mode === 'basic' && file.readOnlyHash !== null).toBe(true);
+		expect(() =>
+			parseAuthConfig(
+				{ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_PASSWORD_HASH: hash, DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH: guest, DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH_FILE: '/run/secrets/guest' },
+				readFile
+			)
+		).toThrow(/not both/);
+		expect(() => parseAuthConfig({ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_PASSWORD_HASH: hash, DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH: 'guest' }, readFile)).toThrow(ConfigError);
+		// The read-only password alone signs in nobody as full: the full password stays required.
+		expect(() => parseAuthConfig({ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH: guest }, readFile)).toThrow(/DISHDOWN_BASIC_PASSWORD_HASH/);
+	});
+
+	it('refuses a role setting of another mode (#139)', async () => {
+		const guest = await hashPassword('guest', FAST);
+		expect(() => parseAuthConfig({ DISHDOWN_READ_ONLY_USERS: 'ana' }, readFile)).toThrow(/only with DISHDOWN_AUTH=header/);
+		expect(() => parseAuthConfig({ DISHDOWN_AUTH: 'basic', DISHDOWN_BASIC_PASSWORD_HASH: guest, DISHDOWN_READ_ONLY_USERS: 'ana' }, readFile)).toThrow(
+			/only with DISHDOWN_AUTH=header/
+		);
+		expect(() => parseAuthConfig({ DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH: guest }, readFile)).toThrow(/only with DISHDOWN_AUTH=basic/);
+		expect(() =>
+			parseAuthConfig({ DISHDOWN_AUTH: 'header', DISHDOWN_TRUSTED_PROXIES: '127.0.0.1', DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH_FILE: '/x' }, readFile)
+		).toThrow(/only with DISHDOWN_AUTH=basic/);
+	});
+
+	it('header: reads the read-only users (#139)', () => {
+		const config = parseAuthConfig({ DISHDOWN_AUTH: 'header', DISHDOWN_TRUSTED_PROXIES: '127.0.0.1', DISHDOWN_READ_ONLY_USERS: ' Guest@Example.com ,, rui ' }, readFile);
+		expect(config.mode === 'header' && [...config.readOnlyUsers]).toEqual(['guest@example.com', 'rui']);
+		const none = parseAuthConfig({ DISHDOWN_AUTH: 'header', DISHDOWN_TRUSTED_PROXIES: '127.0.0.1' }, readFile);
+		expect(none.mode === 'header' && none.readOnlyUsers.size).toBe(0);
+		expect(() => parseUserList('a'.repeat(201))).toThrow(ConfigError);
+	});
 });
 
 describe('isPublicPath', () => {
@@ -165,12 +207,12 @@ describe('isPublicPath', () => {
 describe('Authenticator', () => {
 	it('none: everyone, no user id', async () => {
 		const auth = new Authenticator({ mode: 'none' }, noDelay);
-		expect(await auth.check('/', headers(), '10.0.0.9')).toEqual({ kind: 'user', userId: null });
+		expect(await auth.check('/', headers(), '10.0.0.9')).toEqual({ kind: 'user', userId: null, role: 'full' });
 	});
 
 	describe('basic', () => {
 		async function basic(): Promise<Authenticator> {
-			const config: AuthConfig = { mode: 'basic', hash: parsePasswordHash(await hashPassword('s3cret', FAST)) };
+			const config: AuthConfig = { mode: 'basic', hash: parsePasswordHash(await hashPassword('s3cret', FAST)), readOnlyHash: null };
 			return new Authenticator(config, noDelay);
 		}
 
@@ -181,8 +223,8 @@ describe('Authenticator', () => {
 
 		it('accepts the password with any user name, and gives no user id', async () => {
 			const auth = await basic();
-			expect(await auth.check('/', headers({ authorization: basicHeader('ana', 's3cret') }), '127.0.0.1')).toEqual({ kind: 'user', userId: null });
-			expect(await auth.check('/', headers({ authorization: basicHeader('', 's3cret') }), '127.0.0.1')).toEqual({ kind: 'user', userId: null });
+			expect(await auth.check('/', headers({ authorization: basicHeader('ana', 's3cret') }), '127.0.0.1')).toEqual({ kind: 'user', userId: null, role: 'full' });
+			expect(await auth.check('/', headers({ authorization: basicHeader('', 's3cret') }), '127.0.0.1')).toEqual({ kind: 'user', userId: null, role: 'full' });
 		});
 
 		it('refuses a wrong password, a wrong scheme and garbage', async () => {
@@ -200,12 +242,37 @@ describe('Authenticator', () => {
 
 		it('lets public paths through without credentials', async () => {
 			const auth = await basic();
-			expect(await auth.check('/s/token', headers(), '10.0.0.9')).toEqual({ kind: 'user', userId: null });
-			expect(await auth.check('/health', headers(), '10.0.0.9')).toEqual({ kind: 'user', userId: null });
+			expect(await auth.check('/s/token', headers(), '10.0.0.9')).toEqual({ kind: 'user', userId: null, role: 'read-only' });
+			expect(await auth.check('/health', headers(), '10.0.0.9')).toEqual({ kind: 'user', userId: null, role: 'read-only' });
+		});
+
+		it('signs in with the read-only password as read-only (#139)', async () => {
+			const config: AuthConfig = {
+				mode: 'basic',
+				hash: parsePasswordHash(await hashPassword('s3cret', FAST)),
+				readOnlyHash: parsePasswordHash(await hashPassword('guest', FAST))
+			};
+			const auth = new Authenticator(config, noDelay);
+			const guest = headers({ authorization: basicHeader('x', 'guest') });
+			expect(await auth.check('/', guest, '127.0.0.1')).toEqual({ kind: 'user', userId: null, role: 'read-only' });
+			// The second answer comes from the cache and keeps the role.
+			expect(await auth.check('/', guest, '127.0.0.1')).toEqual({ kind: 'user', userId: null, role: 'read-only' });
+			expect(await auth.check('/', headers({ authorization: basicHeader('x', 's3cret') }), '127.0.0.1')).toEqual({ kind: 'user', userId: null, role: 'full' });
+			expect((await auth.check('/', headers({ authorization: basicHeader('x', 'Guest') }), '127.0.0.1')).kind).toBe('challenge');
+		});
+
+		it('signs in as full when both hashes hold the same password', async () => {
+			const config: AuthConfig = {
+				mode: 'basic',
+				hash: parsePasswordHash(await hashPassword('same', FAST)),
+				readOnlyHash: parsePasswordHash(await hashPassword('same', FAST))
+			};
+			const auth = new Authenticator(config, noDelay);
+			expect(await auth.check('/', headers({ authorization: basicHeader('x', 'same') }), '127.0.0.1')).toMatchObject({ role: 'full' });
 		});
 
 		it('waits before it answers a wrong password', async () => {
-			const config: AuthConfig = { mode: 'basic', hash: parsePasswordHash(await hashPassword('s3cret', FAST)) };
+			const config: AuthConfig = { mode: 'basic', hash: parsePasswordHash(await hashPassword('s3cret', FAST)), readOnlyHash: null };
 			const auth = new Authenticator(config, { failDelayMs: 150 });
 			const start = performance.now();
 			await auth.check('/', headers({ authorization: basicHeader('a', 'nope') }), '127.0.0.1');
@@ -217,13 +284,14 @@ describe('Authenticator', () => {
 	});
 
 	describe('header', () => {
-		const config: AuthConfig = { mode: 'header', header: 'tailscale-user-login', trusted: parseTrustedProxies('127.0.0.1,::1') };
+		const config: AuthConfig = { mode: 'header', header: 'tailscale-user-login', trusted: parseTrustedProxies('127.0.0.1,::1'), readOnlyUsers: parseUserList('Guest@example.com, rui') };
 
 		it('takes the user id from the header when the proxy is trusted', async () => {
 			const auth = new Authenticator(config, noDelay);
 			expect(await auth.check('/', headers({ 'tailscale-user-login': '  ana@example.com ' }), '127.0.0.1')).toEqual({
 				kind: 'user',
-				userId: 'ana@example.com'
+				userId: 'ana@example.com',
+				role: 'full'
 			});
 			expect((await auth.check('/', headers({ 'tailscale-user-login': 'rui' }), '::ffff:127.0.0.1')).kind).toBe('user');
 		});
@@ -249,9 +317,22 @@ describe('Authenticator', () => {
 			expect((await auth.check('/', headers({ 'tailscale-user-login': 'a'.repeat(200) }), '127.0.0.1')).kind).toBe('user');
 		});
 
+		it('makes the listed users read-only, without case (#139)', async () => {
+			const auth = new Authenticator(config, noDelay);
+			const role = async (user: string) => {
+				const r = await auth.check('/', headers({ 'tailscale-user-login': user }), '127.0.0.1');
+				return r.kind === 'user' ? r.role : r.kind;
+			};
+			expect(await role('guest@example.com')).toBe('read-only');
+			expect(await role('GUEST@EXAMPLE.COM')).toBe('read-only');
+			expect(await role('rui')).toBe('read-only');
+			expect(await role('ana@example.com')).toBe('full');
+			expect(await role('guest')).toBe('full');
+		});
+
 		it('lets public paths through from anywhere', async () => {
 			const auth = new Authenticator(config, noDelay);
-			expect(await auth.check('/s/token', headers(), '192.168.1.20')).toEqual({ kind: 'user', userId: null });
+			expect(await auth.check('/s/token', headers(), '192.168.1.20')).toEqual({ kind: 'user', userId: null, role: 'read-only' });
 		});
 	});
 });

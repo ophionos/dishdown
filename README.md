@@ -194,6 +194,9 @@ half-written page. For a backup without a stop, use
 | `DISHDOWN_BASIC_PASSWORD_HASH_FILE` | | `basic`: a file that holds the hash (Docker secrets). Set this or the variable above, not both |
 | `DISHDOWN_TRUSTED_PROXIES` | | `header`: required. The proxy addresses or CIDRs, comma-separated |
 | `DISHDOWN_AUTH_HEADER` | `Tailscale-User-Login` | `header`: the header that holds the user |
+| `DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH` | | `basic`: optional. The hash of a second password that signs in as read-only |
+| `DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH_FILE` | | `basic`: a file that holds the read-only hash. Set this or the variable above, not both |
+| `DISHDOWN_READ_ONLY_USERS` | | `header`: optional. The proxy users that are read-only, comma-separated, any case |
 | `DISHDOWN_AI_URL` | | AI import (off when unset): the base URL of an OpenAI-compatible API, ending in `/v1`, for example `http://192.168.1.20:1234/v1` (LM Studio) or `http://192.168.1.20:11434/v1` (Ollama). From a container, `localhost` is the container itself: use the machine's LAN address, and let the model server listen on the network. The provider receives the photo or the text. A value that is not http or https stops the server at startup |
 | `DISHDOWN_AI_MODEL` | | AI import: the model name, for example a vision model. Required when `DISHDOWN_AI_URL` is set |
 | `DISHDOWN_AI_KEY` | | AI import: an API key, sent as `Authorization: Bearer`. Optional (local servers need none). Never sent to the browser or written to the log |
@@ -237,8 +240,21 @@ With `tailscale serve` on the same host, use `DISHDOWN_TRUSTED_PROXIES=127.0.0.1
 In Docker, use the address that the proxy connects from (for example the bridge
 network, `172.17.0.1`).
 
+**Read-only sign-in.** A read-only person sees the recipes, the plan and the list, and
+can check items off the list. The server refuses every other change, and the pages hide
+those controls. A read-only person cannot see, make or revoke share links and tokens.
+
+- `basic`: set `DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH` (a second hash from `npm run
+  hash-password`). That password signs in as read-only; the first one as before.
+- `header`: list the user names in `DISHDOWN_READ_ONLY_USERS`, for example
+  `DISHDOWN_READ_ONLY_USERS=guest@example.com`. Everyone else has full access.
+
+Each setting works only in its own mode; set in another mode, it stops the server at
+startup. API tokens keep their own "Read only" or "Read and write" choice.
+
 When the signed-in user on a device changes, Dishdown deletes the earlier user's offline
-pages and unsent check-offs and items on that device. There is no sign-out button: sign out at the
+pages and unsent check-offs and items on that device. A change between the full and the
+read-only password counts as a change of user. There is no sign-out button: sign out at the
 proxy, or close the browser in `basic` mode.
 
 ## Docker

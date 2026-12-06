@@ -5,6 +5,7 @@
 	import { MAX_AISLE_NAME, type GroceryItem, type ListOp } from '#lib/grocery-types.ts';
 	import type { ListGrouping } from '#lib/client/grocery-client.ts';
 	import { groupHref, sourceParts } from '#lib/client/list-sources.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -131,6 +132,7 @@
 						{/if}
 					</span>
 				</label>
+				{#if can.change}
 				{#if page.data.features.pantry}
 					{#if !item.pantry}
 						<button
@@ -173,6 +175,7 @@
 				>
 					<Icon name="close" />
 				</button>
+				{/if}
 				{#if moving === item.key}
 					<form class="move" onsubmit={(e) => move(e, item)}>
 						<label>

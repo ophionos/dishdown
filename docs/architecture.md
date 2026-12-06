@@ -449,6 +449,20 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 - **Images are `private` in caches,** never `public`: under `basic` auth, `public` lets a
   shared cache keep a response to a request with `Authorization`.
 - **Check-offs and cook history keep a user id** when the mode has one.
+- **Two roles: full and read-only** (#139). `basic`: an optional second password
+  (`DISHDOWN_BASIC_READ_ONLY_PASSWORD_HASH`) signs in as read-only; the full password is
+  tried first. `header`: `DISHDOWN_READ_ONLY_USERS` lists the proxy users that are
+  read-only, compared without case, so a difference in case never gives more rights. A
+  role setting of another mode stops the server. A read-only request sees the recipes, the
+  plan and the list, and checks off list items; `handle` refuses every other change with a
+  JSON 403 (`readOnlyUser`) before a route runs (`role-guard.ts`), so a new write route is
+  refused until it is listed. The list and nutrition routes take a POST for some ops and
+  check the op themselves (`check`; `estimate`). A read-only request can neither see nor
+  make nor revoke share links and tokens: both give more rights than the role, so
+  `/api/shares` and `/api/tokens` refuse it also for reading, and the page loads leave the
+  addresses out. API and feed tokens keep their own rights; a public path counts as
+  read-only. The offline queue drops an op refused with `readOnlyUser`, and a change of
+  role on a device counts as a change of user (its saved pages and queue go).
 - **One household.** Multiple households and `oidc` are not built.
 
 ## Efficiency and offline
