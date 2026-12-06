@@ -41,6 +41,8 @@ export const ERROR_CODES = [
 	'undoExpired',
 	// pantry.md (#33): the line is in a code block, or the note ends in one.
 	'pantryFenced',
+	// aisles.md (#137): the line is in a code block, or the note ends in one.
+	'aislesFenced',
 	// Suggester modes.
 	'modeUnknown',
 	'builtInModeDelete',

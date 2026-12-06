@@ -487,7 +487,7 @@ describe('GroceryStore: the pantry (#33)', () => {
 		const options = ingredientParserOptions(app.settings);
 		const pantry = { lines: () => parsePantry(PANTRY, options) };
 		let on = false;
-		const store = new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, pantry, undefined, () => on);
+		const store = new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, pantry, undefined, undefined, () => on);
 		fill(store);
 		expect(store.list().items.every((i) => i.pantry === undefined)).toBe(true);
 		expect(store.list().items.find((i) => i.key === AZEITE)).toBeDefined();

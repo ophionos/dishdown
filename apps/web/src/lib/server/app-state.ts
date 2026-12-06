@@ -28,7 +28,8 @@ import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
-import { PantryStore, watchPantry } from './pantry-store.ts';
+import { PANTRY_FILE, PantryStore, watchPantry } from './pantry-store.ts';
+import { AISLES_FILE, AisleStore } from './aisle-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
 import { importFromText, importFromUrl, ImportError, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
@@ -51,6 +52,8 @@ export interface AppState {
 	grocery: GroceryStore;
 	/** pantry.md (#33): read by the list, written by the list's pantry ops. */
 	pantry: PantryStore;
+	/** aisles.md (#137): read by the list, written by "Move to aisle". */
+	aisles: AisleStore;
 	plan: PlanStore;
 	history: CookHistoryStore;
 	editor: RecipeEditStore;
@@ -128,6 +131,8 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const locks = new NoteLocks();
 	const pantry = new PantryStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
 	await pantry.reload();
+	const aisles = new AisleStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
+	await aisles.reload();
 	const features = new FeatureSettings(db);
 	// The household's gram weights come from the nutrition store, built below (#130).
 	let densityOverrides = (): readonly GramWeight[] => [];
@@ -139,18 +144,20 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		options.now,
 		pantry,
 		() => densityOverrides(),
+		aisles,
 		() => features.effective().pantry
 	);
-	// An edit of pantry.md outside the app (Obsidian, a text editor) applies at once.
+	// An edit of pantry.md or aisles.md outside the app (Obsidian, a text editor) applies at once.
 	const pantryWatcher =
 		options.watch === false || !existsSync(config.dataDir)
 			? null
 			: watchPantry(
 					config.dataDir,
 					async () => {
-						if (await pantry.reload()) grocery.notifyChanged();
+						const [p, a] = await Promise.all([pantry.reload(), aisles.reload()]);
+						if (p || a) grocery.notifyChanged();
 					},
-					{ log }
+					{ log, files: [PANTRY_FILE, AISLES_FILE] }
 				);
 	const plan = new PlanStore(db, settings, index, grocery);
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
@@ -211,6 +218,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		watcher,
 		grocery,
 		pantry,
+		aisles,
 		plan,
 		history,
 		editor,

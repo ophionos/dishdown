@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import {
 	applyPantry,
+	categoryTable,
 	consolidateGrocery,
 	densityOf,
 	ingredientKey,
@@ -26,6 +27,7 @@ import {
 	nameOfKey,
 	parseIngredientLine,
 	expandedContributionLines,
+	type AisleOverride,
 	type Density,
 	type DensityOverride,
 	type GroceryCheck,
@@ -84,6 +86,12 @@ export interface PantrySource {
 	lines(): readonly PantryLine[];
 }
 
+/** The household's aisles as the list reads them (#137): the AisleStore, or a fake in specs. */
+export interface AisleSource {
+	overrides(): readonly AisleOverride[];
+	names(): string[];
+}
+
 /** A request the store refuses, with a message for the client (HTTP 400, 404, 409 or 410). */
 export class ListOpError extends Error {
 	override name = 'ListOpError';
@@ -119,8 +127,11 @@ export class GroceryStore {
 		private readonly pantry?: PantrySource,
 		/** The household's gram weights (#130), read when the list is: they change at run time. */
 		private readonly densityOverrides: () => readonly DensityOverride[] = () => [],
+		/** aisles.md (#137), applied when the list is read. None: the dictionary's aisles only. */
+		private readonly aisles?: AisleSource,
 		/** False when the Pantry feature is off (#124): pantry.md is then not applied. */
-		private readonly pantryOn: () => boolean = () => true	) {
+		private readonly pantryOn: () => boolean = () => true
+	) {
 		this.statements = new StatementCache(db);
 	}
 
@@ -206,7 +217,11 @@ export class GroceryStore {
 		);
 		const overrides = this.densityOverrides();
 		const items = applyPantry(
-			consolidateGrocery(contributions, checks, { locale: this.locale }),
+			consolidateGrocery(contributions, checks, {
+				locale: this.locale,
+				aisles: this.aisles?.overrides() ?? [],
+				aisleOrder: this.aisles?.names()
+			}),
 			this.pantryOn() ? (this.pantry?.lines() ?? []) : [],
 			buyAnyway,
 			overrides
@@ -224,6 +239,7 @@ export class GroceryStore {
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
 			recipeSlugs,
+			aisles: this.aisles?.names() ?? categoryTable(this.locale).order,
 			revision: this.revision
 		};
 	}

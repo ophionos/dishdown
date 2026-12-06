@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { capitalizeFirst, formatGroceryAmount } from '@dishdown/core';
 	import type { Density } from '@dishdown/core';
-	import type { GroceryItem, ListOp } from '#lib/grocery-types.ts';
+	import { MAX_AISLE_NAME, type GroceryItem, type ListOp } from '#lib/grocery-types.ts';
 	import type { ListGrouping } from '#lib/client/grocery-client.ts';
 	import { groupHref, sourceParts } from '#lib/client/list-sources.ts';
 	import { currentUnits } from '#lib/client/units.svelte.ts';
@@ -16,6 +16,7 @@
 		grouping,
 		locale,
 		recipeSlugs,
+		aisles = [],
 		densities,
 		onchecked,
 		run
@@ -28,12 +29,34 @@
 		locale: string;
 		/** Recipe path -> slug (`GroceryListData.recipeSlugs`). */
 		recipeSlugs: Record<string, string>;
+		/** The aisles "Move to aisle" offers (#137, `GroceryListData.aisles`). */
+		aisles?: string[];
 		/** The density of each item that has one, by item key (#130). */
 		densities: Record<string, Density>;
 		onchecked: (key: string, checked: boolean) => void;
 		/** Sends a list change. */
 		run: (op: ListOp) => unknown;
 	} = $props();
+
+	// "Move to aisle" (#137): one item's form at a time.
+	const NEW_AISLE = '\u0000new';
+	let moving = $state<string | null>(null);
+	let choice = $state('');
+	let newAisle = $state('');
+
+	function openMove(item: GroceryItem): void {
+		moving = moving === item.key ? null : item.key;
+		choice = item.category;
+		newAisle = '';
+	}
+
+	async function move(event: SubmitEvent, item: GroceryItem): Promise<void> {
+		event.preventDefault();
+		const aisle = (choice === NEW_AISLE ? newAisle : choice).trim();
+		if (!aisle) return;
+		moving = null;
+		if (aisle !== item.category) await run({ op: 'setAisle', key: item.key, aisle });
+	}
 
 	function itemSourceParts(item: GroceryItem) {
 		return sourceParts(item.sources, t().list.addedByHandLower, recipeSlugs);
@@ -123,6 +146,16 @@
 				{/if}
 				<button
 					type="button"
+					class="icon-btn row-action"
+					aria-label={t().list.moveToAisleItem(item.name)}
+					aria-expanded={moving === item.key}
+					title={t().list.moveToAisle}
+					onclick={() => openMove(item)}
+				>
+					<Icon name="move" />
+				</button>
+				<button
+					type="button"
 					class="icon-btn remove"
 					aria-label={t().list.removeItem(item.name)}
 					title={t().list.removeFromList}
@@ -130,6 +163,31 @@
 				>
 					<Icon name="close" />
 				</button>
+				{#if moving === item.key}
+					<form class="move" onsubmit={(e) => move(e, item)}>
+						<label>
+							<span>{t().list.aisle}</span>
+							<select bind:value={choice} lang={locale}>
+								{#each aisles.includes(item.category) ? aisles : [item.category, ...aisles] as aisle (aisle)}
+									<option value={aisle}>{aisle}</option>
+								{/each}
+								<option value={NEW_AISLE} lang={currentLanguage()}>{t().list.newAisle}</option>
+							</select>
+						</label>
+						{#if choice === NEW_AISLE}
+							<label>
+								<span>{t().list.newAisleName}</span>
+								<!-- svelte-ignore a11y_autofocus -->
+								<input type="text" maxlength={MAX_AISLE_NAME} bind:value={newAisle} lang={locale} autofocus />
+							</label>
+						{/if}
+						<div class="move-actions">
+							<button type="submit" class="btn small primary" disabled={choice === NEW_AISLE && newAisle.trim() === ''}>{t().list.move}</button>
+							<button type="button" class="btn small" onclick={() => (moving = null)}>{t().common.cancel}</button>
+						</div>
+						<p class="hint">{t().list.moveHint}</p>
+					</form>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -171,6 +229,7 @@
 
 	.group li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
 		padding-right: 0.5rem;
@@ -272,6 +331,44 @@
 	.row-action:hover {
 		color: var(--accent);
 		background: var(--accent-soft);
+	}
+
+	/* "Move to aisle" (#137). */
+	.move {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.5rem 0.75rem;
+		padding: 0 0.5rem 0.75rem 1rem;
+	}
+
+	.move label {
+		display: grid;
+		gap: 0.2rem;
+		flex: 1 1 12rem;
+		min-width: 0;
+		padding: 0;
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: default;
+	}
+
+	.move select,
+	.move input {
+		width: 100%;
+	}
+
+	.move-actions {
+		display: flex;
+		gap: 0.4rem;
+	}
+
+	.move .hint {
+		flex-basis: 100%;
+		margin: 0;
+		color: var(--text-muted);
+		font-size: 0.8rem;
 	}
 
 	.badge {
