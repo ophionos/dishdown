@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { capitalizeFirst, formatGroceryAmount } from '@dishdown/core';
 	import type { Density } from '@dishdown/core';
 	import { MAX_AISLE_NAME, type GroceryItem, type ListOp } from '#lib/grocery-types.ts';
@@ -120,26 +121,28 @@
 						{/if}
 					</span>
 				</label>
-				{#if !item.pantry}
-					<button
-						type="button"
-						class="icon-btn row-action"
-						aria-label={t().list.addToPantryItem(item.name)}
-						title={t().list.addToPantry}
-						onclick={() => run({ op: 'pantryAdd', key: item.key })}
-					>
-						<Icon name="jar" />
-					</button>
-				{:else if item.pantry.buyAnyway}
-					<button
-						type="button"
-						class="icon-btn row-action"
-						aria-label={t().list.backToPantryItem(item.name)}
-						title={t().list.backToPantry}
-						onclick={() => run({ op: 'buyAnyway', key: item.key, on: false })}
-					>
-						<Icon name="jar" />
-					</button>
+				{#if page.data.features.pantry}
+					{#if !item.pantry}
+						<button
+							type="button"
+							class="icon-btn row-action"
+							aria-label={t().list.addToPantryItem(item.name)}
+							title={t().list.addToPantry}
+							onclick={() => run({ op: 'pantryAdd', key: item.key })}
+						>
+							<Icon name="jar" />
+						</button>
+					{:else if item.pantry.buyAnyway}
+						<button
+							type="button"
+							class="icon-btn row-action"
+							aria-label={t().list.backToPantryItem(item.name)}
+							title={t().list.backToPantry}
+							onclick={() => run({ op: 'buyAnyway', key: item.key, on: false })}
+						>
+							<Icon name="jar" />
+						</button>
+					{/if}
 				{/if}
 				<button
 					type="button"

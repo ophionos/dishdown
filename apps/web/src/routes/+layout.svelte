@@ -57,7 +57,8 @@
 	// is dropped here without a message (the list page shows one).
 	const flushStoredQueue = singleFlight(async () => {
 		const path = location.pathname;
-		if (path === '/list' || isSharePath(path)) return;
+		// The queue stays stored while the shopping list is turned off (#124).
+		if (path === '/list' || isSharePath(path) || !data.features.list) return;
 		const store = safeLocalStorage();
 		const queue = readQueue(store);
 		if (queue.length === 0) return;
@@ -174,9 +175,15 @@
 			<nav class="app-nav" aria-label={t().nav.main}>
 				<ul>
 					<li><a href="/" aria-current={onRecipes ? 'page' : undefined}><Icon name="book" /><span>{t().nav.recipes}</span></a></li>
-					<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}><Icon name="calendar" /><span>{t().nav.plan}</span></a></li>
-					<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}><Icon name="cart" /><span>{t().nav.list}</span></a></li>
-					<li><a href="/pantry" aria-current={page.url.pathname === '/pantry' ? 'page' : undefined}><Icon name="jar" /><span>{t().nav.pantry}</span></a></li>
+					{#if data.features.plan}
+						<li><a href="/plan" aria-current={page.url.pathname === '/plan' ? 'page' : undefined}><Icon name="calendar" /><span>{t().nav.plan}</span></a></li>
+					{/if}
+					{#if data.features.list}
+						<li><a href="/list" aria-current={page.url.pathname === '/list' ? 'page' : undefined}><Icon name="cart" /><span>{t().nav.list}</span></a></li>
+					{/if}
+					{#if data.features.pantry}
+						<li><a href="/pantry" aria-current={page.url.pathname === '/pantry' ? 'page' : undefined}><Icon name="jar" /><span>{t().nav.pantry}</span></a></li>
+					{/if}
 					<li><a href="/settings" aria-current={page.url.pathname === '/settings' ? 'page' : undefined}><Icon name="gear" /><span>{t().nav.settings}</span></a></li>
 				</ul>
 			</nav>

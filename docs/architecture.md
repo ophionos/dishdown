@@ -334,6 +334,34 @@ Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:c
   the normalisers are in core with their tests. Node loads them by type stripping, so the
   files in `nutrition/` import each other with a `.ts` extension.
 
+## Feature toggles
+
+Issue #124. The household turns whole features off on `/settings`: Meal plan, Shopping
+list, Pantry, Nutrition, Cook history, Suggestions, Share links and AI import. Recipes are
+always on.
+
+- **One household setting, never per device.** The `app_setting` row `features.off` is a
+  JSON array of the features whose own setting is off. Unset, invalid or unknown ids mean
+  "on", so an update changes nothing and a new feature starts on.
+- **Off is enforced on the server, not only hidden.** The ids, their needs and the path map
+  are in `lib/feature-types.ts`. `handle` answers 404 for an endpoint of a feature that is
+  off (a JSON 404 with code `featureOff` on `/api/v1/`, the feed headers on `/feed/`). The
+  page routes of a feature (`/plan`, `/list`, `/pantry`, `/s/<token>`) throw a 404 in
+  their own load, so the app's error page renders and `__data.json` is covered. MCP
+  lists only the tools of features that are on, and answers a call of another tool as an
+  unknown tool. Ops that live in another feature's route (pantry ops on `/api/list`, the
+  AI branch of `/api/import`) are refused in that route.
+- **Needs.** The Pantry needs the List; Suggestions need the Plan. A feature works only when
+  its own setting and all its needs are on. Each own setting is kept, so turning the List
+  on again restores the Pantry's.
+- **Off has no effect, not only no UI.** With the Pantry off, the list is not adjusted by
+  `pantry.md`. Rows already on the list from the plan stay when the Plan is off.
+- **Off never deletes data.** `pantry.md`, the plan, the list, shares and tokens stay, and
+  come back when the feature is on again.
+- **The worker drops a page that answers 404.** A saved copy of a page of a feature that is
+  off is deleted on the next network answer, and `/api/offline-pages` leaves those pages
+  out.
+
 ## Authentication
 
 One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one

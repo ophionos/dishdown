@@ -128,7 +128,9 @@ export class GroceryStore {
 		/** The household's gram weights (#130), read when the list is: they change at run time. */
 		private readonly densityOverrides: () => readonly DensityOverride[] = () => [],
 		/** aisles.md (#137), applied when the list is read. None: the dictionary's aisles only. */
-		private readonly aisles?: AisleSource
+		private readonly aisles?: AisleSource,
+		/** False when the Pantry feature is off (#124): pantry.md is then not applied. */
+		private readonly pantryOn: () => boolean = () => true
 	) {
 		this.statements = new StatementCache(db);
 	}
@@ -220,7 +222,7 @@ export class GroceryStore {
 				aisles: this.aisles?.overrides() ?? [],
 				aisleOrder: this.aisles?.names()
 			}),
-			this.pantry?.lines() ?? [],
+			this.pantryOn() ? (this.pantry?.lines() ?? []) : [],
 			buyAnyway,
 			overrides
 		);
