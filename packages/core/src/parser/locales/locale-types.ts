@@ -51,4 +51,9 @@ export interface RecipeLocale {
 	 * imports pasted text as one undivided description.
 	 */
 	importLabels?: ImportLabels;
+	/**
+	 * Dishdown (#185): the heading word of the notes section that the app writes in
+	 * this locale. English (the base) is "Notes". The editor reads every locale's word.
+	 */
+	notesHeading?: string;
 }

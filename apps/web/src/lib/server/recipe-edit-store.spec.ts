@@ -69,6 +69,17 @@ describe('RecipeEditStore: structured save', () => {
 		expect(view.ingredientGroups.flatMap((g) => g.lines.map((l) => l.raw))).toContain("- *1* nabo");
 	});
 
+	it('loads the ## Notas of a CRLF note and rewrites it in place (#185)', async () => {
+		const before = await readFile(file('Sopa de legumes.md'), 'utf8');
+		const data = await app.editor.load(SOPA);
+		expect(data.edit.notes).toMatchObject({ present: true, text: 'Esta receita está gravada com fins de linha CRLF, de propósito.' });
+		const notes: SectionEdit = { kind: 'notes', snapshot: data.edit.notes.snapshot, style: { bullet: '-', ordered: false }, notesText: 'Congela bem.' };
+		await app.editor.apply(SOPA, { op: 'save', sections: [notes], fields: {}, renameTo: null });
+		const after = await readFile(file('Sopa de legumes.md'), 'utf8');
+		expect(after).toBe(before.replace('Esta receita está gravada com fins de linha CRLF, de propósito.', 'Congela bem.'));
+		expect(after.match(/^## Not/gm)).toHaveLength(1);
+	});
+
 	it('refuses a save when the section changed on disk since load (409)', async () => {
 		const data = await app.editor.load(SOPA);
 		const path = file('Sopa de legumes.md');
@@ -370,7 +381,9 @@ describe('RecipeEditStore: create', () => {
 		expect(view.instructionGroups.flatMap((g) => g.steps)).toHaveLength(2);
 		const text = await readFile(file('Sobremesas/Bolo de bolacha.md'), 'utf8');
 		expect(text).toContain('# Bolo de bolacha\n');
-		expect(text).toContain('\n## Notes\n\nFica melhor no dia seguinte.\n');
+		// The locale's word (#185).
+		expect(text).toContain('\n## Notas\n\nFica melhor no dia seguinte.\n');
+		expect(text).not.toContain('## Notes');
 		const edit = await app.editor.load(slug);
 		expect(edit.edit.format).toBe('recipemd');
 		expect(edit.edit.prepTime).toBe('30');

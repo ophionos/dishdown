@@ -11,6 +11,7 @@ import { inflect } from "./inflect";
 export const PT_PT: RecipeLocale = {
 	id: "pt-PT",
 	label: "Portuguese (Portugal)",
+	notesHeading: "Notas",
 	forms: {
 		// colher de sopa
 		"colher de sopa": "c. sopa", "colheres de sopa": "c. sopa",

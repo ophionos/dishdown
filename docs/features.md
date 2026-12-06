@@ -66,6 +66,9 @@ The README has the short list. This page describes each part as it works today.
   that was already in the note keeps its spelling, so `#Food` stays `#Food`. A section
   is a list with one item per line and `## Name` lines for groups. Only the changed parts of the note are rewritten, so the rest of the
   file keeps its bytes and line endings. RecipeMD notes are edited the same way.
+- The notes section is `## Notas` in a Portuguese install and `## Notes` in an English
+  one. New recipes, imports and the edit form write that word. The form finds either
+  word in any install, so a note with `## Notes` in a Portuguese install keeps its notes.
 - "Edit as Markdown" (CodeMirror) edits the whole note. A save is refused when the file
   changed since the page opened (in Obsidian or a sync tool, for example).
 - An optional rename changes the file name and keeps the recipe on the plan and the
