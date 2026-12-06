@@ -51,6 +51,46 @@ describe('startApp', () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+
+	// #184: the first gram weight creates nutrition/ while the server runs; a later
+	// outside edit of mapping.json must still apply. The same after the folder is made again.
+	it('watches mapping.json in a nutrition folder created after the start, and in one created again', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dd-start-'));
+		try {
+			await cp(EXAMPLES_DATA_DIR, dir, { recursive: true, filter: (src) => !src.includes('.db') });
+			await rm(join(dir, 'nutrition'), { recursive: true, force: true });
+			const app = await startApp({ env: { DISHDOWN_DATA_DIR: dir, DISHDOWN_LOCALE: 'pt-PT' }, log: capturingLogger(), database: ':memory:', shippedNutrition: {} });
+			const mapping = join(dir, 'nutrition', 'mapping.json');
+			const writeWeights = (grams: number) => {
+				const weights = [{ key: 'farinha', unit: 'ml', grams }];
+				return writeFile(mapping, JSON.stringify({ format: 1, foods: {}, weights })).then(() => weights);
+			};
+			const waitFor = (weights: unknown) =>
+				vi.waitFor(() => expect(app.nutrition.densityOverrides()).toEqual(weights), { timeout: 5000, interval: 50 });
+			try {
+				expect(app.nutrition.densityOverrides()).toEqual([]);
+				await mkdir(join(dir, 'nutrition'));
+				await waitFor([]);
+				// Let the data-folder watch see the new folder before the file is written.
+				await new Promise((r) => setTimeout(r, 400));
+				await waitFor(await writeWeights(0.5));
+				await new Promise((r) => setTimeout(r, 300));
+				await waitFor(await writeWeights(0.6));
+
+				await rm(join(dir, 'nutrition'), { recursive: true, force: true });
+				await new Promise((r) => setTimeout(r, 400));
+				await mkdir(join(dir, 'nutrition'));
+				await new Promise((r) => setTimeout(r, 400));
+				await waitFor(await writeWeights(0.7));
+				await new Promise((r) => setTimeout(r, 300));
+				await waitFor(await writeWeights(0.8));
+			} finally {
+				app.close();
+			}
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe('closeOnShutdown', () => {
