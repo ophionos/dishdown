@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GroceryItem, GroceryListData } from '#lib/grocery-types.ts';
+import type { GroceryItem, GroceryListData, ListItem } from '#lib/grocery-types.ts';
 import {
 	isPantryCovered,
+	itemsAtShop,
+	shopView,
 	itemsToBuy,
 	ListRequestError,
 	parseGrouping,
@@ -10,11 +12,11 @@ import {
 	withChecked
 } from './grocery-client.ts';
 
-function item(key: string, checked = false): GroceryItem {
-	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null };
+function item(key: string, checked = false): ListItem {
+	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null, shop: null };
 }
 
-const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, recipeSlugs: {}, aisles: [], revision: 3 };
+const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, recipeSlugs: {}, aisles: [], shops: [], aisleShops: {}, revision: 3 };
 
 describe('the pantry on the list page (#33)', () => {
 	const pantry = (state: 'covered' | 'partial', buyAnyway = false, toBuy: number | null = null) => ({
@@ -105,5 +107,20 @@ describe('grocery-client', () => {
 			throw new TypeError('Failed to fetch');
 		}) as typeof fetch;
 		await expect(postListOp({ op: 'clear' }, offline)).rejects.toMatchObject({ status: 0, code: 'noAnswer' });
+	});
+});
+
+describe('the shop view (#138)', () => {
+	it('keeps a stored shop only while the household has it and two shops or more', () => {
+		expect(shopView(['Super', 'Mercado'], 'Mercado')).toBe('Mercado');
+		expect(shopView(['Super', 'Mercado'], 'Feira')).toBeNull();
+		expect(shopView(['Super'], 'Super')).toBeNull();
+		expect(shopView([], null)).toBeNull();
+	});
+
+	it('filters the items by shop; null shows them all', () => {
+		const items = [{ ...item('a'), shop: 'Super' }, { ...item('b'), shop: 'Mercado' }];
+		expect(itemsAtShop(items, 'Mercado').map((i) => i.key)).toEqual(['b']);
+		expect(itemsAtShop(items, null)).toHaveLength(2);
 	});
 });

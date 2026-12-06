@@ -46,10 +46,14 @@ An error is JSON with an English message:
 
 ### `GET /api/v1/list`
 
+`?shop=Mercado` answers only the items to buy at that shop (#138).
+
 ```json
 {
   "locale": "pt-PT",
   "revision": 12,
+  "shops": ["Supermercado", "Mercado"],
+  "shop": null,
   "items": [
     {
       "key": "batatas|kg",
@@ -65,7 +69,8 @@ An error is JSON with an English message:
       "covered": false,
       "toBuyQuantity": 1.5,
       "toBuyAmount": "1,5 kg",
-      "pantryUnitWarning": false
+      "pantryUnitWarning": false,
+      "shop": "Supermercado"
     }
   ]
 }
@@ -86,14 +91,24 @@ An error is JSON with an English message:
     `amount`. Otherwise they are `null` and `""`.
   - `pantryUnitWarning` is true when the pantry has the item in a unit that does not
     convert to `unit`, so nothing was subtracted.
+- Shops (#138): `shops` lists the household's shops (from `aisles.md`), the default first;
+  it is empty when the household has none. Each item's `shop` is where to buy it: the shop
+  someone moved it to, else the shop of its aisle, else the default; `null` without shops.
+  With `?shop=`, `shop` in the answer names the shop (matched ignoring case and accents)
+  and `items` holds only its items; an unknown shop is a `400`. Without the filter,
+  `shop` is `null`.
 
 ### `POST /api/v1/list/items`
 
 Adds one item, written as a person types it on the list, in the household's language.
 
 ```json
-{ "text": "2 kg batatas", "requestId": "optional-16-to-64-chars" }
+{ "text": "2 kg batatas", "requestId": "optional-16-to-64-chars", "shop": "Mercado" }
 ```
+
+`shop` is optional: the item is then bought at that shop, as a move on the list page
+(it lasts while the item is on the list). Without it, the item goes to the shop of its
+aisle. A shop the household does not have is a `400`, and nothing is added.
 
 Answers `201` with the list. With a `requestId` (16 to 64 letters, digits, `-` or `_`), a
 retry of the same add is applied once.
@@ -158,8 +173,8 @@ message (no event stream). `GET` and `DELETE` answer `405`.
 
 | Tool | Does |
 | --- | --- |
-| `get_shopping_list` | The list, as `GET /api/v1/list`. |
-| `add_shopping_item` | `{ "text" }`, as `POST /api/v1/list/items`. |
+| `get_shopping_list` | `{ "shop"? }`, the list, as `GET /api/v1/list`. |
+| `add_shopping_item` | `{ "text", "shop"? }`, as `POST /api/v1/list/items`. |
 | `check_shopping_item` | `{ "key", "checked" }`, as `POST /api/v1/list/check`. |
 | `get_meal_plan` | `{ "from"?, "to"? }`, as `GET /api/v1/plan`. |
 

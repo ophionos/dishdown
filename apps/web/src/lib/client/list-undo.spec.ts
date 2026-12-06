@@ -3,7 +3,7 @@ import type { GroceryListData } from '#lib/grocery-types.ts';
 import { isRemoval, removedWhat } from './list-undo.ts';
 
 function item(key: string, name: string, checked: boolean): GroceryListData['items'][number] {
-	return { key, name, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: null };
+	return { key, name, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: null, shop: null };
 }
 
 const list: GroceryListData = {
@@ -13,6 +13,8 @@ const list: GroceryListData = {
 	plan: { meals: 3, from: '2026-11-09', to: '2026-11-11' },
 	recipeSlugs: {},
 	aisles: [],
+	shops: [],
+	aisleShops: {},
 	revision: 1
 };
 

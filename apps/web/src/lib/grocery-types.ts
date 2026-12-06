@@ -12,6 +12,9 @@ import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 
 export type { GroceryItem };
 
+/** A list item with its shop (#138): a move to another shop, else its aisle's shop, else the default; null without shops. */
+export type ListItem = GroceryItem & { shop: string | null };
+
 /** A recipe that has rows on the list. */
 export interface ListRecipe {
 	path: string;
@@ -36,7 +39,7 @@ export interface ListPlanSummary {
 export interface GroceryListData {
 	locale: string;
 	/** Consolidated, in the locale's category order. */
-	items: GroceryItem[];
+	items: ListItem[];
 	/** Recipes added from a recipe page. Planned meals are in `plan`. */
 	recipes: ListRecipe[];
 	plan: ListPlanSummary;
@@ -51,6 +54,10 @@ export interface GroceryListData {
 	 * order, then the household's own from aisles.md.
 	 */
 	aisles: string[];
+	/** The household's shops (#138), the default first. Empty: the list has no shops. */
+	shops: string[];
+	/** The shop of each aisle of `aisles` (#138); empty without shops. */
+	aisleShops: Record<string, string>;
 	/** Increases on every change while the server runs. */
 	revision: number;
 }
@@ -58,8 +65,11 @@ export interface GroceryListData {
 export type ListOp =
 	| { op: 'check'; key: string; checked: boolean }
 	| { op: 'checkAll'; checked: boolean }
-	/** Not idempotent: each call adds a row, once per `requestId` (`#lib/request-id.ts`). */
-	| { op: 'add'; text: string; requestId?: string }
+	/**
+	 * Not idempotent: each call adds a row, once per `requestId` (`#lib/request-id.ts`).
+	 * `shop` (#138, API only) also moves the item to that shop, as `setShop`.
+	 */
+	| { op: 'add'; text: string; requestId?: string; shop?: string }
 	| { op: 'remove'; key: string }
 	/** Removes the checked items; with `keys`, only those among them (#113). */
 	| { op: 'removeChecked'; keys?: string[] }
@@ -73,6 +83,11 @@ export type ListOp =
 	| { op: 'undo'; id: string }
 	/** Keeps an item that pantry.md covers in its aisle (`on`), or lets the pantry cover it again. Sets a state. */
 	| { op: 'buyAnyway'; key: string; on: boolean }
+	/**
+	 * Moves the item of `key` to another shop on this list (#138). The shop its
+	 * aisle maps to removes the move. Sets a state; a key not on the list is a no-op.
+	 */
+	| { op: 'setShop'; key: string; shop: string }
 	| PantryOp
 	| AisleOp;
 
@@ -87,9 +102,19 @@ export type AisleOp =
 	/**
 	 * "Arrange aisles" (#145): the aisles in the household's order, "Other"
 	 * left out (it stays last). Rewrites the order of the sections of
-	 * aisles.md and marks it arranged.
+	 * aisles.md and marks it arranged. With `shops` (#138), also the shop
+	 * list (the default first) and the shop of each aisle (`aisleShops`).
 	 */
-	| { op: 'arrangeAisles'; order: string[] };
+	| { op: 'arrangeAisles'; order: string[]; shops?: string[]; aisleShops?: Record<string, string | null> };
+
+/** The longest aisle name a client may send. */
+export const MAX_AISLE_NAME = 60;
+
+/** The shops part of an `arrangeAisles` (#138). */
+export interface ArrangeShops {
+	shops: string[];
+	aisleShops: Record<string, string | null>;
+}
 
 /** At most this many aisles in an `arrangeAisles`. */
 export const MAX_AISLES = 100;
@@ -97,11 +122,20 @@ export const MAX_AISLES = 100;
 /** An aisle name a client may send, trimmed, or null. */
 function aisleName(value: unknown): string | null {
 	const aisle = typeof value === 'string' ? value.trim() : '';
-	return aisle && aisle.length <= MAX_AISLE_NAME && !/[\r\n#]/.test(aisle) && !aisle.startsWith('-') ? aisle : null;
+	return aisle && aisle.length <= MAX_AISLE_NAME && !/[\r\n#@]/.test(aisle) && !aisle.startsWith('-') ? aisle : null;
 }
 
-/** The longest aisle name a client may send. */
-export const MAX_AISLE_NAME = 60;
+/** A shop name a client may send (#138), trimmed, or null. */
+export function shopName(value: unknown): string | null {
+	const shop = typeof value === 'string' ? value.trim() : '';
+	return shop && shop.length <= MAX_AISLE_NAME && !/[\r\n#]/.test(shop) ? shop : null;
+}
+
+/** At most this many shops. */
+export const MAX_SHOPS = 20;
+
+const SHOP_MESSAGE = `"shop" must be a shop name of one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
+
 
 export function isAisleOp(op: ListOp): op is AisleOp {
 	return op.op === 'setAisle' || op.op === 'arrangeAisles';
@@ -202,6 +236,12 @@ export function parseListOp(input: unknown): ListOp | string {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			if (typeof o.on !== 'boolean') return '"on" must be true or false.';
 			return { op: 'buyAnyway', key: o.key, on: o.on };
+		case 'setShop': {
+			if (!isString(o.key)) return '"key" must be a non-empty string.';
+			const shop = shopName(o.shop);
+			if (shop === null) return SHOP_MESSAGE;
+			return { op: 'setShop', key: o.key, shop };
+		}
 		case 'pantryAdd':
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			return { op: 'pantryAdd', key: o.key };
@@ -210,14 +250,29 @@ export function parseListOp(input: unknown): ListOp | string {
 		case 'setAisle': {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';
 			const aisle = aisleName(o.aisle);
-			if (aisle === null) return `"aisle" must be an aisle name of one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
+			if (aisle === null) return `"aisle" must be an aisle name of one line, at most ${MAX_AISLE_NAME} characters, without "#" or "@".`;
 			return { op: 'setAisle', key: o.key, aisle };
 		}
 		case 'arrangeAisles': {
 			if (!Array.isArray(o.order) || o.order.length > MAX_AISLES) return `"order" must be a list of at most ${MAX_AISLES} aisle names.`;
 			const order = o.order.map((a: unknown) => aisleName(a));
-			if (order.some((a) => a === null)) return `Each aisle in "order" must be one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
-			return { op: 'arrangeAisles', order: order as string[] };
+			if (order.some((a) => a === null)) return `Each aisle in "order" must be one line, at most ${MAX_AISLE_NAME} characters, without "#" or "@".`;
+			if (o.shops === undefined && o.aisleShops === undefined) return { op: 'arrangeAisles', order: order as string[] };
+			if (!Array.isArray(o.shops) || o.shops.length > MAX_SHOPS) return `"shops" must be a list of at most ${MAX_SHOPS} shop names.`;
+			const shops = o.shops.map((s: unknown) => shopName(s));
+			if (shops.some((s) => s === null)) return `Each shop in "shops" must be one line, at most ${MAX_AISLE_NAME} characters, without "#".`;
+			const map = o.aisleShops;
+			if (typeof map !== 'object' || map === null || Array.isArray(map) || Object.keys(map).length > MAX_AISLES + 1) {
+				return '"aisleShops" must be an object of aisle name -> shop name or null.';
+			}
+			const aisleShops: Record<string, string | null> = {};
+			for (const [a, s] of Object.entries(map)) {
+				const aisle = aisleName(a);
+				const shop = s === null ? null : shopName(s);
+				if (aisle === null || (s !== null && shop === null)) return '"aisleShops" must be an object of aisle name -> shop name or null.';
+				aisleShops[aisle] = shop;
+			}
+			return { op: 'arrangeAisles', order: order as string[], shops: shops as string[], aisleShops };
 		}
 		case 'pantryRemove': {
 			if (!isString(o.key)) return '"key" must be a non-empty string.';

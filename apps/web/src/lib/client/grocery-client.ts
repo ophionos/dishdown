@@ -101,6 +101,22 @@ export type ListGrouping = 'category' | 'recipe';
 
 export const GROUPING_STORAGE_KEY = 'dishdown.list.grouping.v1';
 
+/** The shop the list page shows (#138), per device. */
+export const SHOP_STORAGE_KEY = 'dishdown.list.shop.v1';
+
+/**
+ * The shop the list shows (#138): the stored choice when the household has
+ * that shop and two shops or more, else null ("All shops").
+ */
+export function shopView(shops: readonly string[], stored: string | null): string | null {
+	return shops.length > 1 && stored !== null && shops.includes(stored) ? stored : null;
+}
+
+/** The items to buy at `shop`, or all of them for null. */
+export function itemsAtShop<T extends { shop: string | null }>(items: readonly T[], shop: string | null): T[] {
+	return shop === null ? [...items] : items.filter((i) => i.shop === shop);
+}
+
 export function parseGrouping(value: string | null): ListGrouping {
 	return value === 'recipe' ? 'recipe' : 'category';
 }

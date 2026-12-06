@@ -84,6 +84,9 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `watchPantry` takes `files`; app-state reloads both stores on any event. `setAisle` is a
   file op like the pantry ops (`list-op.ts`), outside `GroceryStore.apply`, not queued;
   so is `arrangeAisles` (#145). `AisleStore.names()` is the list order the list data carries.
+  Shops (#138): `list()` adds `shops`, `aisleShops` and each item's `shop` (`ListItem`);
+  `setShop` (and an API `add` with `shop`) writes a `grocery_shop` row through `writeShop`,
+  pruned with the check-offs. The list page's filter is `dishdown.list.shop.v1`.
 - **Tables with `recipe_path`** (`plan_entry`, `grocery_contribution`, `share_link`): a new
   one must be added to the rename in `recipe-edit-store.ts` and to `recipe-relink.ts`.
 - **Relinker** (`recipe-relink.ts`): `recipe_ref` holds (path, SHA-256) for every note the

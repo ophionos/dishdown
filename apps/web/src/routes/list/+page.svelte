@@ -2,14 +2,17 @@
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { capitalizeFirst, exportGroceryList, groupGroceryItems } from '@dishdown/core';
-	import type { GroceryListData, ListAnswer, ListOp, PantryChoice } from '#lib/grocery-types.ts';
+	import type { ArrangeShops, GroceryListData, ListAnswer, ListOp, PantryChoice } from '#lib/grocery-types.ts';
 	import {
 		GROUPING_STORAGE_KEY,
 		isPantryCovered,
+		itemsAtShop,
 		itemsToBuy,
 		ListRequestError,
 		parseGrouping,
 		postListOp,
+		SHOP_STORAGE_KEY,
+		shopView,
 		uncheckedFirst,
 		type ListGrouping
 	} from '#lib/client/grocery-client.ts';
@@ -72,9 +75,9 @@
 	let arranging = $state(false);
 	let arrangeBusy = $state(false);
 
-	async function saveOrder(order: string[]): Promise<void> {
+	async function saveOrder(order: string[], shops: ArrangeShops | null): Promise<void> {
 		arrangeBusy = true;
-		const answer = await run({ op: 'arrangeAisles', order });
+		const answer = await run(shops ? { op: 'arrangeAisles', order, ...shops } : { op: 'arrangeAisles', order });
 		arrangeBusy = false;
 		if (answer) arranging = false;
 	}
@@ -92,12 +95,17 @@
 	});
 	// The pantry (#33): covered items leave the aisles for their own group; a
 	// partly covered item stays with the amount left to buy.
-	const toBuy = $derived(itemsToBuy(list.items));
-	const inPantry = $derived(list.items.filter(isPantryCovered));
+	// Shops (#138): the page shows one shop's items, or all; the choice is kept per device.
+	let storedShop = $state<string | null>(null);
+	const shops = $derived(list.shops ?? []);
+	const shop = $derived(shopView(shops, storedShop));
+	const shown = $derived(itemsAtShop(list.items, shop));
+	const toBuy = $derived(itemsToBuy(shown));
+	const inPantry = $derived(shown.filter(isPantryCovered));
 	const remaining = $derived(toBuy.filter((i) => !i.checked).length);
 	const checkedCount = $derived(toBuy.length - remaining);
 	// "Add checked to pantry" (#113): only for checked items that the pantry does not match yet.
-	const checkedNotInPantry = $derived(list.items.some((i) => i.checked && !i.pantry));
+	const checkedNotInPantry = $derived(shown.some((i) => i.checked && !i.pantry));
 	const groups = $derived(
 		groupGroceryItems(toBuy, grouping, list.locale).map((g) => ({ ...g, items: uncheckedFirst(g.items) }))
 	);
@@ -296,6 +304,21 @@
 		}
 	}
 
+	function setShop(next: string): void {
+		storedShop = next === '' ? null : next;
+		try {
+			if (storedShop === null) localStorage.removeItem(SHOP_STORAGE_KEY);
+			else localStorage.setItem(SHOP_STORAGE_KEY, storedShop);
+		} catch {
+			// Storage blocked: the choice lasts for this page only.
+		}
+	}
+
+	/** "Remove checked": with a shop shown, only that shop's checked items. */
+	function removeChecked(): void {
+		void run(shop === null ? { op: 'removeChecked' } : { op: 'removeChecked', keys: shown.filter((i) => i.checked).map((i) => i.key) });
+	}
+
 	function setGrouping(next: ListGrouping): void {
 		grouping = next;
 		try {
@@ -309,6 +332,7 @@
 		// Stored state loads after mount, so the server HTML matches the first render.
 		try {
 			grouping = parseGrouping(localStorage.getItem(GROUPING_STORAGE_KEY));
+			storedShop = localStorage.getItem(SHOP_STORAGE_KEY);
 		} catch {
 			// Storage blocked: keep the default.
 		}
@@ -406,6 +430,17 @@
 	{/if}
 
 	{#if list.items.length > 0}
+		{#if shops.length > 1}
+			<label class="shop-filter">
+				<span>{t().list.shopFilter}</span>
+				<select value={shop ?? ''} onchange={(e) => setShop(e.currentTarget.value)}>
+					<option value="">{t().list.allShops}</option>
+					{#each shops as s (s)}
+						<option value={s}>{s}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
 		<div class="toolbar">
 			<div class="segmented" role="group" aria-label={t().list.groupBy}>
 				<button type="button" class="btn" aria-pressed={grouping === 'category'} onclick={() => setGrouping('category')}>
@@ -417,7 +452,7 @@
 			</div>
 			<div class="bulk">
 				{#if checkedCount > 0}
-					<button type="button" class="link-btn" onclick={() => run({ op: 'removeChecked' })}>{t().list.removeChecked}</button>
+					<button type="button" class="link-btn" onclick={removeChecked}>{t().list.removeChecked}</button>
 					{#if checkedNotInPantry}
 						<button type="button" class="link-btn" onclick={addCheckedToPantry}>{t().list.addCheckedToPantry}</button>
 					{/if}
@@ -435,6 +470,8 @@
 		{#if arranging && grouping === 'category'}
 			<ListArrange
 				aisles={list.aisles ?? []}
+				shops={list.shops ?? []}
+				aisleShops={list.aisleShops ?? {}}
 				locale={list.locale}
 				busy={arrangeBusy}
 				onsave={saveOrder}
@@ -450,10 +487,15 @@
 				locale={list.locale}
 				recipeSlugs={list.recipeSlugs}
 				aisles={list.aisles ?? []}
+				{shops}
 				onchecked={setChecked}
 				{run}
 			/>
 		{/each}
+
+		{#if shop !== null && shown.length === 0}
+			<p class="shop-empty">{t().list.noItemsInShop(shop)}</p>
+		{/if}
 
 		{#if inPantry.length > 0}
 			<ListPantry
@@ -487,6 +529,26 @@
 {/if}
 
 <style>
+	/* Shops (#138). */
+	.shop-filter {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3rem 0.6rem;
+		margin-bottom: 0.75rem;
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+
+	.shop-filter select {
+		flex: 0 1 16rem;
+		min-width: 0;
+	}
+
+	.shop-empty {
+		color: var(--text-muted);
+	}
+
 	.page {
 		max-width: 44rem;
 		margin: 0 auto;

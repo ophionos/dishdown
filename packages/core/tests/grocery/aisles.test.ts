@@ -1,6 +1,6 @@
 // Dishdown (#137): the household's aisle overrides in aisles.md.
 import { describe, it, expect } from "vitest";
-import { aisleOrder, aisleOverrideFor, arrangeAisles, parseAisles, setItemAisle } from "../../src/grocery/aisles";
+import { aisleOrder, aisleOverrideFor, arrangeAisles, parseAisles, setItemAisle, shopOfAisle, splitAisleHeading } from "../../src/grocery/aisles";
 import { categoryTable } from "../../src/grocery/category-match";
 import { sameItemName } from "../../src/grocery/category-match";
 import { consolidateGrocery, type GroceryCheck, type GroceryContribution } from "../../src/grocery/grocery-list";
@@ -194,5 +194,81 @@ describe("consolidateGrocery with an aisle order (#145)", () => {
 			aisleOrder: ["Frio", "Frutas e legumes", "Outros"],
 		});
 		expect(items.map((i) => i.name)).toEqual(["natas", "cebola", "pilhas", "parafusos"]);
+	});
+});
+
+describe("shops (#138)", () => {
+	it("splits a heading at the first @ after a space", () => {
+		expect(splitAisleHeading("Peixaria @Mercado do Bolhão")).toEqual({ aisle: "Peixaria", shop: "Mercado do Bolhão" });
+		expect(splitAisleHeading("Frio\t@ Loja ")).toEqual({ aisle: "Frio", shop: "Loja" });
+		expect(splitAisleHeading("Frio")).toEqual({ aisle: "Frio", shop: null });
+		expect(splitAisleHeading("a@b")).toEqual({ aisle: "a@b", shop: null });
+	});
+
+	it("reads the shops list and the tags; the first shop is the default", () => {
+		const text = "---\r\nshops: [Supermercado, Mercado]\r\n---\r\n## Banca @mercado\r\n- bacalhau\r\n## Frio\r\n## Feira @Feira\r\n- Ovos\r\n";
+		const note = parseAisles(text, PT);
+		expect(note.aisles).toEqual(["Banca", "Frio", "Feira"]);
+		expect(note.shops).toEqual(["Supermercado", "Mercado", "Feira"]);
+		expect(note.overrides.map((o) => [o.aisle, o.name])).toEqual([
+			["Banca", "bacalhau"],
+			["Feira", "ovos"],
+		]);
+		expect(shopOfAisle(note, "banca")).toBe("Mercado");
+		expect(shopOfAisle(note, "Frio")).toBe("Supermercado");
+		expect(shopOfAisle(note, "Padaria")).toBe("Supermercado");
+		expect(shopOfAisle(parseAisles("## Frio\n", PT), "Frio")).toBeNull();
+		expect(parseAisles("---\nshops: Loja\n---\n", PT).shops).toEqual(["Loja"]);
+	});
+
+	it("an item moved to a tagged aisle goes under that heading", () => {
+		const text = "## Banca @Mercado\n- bacalhau\n";
+		expect(set(text, "lulas", "Banca")).toBe("## Banca @Mercado\n- bacalhau\n- Lulas\n");
+	});
+
+	it("arrange sets the list and rewrites only the headings whose tag changes", () => {
+		const src = "---\r\nshops: [Super, Mercado]\r\n---\r\n## Banca @Mercado\r\n- bacalhau\r\n## Frio\r\n- natas\r\n";
+		const out = arrangeAisles(src, ["Frio", "Banca", "Padaria"], "pt-PT", "C", {
+			shops: ["Super", "Mercado", "Feira"],
+			aisleShops: { Frio: "Feira", Banca: "Mercado", Padaria: "Super" },
+		});
+		expect(out).toBe(
+			"---\r\nshops:\r\n  - Super\r\n  - Mercado\r\n  - Feira\r\naisleOrder: arranged\r\n---\r\n## Frio @Feira\r\n- natas\r\n## Banca @Mercado\r\n- bacalhau\r\n## Padaria\r\n",
+		);
+		const note = parseAisles(out, PT);
+		expect(note.shops).toEqual(["Super", "Mercado", "Feira"]);
+		expect(shopOfAisle(note, "Frio")).toBe("Feira");
+	});
+
+	it("a removed shop sends its aisles to the default, also those the order does not name", () => {
+		const src = "---\nshops: [Super, Mercado]\n---\n## Banca @Mercado\n## Talho @Mercado\n## Feira @Feira\n";
+		const out = arrangeAisles(src, ["Banca"], "pt-PT", "C", { shops: ["Super", "Feira"], aisleShops: { Banca: "Mercado" } });
+		expect(out.replace(/^---\n[^]*?---\n/, "")).toBe("## Banca\n## Talho\n## Feira @Feira\n");
+		expect(parseAisles(out, PT).shops).toEqual(["Super", "Feira"]);
+	});
+
+	it("no shops removes the key and every tag; an aisle name cannot hold @", () => {
+		const out = arrangeAisles("---\nshops: [A, B]\n---\n## Frio @B\n", ["Frio"], "pt-PT", "C", { shops: [], aisleShops: {} });
+		expect(out).toBe("---\naisleOrder: arranged\n---\n## Frio\n");
+		expect(() => arrangeAisles("", ["a@b"], "pt-PT", "C")).toThrow(PantryWriteError);
+		expect(() => arrangeAisles("", ["Frio"], "pt-PT", "C", { shops: ["A\nB"], aisleShops: {} })).toThrow(PantryWriteError);
+	});
+
+	it("without a shop plan the tags stay as they are", () => {
+		const src = "## Banca @Mercado\n- a\n## Frio\n";
+		expect(arrangeAisles(src, ["Frio", "Banca"], "pt-PT", "C")).toBe("---\naisleOrder: arranged\n---\n## Frio\n## Banca @Mercado\n- a\n");
+	});
+});
+
+describe("shops (#138): aisles without a section", () => {
+	it("an aisle the plan puts in another shop gets a heading, Other last", () => {
+		const out = arrangeAisles("## Frio\n", ["Frio"], "pt-PT", "C", {
+			shops: ["Super", "Mercado"],
+			aisleShops: { "Frutas e legumes": "Mercado", Padaria: "Super", Outros: "Mercado" },
+		});
+		expect(out.replace(/^---\n[^]*?---\n/, "")).toBe("## Frio\n## Frutas e legumes @Mercado\n## Outros @Mercado\n");
+		const note = parseAisles(out, PT);
+		expect(shopOfAisle(note, "frutas e legumes")).toBe("Mercado");
+		expect(aisleOrder("pt-PT", note).at(-1)).toBe("Outros");
 	});
 });
