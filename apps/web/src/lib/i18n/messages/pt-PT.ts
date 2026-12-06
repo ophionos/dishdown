@@ -119,6 +119,7 @@ const messages: Messages = {
 			`Temporizador concluído: ${timers.map((t) => `${t.recipeTitle}, ${t.label}`).join('; ')}`
 	},
 	settings: {
+		readOnlyNote: 'Entrou só com permissão de leitura. As definições da casa estão ocultas; as escolhas acima ficam guardadas só neste dispositivo.',
 		title: 'Definições',
 		appearance: 'Aspeto',
 		theme: 'Tema',

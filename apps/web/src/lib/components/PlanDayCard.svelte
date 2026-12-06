@@ -6,6 +6,7 @@
 	import { slotDropValue } from '#lib/client/plan-drag.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import { dayNutrition } from '#lib/plan-nutrition.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import ClockInput from './ClockInput.svelte';
 	import Icon from './Icon.svelte';
 
@@ -156,6 +157,7 @@
 		>
 			<div class="slot-head">
 				<h3>{mt.name}</h3>
+				{#if can.change}
 				<button
 					type="button"
 					class="window"
@@ -167,7 +169,12 @@
 				>
 					{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window, clockFormat)}{:else}{t().plan.setTime}{/if}
 				</button>
-				{#if copied !== null}
+				{:else if window}
+					<span class="window set" class:inherited={isInherited(day, mt.id)}>
+						{#if window.kind === 'away'}{t().plan.notAtHome}{:else}{formatTimeWindow(window, clockFormat)}{/if}
+					</span>
+				{/if}
+				{#if copied !== null && can.change}
 					<button
 						type="button"
 						class="btn small paste-btn"
@@ -178,6 +185,7 @@
 						{t().plan.pasteWindow}
 					</button>
 				{/if}
+				{#if can.change}
 				<button
 					type="button"
 					class="icon-btn add-btn"
@@ -188,6 +196,7 @@
 				>
 					<Icon name="plus" />
 				</button>
+				{/if}
 			</div>
 			{#if windowSlot === key}
 				<form class="window-form" onsubmit={(event) => saveWindow(event, day.date, mt.id)}>

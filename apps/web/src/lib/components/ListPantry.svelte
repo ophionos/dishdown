@@ -2,6 +2,7 @@
 	import { capitalizeFirst, formatGroceryAmount } from '@dishdown/core';
 	import type { Density } from '@dishdown/core';
 	import type { GroceryItem, ListOp, PantryChoice } from '#lib/grocery-types.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import { currentUnits } from '#lib/client/units.svelte.ts';
 	import { t } from '#lib/i18n/use.svelte.ts';
 
@@ -60,6 +61,7 @@
 					{#if amount}<span class="amount" lang={locale}>{amount}</span>{/if}
 					{#if item.pantry?.unitWarning}<span class="badge warn">{t().list.unitsDiffer}</span>{/if}
 				</span>
+				{#if can.change}
 				<span class="pantry-actions">
 					<button type="button" class="link-btn" onclick={() => run({ op: 'buyAnyway', key: item.key, on: true })}>
 						{t().list.buyAnyway}
@@ -68,6 +70,7 @@
 						{t().list.removeFromPantry}
 					</button>
 				</span>
+				{/if}
 			</li>
 		{/each}
 	</ul>

@@ -8,6 +8,7 @@
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { formatHistoryDate } from '#lib/client/history-date.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import { resizePhoto } from '#lib/client/photo-resize.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -173,12 +174,12 @@
 	</form>
 {/snippet}
 
-<PantryUse bind:this={pantryUse} {slug} {scale} />
+{#if can.change}<PantryUse bind:this={pantryUse} {slug} {scale} />{/if}
 
 <section id="history" class="history" aria-labelledby="history-title">
 	<div class="head">
 		<h2 id="history-title" lang={currentLanguage()}>{t().history.title}</h2>
-		{#if editing !== 'new'}
+		{#if editing !== 'new' && can.change}
 			<button type="button" class="btn" lang={currentLanguage()} onclick={() => open(null)}>
 				<Icon name="chef" /> {t().history.markCooked}
 			</button>
@@ -212,6 +213,7 @@
 								<time datetime={entry.date}>{formatDate(entry.date)}</time>
 								{#if entry.note}<p class="note-text">{entry.note}</p>{/if}
 							</div>
+							{#if can.change}
 							<div class="entry-actions" lang={currentLanguage()}>
 								<button type="button" class="link-btn" disabled={busy} onclick={() => open(entry)}>{t().common.edit}</button>
 								<button
@@ -224,6 +226,7 @@
 									{confirmDelete === entry.id ? t().history.confirmDelete : t().common.delete}
 								</button>
 							</div>
+							{/if}
 						</div>
 					{/if}
 				</li>

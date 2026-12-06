@@ -10,6 +10,7 @@
 	import { parseScaleParam, scaledLineParts, withScaleParam } from '#lib/client/scale.ts';
 	import { stepNumberStart } from '#lib/client/step-numbers.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import Icon from './Icon.svelte';
 	import CookHistory from './CookHistory.svelte';
@@ -186,8 +187,8 @@
 		<div class="top-links">
 			<a class="back" href="/"><Icon name="back" /> {t().recipe.allRecipes}</a>
 			<div class="top-actions">
-				{#if page.data.features.share}<ShareLinks slug={recipe.slug} links={shares} />{/if}
-				<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> {t().common.edit}</a>
+				{#if page.data.features.share && can.change}<ShareLinks slug={recipe.slug} links={shares} />{/if}
+				{#if can.change}<a class="btn small edit-link" href={`/recipes/${recipe.slug}/edit`}><Icon name="pencil" /> {t().common.edit}</a>{/if}
 			</div>
 		</div>
 	{/if}
