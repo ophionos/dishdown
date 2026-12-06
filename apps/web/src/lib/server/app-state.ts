@@ -25,9 +25,9 @@ import { SuggestStore } from './suggest-store.ts';
 import { ShareStore } from './share-store.ts';
 import { AccessTokenStore } from './access-token-store.ts';
 import { AttachmentIndex } from './attachments.ts';
-import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
+import { RecipeIndex, consoleLogger, type Logger, type SyncResult } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
-import { openDatabase } from './db.ts';
+import { openDatabase, transaction } from './db.ts';
 import { requestClaims, type RequestClaims } from './op-request.ts';
 import { weekRecipePaths } from './shared-pages.ts';
 import { GroceryStore } from './grocery-store.ts';
@@ -223,14 +223,40 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	densityOverrides = () => nutrition.densityOverrides();
 	reloadWeights = () => nutrition.loadWeights();
 	const display = new DisplaySettings(db);
+	let referencesChanged = false;
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
 		// Also after an outside edit of a planned or listed note (#173): titles and slugs
-		// come from the index. The plan store listens to the list too.
-		grocery.notifyChanged();
+		// come from the index.
+		referencesChanged = true;
 	});
-	relinker.run();
-	const stopRelink = index.onSynced((result) => relinker.run(result));
+	// List amounts follow the notes (#187): after a sync that added or changed a note
+	// (and at start, for edits made while the server was down), the rows of the listed
+	// recipes and the planned meals are computed again. Every listed recipe, not only the
+	// changed note: a recipe reference (#36) takes the lines of another note.
+	const refreshListRows = (): boolean => {
+		try {
+			return transaction(db, () => {
+				const now = new Date().toISOString();
+				const recipes = grocery.refreshRecipeRows();
+				const meals = plan.refreshListRows(now);
+				if (recipes || meals) grocery.pruneChecks();
+				return recipes || meals;
+			});
+		} catch (e) {
+			log.error('Could not update the list from the changed notes.', e);
+			return false;
+		}
+	};
+	const afterSync = (result?: SyncResult): void => {
+		referencesChanged = false;
+		relinker.run(result);
+		const refreshed = !result || result.added.length > 0 || result.changed.length > 0 ? refreshListRows() : false;
+		// One notice for both. The plan store listens to the list too.
+		if (referencesChanged || refreshed) grocery.notifyChanged();
+	};
+	afterSync();
+	const stopRelink = index.onSynced((result) => afterSync(result));
 
 	// "Review in the form" uploads that were never saved (#8): at start, then every 6 h.
 	const cleanUploads = async (): Promise<void> => {

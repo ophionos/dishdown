@@ -93,6 +93,18 @@ One volume (`/data`) is the full backup.
   recipe line, a planned meal's line, or a manual item), and core derives the list on
   every read. The plugin stored quantities and subtracted them on removal, and that
   deleted `sal q.b.` when one of two recipes went.
+- **Contribution rows follow their note** (#187). After a sync that added or changed a
+  note, and at start, the rows of every recipe on the list and every planned meal on the
+  list are computed again from the index, in one transaction with one notice; only rows
+  that differ are written. Recipe rows keep the reader's selection and the factor of their
+  rows: only the selected keys are recomputed, a line the edit added is not added, and a
+  selected line whose key changed leaves the list. Planned meals take every line
+  (`writeEntryRows`). Check-offs follow their key: a changed amount keeps its check, only
+  a key new to the meal starts unchecked, and `pruneChecks` drops the checks, "buy anyway"
+  and shop moves of keys that left. A note that is gone (deleted, in the trash, not
+  readable) keeps its rows with their last amounts; a rename is followed by the relinker
+  first. Every listed recipe is computed, not only the changed note, because a recipe
+  reference (#36) takes the lines of another note.
 - **The pantry is a note, applied when the list is read** (#33). `pantry.md` sits outside
   `recipes/`, so the recipe index never reads it. Its list items have the ingredient line
   shape and are parsed with the configured locale; headings only group them. Core's

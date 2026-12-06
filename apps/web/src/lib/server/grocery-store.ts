@@ -647,6 +647,59 @@ export class GroceryStore {
 		return Number(before.changes) > 0 || lines.length > 0;
 	}
 
+	/**
+	 * #187: computes the rows of every recipe on the list again from its note as it is
+	 * now, at the factor of its rows and for the keys the reader selected. A selected line
+	 * whose key changed leaves; a line the edit added is not added. A recipe whose note
+	 * is gone keeps its rows. Only a recipe whose rows differ is written, with its first
+	 * row's time and author. No key is new, so no check is dropped here: the caller
+	 * prunes the checks of keys that left. Inside the caller's transaction. Returns true
+	 * on a change.
+	 */
+	refreshRecipeRows(): boolean {
+		const rows = this.stmt("SELECT * FROM grocery_contribution WHERE source_kind = 'recipe' AND recipe_path IS NOT NULL ORDER BY id")
+			.all() as unknown as ContributionRow[];
+		const byPath = new Map<string, ContributionRow[]>();
+		for (const r of rows) {
+			const list = byPath.get(r.recipe_path!);
+			if (list) list.push(r);
+			else byPath.set(r.recipe_path!, [r]);
+		}
+		const remove = this.stmt("DELETE FROM grocery_contribution WHERE recipe_path = ? AND source_kind = 'recipe'");
+		const insert = this.stmt(
+			`INSERT INTO grocery_contribution
+			 (source_kind, recipe_path, recipe_title, key, name, unit, quantity, scale, created_at, created_by)
+			 VALUES ('recipe', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		);
+		let changed = false;
+		for (const [path, current] of byPath) {
+			const recipe = this.index.byFilePath(path);
+			if (!recipe) continue;
+			const first = current[0]!;
+			const selected = new Set(current.map((r) => r.key));
+			const lines = recipeLines(this.index, recipe, first.scale, this.locale).filter((l) => selected.has(l.key));
+			if (sameRows(current, lines, recipe.title)) continue;
+			remove.run(path);
+			for (const l of lines) insert.run(path, recipe.title, l.key, l.name, l.unit, l.quantity, first.scale, first.created_at, first.created_by);
+			changed = true;
+		}
+		return changed;
+	}
+
+	/**
+	 * #187: rewrites a plan entry's rows (`writeEntryRows`) when the note as it is now
+	 * gives other rows at `factor`. Keeps the author of its rows. Inside the caller's
+	 * transaction. Returns true on a change.
+	 */
+	refreshEntryRows(entryId: number, recipe: IndexedRecipe, factor: number, now: string): boolean {
+		const current = this.stmt('SELECT * FROM grocery_contribution WHERE plan_entry_id = ? ORDER BY id').all(entryId) as unknown as ContributionRow[];
+		if (current.length === 0) return false;
+		if (current.every((r) => r.scale === factor) && sameRows(current, recipeLines(this.index, recipe, factor, this.locale), recipe.title)) {
+			return false;
+		}
+		return this.writeEntryRows(entryId, recipe, factor, current[0]!.created_by, now);
+	}
+
 	/** Deletes the rows of these plan entries. Returns true when a row went. */
 	deleteEntryRows(entryIds: readonly number[]): boolean {
 		const del = this.stmt('DELETE FROM grocery_contribution WHERE plan_entry_id = ?');
@@ -664,6 +717,19 @@ function withCurrentKeys(op: GroceryOp): GroceryOp {
 	if ('key' in op) return { ...op, key: currentItemKey(op.key) };
 	if ((op.op === 'setRecipe' || op.op === 'removeChecked') && op.keys) return { ...op, keys: [...new Set(op.keys.map((k) => currentItemKey(k)))] };
 	return op;
+}
+
+/** True when `rows` hold exactly `lines` (in any order) under `title` (#187). */
+function sameRows(
+	rows: readonly ContributionRow[],
+	lines: readonly { key: string; name: string; unit: string; quantity: number | null }[],
+	title: string
+): boolean {
+	if (rows.length !== lines.length || rows.some((r) => r.recipe_title !== title)) return false;
+	const sig = (l: { key: string; name: string; unit: string; quantity: number | null }) => JSON.stringify([l.key, l.name, l.unit, l.quantity]);
+	const a = rows.map(sig).sort();
+	const b = lines.map(sig).sort();
+	return a.every((s, i) => s === b[i]);
 }
 
 /** The lines a recipe adds to the list; a recipe reference (#36) is expanded into the linked recipe's lines. */
