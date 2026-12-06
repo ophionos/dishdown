@@ -193,12 +193,22 @@ describe("one item in any unit of its mass or volume (#130)", () => {
 	});
 
 	it("adds in one unit as written, and two units in grams or millilitres", () => {
-		expect(addAmounts({ quantity: 300, unit: "g" }, { quantity: 900, unit: "g" })).toEqual({ quantity: 1200, unit: "g" });
+		expect(addAmounts({ quantity: 300, unit: "g" }, { quantity: 400, unit: "g" })).toEqual({ quantity: 700, unit: "g" });
+		expect(addAmounts({ quantity: 0.3, unit: "kg" }, { quantity: 0.3, unit: "kg" })).toEqual({ quantity: 0.6, unit: "kg" });
+		expect(addAmounts({ quantity: 2, unit: "c. sopa" }, { quantity: 1, unit: "c. sopa" })).toEqual({ quantity: 3, unit: "c. sopa" });
 		expect(addAmounts({ quantity: 1, unit: "kg" }, { quantity: 200, unit: "g" })).toEqual({ quantity: 1.2, unit: "kg" });
 		expect(addAmounts({ quantity: 200, unit: "g" }, { quantity: 0.5, unit: "kg" })).toEqual({ quantity: 700, unit: "g" });
 		expect(addAmounts({ quantity: 1, unit: "cup" }, { quantity: 100, unit: "ml" })).toEqual({ quantity: 336.588, unit: "ml" });
 		expect(addAmounts({ quantity: 1, unit: "l" }, { quantity: 2, unit: "dl" })).toEqual({ quantity: 1.2, unit: "l" });
 		expect(addAmounts({ quantity: 1, unit: "lb" }, { quantity: 1, unit: "oz" })).toEqual({ quantity: 481.942, unit: "g" });
+	});
+
+	it("shows a same-unit sum in g or ml as kg or l from 1000, as a mixed sum (#167)", () => {
+		expect(addAmounts({ quantity: 600, unit: "g" }, { quantity: 600, unit: "g" })).toEqual({ quantity: 1.2, unit: "kg" });
+		expect(addAmounts({ quantity: 600, unit: "g" }, { quantity: 0.6, unit: "kg" })).toEqual({ quantity: 1.2, unit: "kg" });
+		expect(addAmounts({ quantity: 500, unit: "G" }, { quantity: 500, unit: "g" })).toEqual({ quantity: 1, unit: "kg" });
+		expect(addAmounts({ quantity: 750, unit: "ml" }, { quantity: 750, unit: "ml" })).toEqual({ quantity: 1.5, unit: "l" });
+		expect(addAmounts({ quantity: 999, unit: "g" }, { quantity: null, unit: "g" })).toEqual({ quantity: 999, unit: "g" });
 	});
 
 	it("keeps the unit of the amount that has a quantity", () => {
@@ -219,8 +229,16 @@ describe("one item in any unit of its mass or volume (#130)", () => {
 	});
 
 	it("keeps an item in one unit as written", () => {
+		const items = consolidateGrocery([row("farinha", "g", 300), row("farinha", "g", 500)], NO_CHECKS, PT_LIST);
+		expect(items[0]).toMatchObject({ quantity: 800, unit: "g" });
+		const kilos = consolidateGrocery([row("farinha", "kg", 0.3), row("farinha", "kg", 0.3)], NO_CHECKS, PT_LIST);
+		expect(kilos[0]).toMatchObject({ quantity: 0.6, unit: "kg" });
+	});
+
+	it("shows grams in one unit as kilograms from 1000, with each source in kg (#167)", () => {
 		const items = consolidateGrocery([row("farinha", "g", 600), row("farinha", "g", 500)], NO_CHECKS, PT_LIST);
-		expect(items[0]).toMatchObject({ quantity: 1100, unit: "g" });
+		expect(items[0]).toMatchObject({ quantity: 1.1, unit: "kg" });
+		expect(items[0]!.sources.map((s) => s.quantity)).toEqual([0.6, 0.5]);
 	});
 
 	it("keeps spoons apart from millilitres", () => {

@@ -329,8 +329,10 @@ Issue #130. Core: `packages/core/src/units/`.
   target scale stays.
 - **The list merges one item in any unit of its mass or volume.** The unit part of the
   grocery key is `mergeUnit`: "g" for every mass unit, "ml" for every volume unit except
-  the spoons, else the unit. `addAmounts` keeps one unit as written; two units add up in
-  grams or millilitres (kilograms or litres from 1000), never with a density, and the
+  the spoons, else the unit. `addAmounts` keeps one unit as written, except that a sum in
+  `g` or `ml` of 1000 or more shows as `kg` or `l` (#167; `kg` + `kg` stays `kg`); two
+  units add up in grams or millilitres (kilograms or litres from 1000), never with a
+  density, and the
   sources follow the item's unit. Migration 13 re-keyed the stored rows once, which reset
   the check-offs, "buy anyway" rows and shop moves of those keys; `GroceryStore.apply`
   reads a key from before (`currentItemKey`), so an old page or a queued op still works.
