@@ -373,18 +373,18 @@
 			{/if}
 		</div>
 		<div class="head-side">
-		{#if data.features.share && can.change}<ShareLinks kind="plan" links={data.shares} />{/if}
-		<nav class="week-nav" aria-label={t().plan.weeks}>
-			<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label={t().plan.previousWeek}>
-				<Icon name="back" />
-			</a>
-			{#if !isThisWeek}
-				<a class="btn small" href="/plan">{t().plan.thisWeek}</a>
-			{/if}
-			<a class="btn small next" href={`/plan?week=${addDays(plan.from, 7)}`} aria-label={t().plan.nextWeek}>
-				<Icon name="back" />
-			</a>
-		</nav>
+			{#if data.features.share && can.change}<ShareLinks kind="plan" links={data.shares} />{/if}
+			<nav class="week-nav" aria-label={t().plan.weeks}>
+				<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label={t().plan.previousWeek}>
+					<Icon name="back" />
+				</a>
+				{#if !isThisWeek}
+					<a class="btn small" href="/plan">{t().plan.thisWeek}</a>
+				{/if}
+				<a class="btn small next" href={`/plan?week=${addDays(plan.from, 7)}`} aria-label={t().plan.nextWeek}>
+					<Icon name="back" />
+				</a>
+			</nav>
 		</div>
 	</header>
 
