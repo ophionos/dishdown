@@ -7,6 +7,10 @@
  *     - Azeite            a staple: the list line is covered
  *     - *1 kg* arroz      an amount: subtracted when the units convert
  *
+ * Units convert with the app's one conversion (units/convert.ts): mass and
+ * volume, metric and US, and between the two with the food's density (the
+ * household's gram weights first, then the built-in table).
+ *
  * The list stays derived: `applyPantry` marks the items when the list is
  * read, and nothing is stored on the list. The writers change only the one
  * line they add or remove, keep the note's line endings, and refuse to touch a
@@ -17,6 +21,8 @@ import { markFencedLines } from "../parser/code-fence";
 import { ingredientKey } from "../parser/ingredient-clean";
 import { parseIngredientLine, type IngredientParserOptions } from "../parser/ingredient-parse";
 import { roundQuantity } from "./grocery-list";
+import { convertQuantity } from "../units/convert";
+import { densityOf, type DensityOverride } from "../units/densities";
 
 /** One list item of pantry.md. */
 export interface PantryLine {
@@ -68,27 +74,6 @@ export function parsePantry(text: string, options: IngredientParserOptions): Pan
 	return out;
 }
 
-// Canonical units from the parser, to a base unit of their group.
-const METRIC: Record<string, { group: "mass" | "volume"; factor: number }> = {
-	mg: { group: "mass", factor: 0.001 },
-	g: { group: "mass", factor: 1 },
-	kg: { group: "mass", factor: 1000 },
-	ml: { group: "volume", factor: 1 },
-	cl: { group: "volume", factor: 10 },
-	dl: { group: "volume", factor: 100 },
-	l: { group: "volume", factor: 1000 },
-};
-
-/** `quantity` of `from` in units of `to`, or null when they do not convert. */
-function convert(quantity: number, from: string, to: string): number | null {
-	const a = from.toLowerCase();
-	const b = to.toLowerCase();
-	if (a === b) return quantity;
-	const ma = METRIC[a];
-	const mb = METRIC[b];
-	return ma && mb && ma.group === mb.group ? (quantity * ma.factor) / mb.factor : null;
-}
-
 /** The name part of a grocery key: "azeite|c. sopa" → "azeite". */
 export function nameOfKey(key: string): string {
 	const bar = key.lastIndexOf("|");
@@ -103,6 +88,8 @@ export function applyPantry(
 	items: readonly GroceryItem[],
 	pantry: readonly PantryLine[],
 	buyAnyway: ReadonlySet<string>,
+	/** The household's gram weights (mapping.json); only unit "ml" counts here. */
+	overrides: readonly DensityOverride[],
 ): GroceryItem[] {
 	const byName = new Map<string, PantryLine[]>();
 	for (const line of pantry) {
@@ -112,18 +99,19 @@ export function applyPantry(
 	return items.map((item) => {
 		const matches = byName.get(nameOfKey(item.key));
 		if (!matches) return item;
-		return { ...item, pantry: { ...cover(item, matches), buyAnyway: buyAnyway.has(item.key), lines: matches.map((m) => m.index) } };
+		return { ...item, pantry: { ...cover(item, matches, overrides), buyAnyway: buyAnyway.has(item.key), lines: matches.map((m) => m.index) } };
 	});
 }
 
-function cover(item: GroceryItem, matches: readonly PantryLine[]): Pick<PantryMatch, "state" | "toBuy" | "unitWarning"> {
+function cover(item: GroceryItem, matches: readonly PantryLine[], overrides: readonly DensityOverride[]): Pick<PantryMatch, "state" | "toBuy" | "unitWarning"> {
 	const covered = { state: "covered", toBuy: null, unitWarning: false } as const;
 	if (item.quantity === null || matches.some((m) => m.parsed.quantity === null)) return covered;
+	const density = densityOf(nameOfKey(item.key), overrides);
 	let have = 0;
 	let converted = false;
 	let unconverted = false;
 	for (const m of matches) {
-		const q = convert(m.parsed.quantity!, m.parsed.unit, item.unit);
+		const q = convertQuantity(m.parsed.quantity!, m.parsed.unit, item.unit, density);
 		if (q === null) unconverted = true;
 		else {
 			have += q;

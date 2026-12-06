@@ -20,5 +20,5 @@
 
 <!-- Keyed: a link from one recipe to another reuses this page, and each recipe needs fresh state. -->
 {#key recipe.slug}
-	<RecipeDetail {recipe} onList={data.onList} shares={data.shares} />
+	<RecipeDetail {recipe} onList={data.onList} shares={data.shares} densities={data.densities} />
 {/key}

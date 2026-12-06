@@ -19,7 +19,7 @@ const area: typeof en = {
 		nameTaken: 'Já existe uma receita com este nome nessa pasta. Nada foi guardado.',
 		nameTakenOthersSaved: 'Já existe uma receita com este nome nessa pasta. As outras alterações foram guardadas.',
 		readBack: (p: { action: string }) =>
-			`A receita foi ${p.action === 'created' ? 'criada' : 'guardada'}, mas não foi possível lê-la de novo. Verifique o ficheiro.`,
+			`A receita foi ${p.action === 'created' ? 'criada' : p.action === 'restored' ? 'recuperada' : 'guardada'}, mas não foi possível lê-la de novo. Verifique o ficheiro.`,
 		badFileName: 'A pasta ou o título tem caracteres que um nome de ficheiro não pode ter.',
 		frontmatterFields: 'O frontmatter não é YAML válido, por isso os campos não podem ser alterados. Use "Editar em Markdown".',
 		frontmatterInvalid: (p: { detail: string }) => `O frontmatter não é YAML válido, por isso a nota não foi alterada: ${p.detail}`,
@@ -50,6 +50,7 @@ const area: typeof en = {
 		shareGone: 'Esta ligação de partilha não existe ou já não está ativa.',
 		tooManyTokens: (p: { max: number }) => `Pode haver no máximo ${p.max}. Revogue um primeiro.`,
 		tokenGone: 'Este endereço já não existe.',
+		trashEntryGone: 'Esta nota já não está no lixo.',
 		nutritionSourceUnknown: (p: { source: string }) => `Não existe a tabela nutricional "${p.source}". Recarregue a página.`,
 		nutritionFoodUnknown: (p: { source: string; id: string }) => `A tabela "${p.source}" não tem o alimento ${p.id}. Recarregue a página.`,
 		nutritionMappingInvalid: 'O ficheiro nutrition/mapping.json da pasta de dados não é válido, por isso não foi alterado. Corrija-o ou remova-o.',

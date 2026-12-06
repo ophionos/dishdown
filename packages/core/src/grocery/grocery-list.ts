@@ -21,6 +21,8 @@ import type { ExpandedIngredient } from "./recipe-refs";
 import { formatQuantity } from "../parser/quantity-format";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
 import { unitForAmount } from "../parser/locales/unit-plurals";
+import { displayAmount } from "../units/convert";
+import type { AmountUnits } from "../recipe-export/rescale-ingredient-line";
 import { categorize, categoryTable, foldForCategory, type CategorizeOptions } from "./category-match";
 import { aisleOverrideFor, type AisleOverride } from "./aisles";
 import { scaleNameAmounts, sumNameAmounts, type ScaleNameOptions } from "../recipe-export/scale-name-amounts";
@@ -237,8 +239,15 @@ export function groupGroceryItems(items: readonly GroceryItem[], grouping: Groce
 	return result;
 }
 
-/** "1,5 kg", "2 dentes", "1/2 c. chá", or "" without an amount. Decimals in the locale's separator. */
-export function formatGroceryAmount(quantity: number | null, unit: string, locale: string): string {
+/**
+ * "1,5 kg", "2 dentes", "1/2 c. chá", or "" without an amount. Decimals in the
+ * locale's separator. With `units` (#130), the amount is in the reader's units.
+ */
+export function formatGroceryAmount(quantity: number | null, unit: string, locale: string, units?: AmountUnits): string {
+	if (units && quantity !== null) {
+		const converted = displayAmount({ quantity, unit }, units.system, { locale, density: units.density });
+		if (converted) return formatGroceryAmount(converted.quantity, converted.unit, locale);
+	}
 	const qty = formatQuantity(quantity, unit);
 	if (!qty) return "";
 	const shown = unitForAmount(unit, quantity, locale);

@@ -115,7 +115,8 @@ describe('list: the pantry fields (#33)', () => {
 		expect(apiList(store).items).toHaveLength(5);
 		expect(byName('Arroz')).toMatchObject({ covered: false, toBuyQuantity: 0.8, toBuyAmount: '0,8 kg', pantryUnitWarning: false, amount: '1 kg' });
 		expect(byName('Sal')).toMatchObject({ covered: true, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: false });
-		expect(byName('Azeite')).toMatchObject({ covered: true, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: true });
+		// 2 c. sopa and 1 l are both volumes now (a spoon is 15 ml, #130), so the pantry covers it with no unit warning.
+		expect(byName('Azeite')).toMatchObject({ covered: true, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: false });
 		expect(byName('Batatas')).toMatchObject({ covered: false, toBuyQuantity: null, toBuyAmount: '', pantryUnitWarning: false });
 		// Not in the pantry, so buy anyway changes nothing here.
 		expect(byName('Pimenta')).toMatchObject({ covered: false });

@@ -14,6 +14,7 @@
 	import { watchUpdate, type UpdateWatch } from '#lib/client/sw-update.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { themeChoice } from '#lib/client/theme.svelte.ts';
+	import { syncUnitsFromCookie } from '#lib/client/units.svelte.ts';
 	import { syncLanguageFromCookie, t } from '#lib/i18n/use.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -88,9 +89,19 @@
 		timerStore.init();
 	});
 
-	// A page from the worker cache may carry an older language (lib/i18n/use.svelte.ts).
+	// A page from the worker cache may carry an older language or unit system
+	// (lib/i18n/use.svelte.ts, lib/client/units.svelte.ts). So does a page the
+	// browser's back/forward cache restores after a change on /settings.
 	$effect(() => {
 		untrack(syncLanguageFromCookie);
+		untrack(syncUnitsFromCookie);
+		const restored = (e: PageTransitionEvent): void => {
+			if (!e.persisted) return;
+			syncLanguageFromCookie();
+			syncUnitsFromCookie();
+		};
+		window.addEventListener('pageshow', restored);
+		return () => window.removeEventListener('pageshow', restored);
 	});
 
 	// Set after mount only, so the server HTML matches the first render.

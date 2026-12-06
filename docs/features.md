@@ -14,6 +14,15 @@ The README has the short list. This page describes each part as it works today.
   ingredient checkboxes. The scaler changes every amount in a line ("6 ovos + 2 gemas"
   becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item,
   and its name shows the second amount scaled and added up.
+- Units: each device can show amounts as written (the default), in metric or in US units
+  (`/settings`). The recipe page, cook mode, print and share pages follow the setting; the
+  edit form and the note always keep the stored text. In metric, cups, ounces and pounds
+  become grams or millilitres: a cup of a food that is usually weighed (flour, sugar,
+  butter, rice, ...) becomes grams, and a cup of milk or oil becomes millilitres. In US,
+  grams of such a food become cups, other grams become ounces or pounds, and millilitres
+  become teaspoons, tablespoons or cups. Spoons, counts and "copo" stay as written.
+  Temperatures in the steps change between °C and °F. The shopping list shows its amounts
+  in the device's units too.
 - Recipe references: an ingredient line that is only a wiki-link to another recipe uses
   that recipe as an ingredient. `- [[Molho holandês]]` is one batch of it, and
   `- *½* [[Molho holandês]]` is half a batch. The line links to the recipe's page. The
@@ -59,6 +68,15 @@ The README has the short list. This page describes each part as it works today.
   list. When the note's `# Title` heading had the old name, the heading changes too.
   Links in other notes are not changed. A rename made outside Dishdown is followed
   too, when the file content did not change.
+- Delete moves the note to `trash/` in the data folder. Meals on the plan and items on
+  the list stay, marked as missing.
+- "Trash" on `/settings` lists the deleted recipes, newest first, with their folder and
+  the day of the delete. "Restore" puts a note back in the folder it came from (the folder
+  is made again if it is gone), and the plan and the list show it again. When a recipe
+  has that name by then, the note comes back as "Name (2)", with its `# Title` heading
+  renamed too; meals and list items then stay with the other recipe. "Delete forever"
+  (one note) and "Empty trash" erase the notes after a second click, with the images in
+  `images/` that only those notes used. Files next to the notes in `recipes/` stay.
 - "New recipe" on the gallery creates a note in a folder, in RecipeMD format by default.
   It has the same tag field as the edit form, and adds no tags of its own. The note gets
   the household's shape: only the fields that have a value, a `created:` date and time,
@@ -78,7 +96,8 @@ The README has the short list. This page describes each part as it works today.
   "Remove match" change a counted line. After each change the estimate runs again.
 - Dishdown never picks a food by itself: you confirm each one. The chosen foods and your
   gram weights are kept in `nutrition/mapping.json` in the data folder, so they apply to
-  every recipe.
+  every recipe. A weight per ml also sets that food's density for the unit display and the
+  pantry, so "1 cup flour" has one weight everywhere.
 - "Use these values" fills calories, protein, fat and carbohydrate in the form. Nothing
   is written to the note until you save the form. Fibre and salt are only shown. The
   fields are per serving, so the button needs servings in the note.
@@ -235,8 +254,10 @@ The README has the short list. This page describes each part as it works today.
     the page can be read offline. Without `pantry.md`, the first add creates it.
   - A pantry line with no amount (`- Azeite`) covers the item. The item moves to the
     collapsed "In the pantry" group at the end of the list.
-  - A line with an amount (`- *1 kg* arroz`) is subtracted. Grams and kilograms convert,
-    and so do millilitres and litres. When something is left to buy, the item stays in
+  - A line with an amount (`- *1 kg* arroz`) is subtracted. Masses convert (g, kg, oz,
+    lb), and so do volumes (ml, l, spoons, cups). A volume and a mass convert when the
+    food has a density, from your gram weights per ml or the built-in table (flour, sugar,
+    butter, milk, ...). When something is left to buy, the item stays in
     its aisle with the rest. When the units do not convert (`lata` against `g`), the
     item is covered and marked "units differ".
   - "Buy anyway" puts a covered item back in its aisle until it leaves the list.
@@ -302,6 +323,7 @@ The README has the short list. This page describes each part as it works today.
   another on `/settings`.
 - Themes: System, Light, Dark, AMOLED (pure black) and eInk (black on white, no
   transitions, grayscale images), per device.
+- Units: as written, metric or US, per device (see "Recipes").
 
 ## Sign-in (optional)
 
