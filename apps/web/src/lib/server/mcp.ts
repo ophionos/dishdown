@@ -14,10 +14,12 @@
  * - The tools call the same functions as the REST routes (`api-v1.ts`), not
  *   the REST API over HTTP. A tool error is a result with `isError: true`.
  */
-import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, MAX_PLAN_DAYS } from './api-v1.ts';
+import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, apiRecipe, apiRecipes, MAX_PLAN_DAYS, MAX_RECIPE_LIMIT } from './api-v1.ts';
 import { allFeaturesOn, type Feature, type FeatureFlags } from '#lib/feature-types.ts';
+import { READ_ONLY_TOKEN_MESSAGE } from '#lib/access-token-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { PlanStore } from './plan-store.ts';
+import type { RecipeIndex } from './recipe-index.ts';
 
 /** The protocol versions this handler speaks, newest first. */
 export const MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;
@@ -26,10 +28,16 @@ const LATEST = MCP_PROTOCOL_VERSIONS[0];
 export interface McpContext {
 	grocery: GroceryStore;
 	plan: PlanStore;
+	/** The recipes (#125). */
+	index: RecipeIndex;
+	/** The household's recipe locale, as the answers carry it. */
+	locale: string;
 	/** The public origin, for recipe links. */
 	origin: string;
 	/** The API token's name: the user id of a change. */
 	userId: string | null;
+	/** The token may change data (#125). A read token sees only the read tools; a call of a write tool is refused. */
+	canWrite: boolean;
 	today?: string;
 	/** The effective feature flags (#124); a tool of a feature that is off is not listed and not callable. Default: all on. */
 	features?: FeatureFlags;
@@ -40,8 +48,8 @@ type JsonRpcId = string | number;
 
 interface Tool {
 	name: string;
-	/** The household feature that the tool belongs to (#124). */
-	feature: Feature;
+	/** The household feature that the tool belongs to (#124); null for a tool that is always on (recipes). */
+	feature: Feature | null;
 	title: string;
 	description: string;
 	inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
@@ -119,6 +127,40 @@ export const MCP_TOOLS: readonly Tool[] = [
 				ctx.origin,
 				ctx.today
 			)
+	},
+	{
+		name: 'search_recipes',
+		feature: null,
+		title: 'Search the recipes',
+		description: `Searches the household's recipes. "query" is free text: every word must match the title, a tag, the folder or an ingredient; "ing:cenoura" or ing:"grão de bico" matches ingredient names only. "tags" keeps recipes that have every one of these whole tags; "ingredients" keeps recipes that have each of these ingredients. Title matches come first. Answers "total" (all matches) and up to "limit" recipes (default 20, at most ${MAX_RECIPE_LIMIT}), each with its title, slug, link, tags, servings, total time in minutes and ingredient names. Use the "slug" with get_recipe to read a whole recipe.`,
+		inputSchema: {
+			type: 'object',
+			properties: {
+				query: { type: 'string', description: 'Search text. Optional.' },
+				tags: { type: 'array', items: { type: 'string' }, description: 'Whole tags the recipe must have (case and accents ignored).' },
+				ingredients: { type: 'array', items: { type: 'string' }, description: 'Ingredient names the recipe must have.' },
+				limit: { type: 'integer', minimum: 1, maximum: MAX_RECIPE_LIMIT, description: 'How many recipes to return (default 20).' }
+			},
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+		run: (args, ctx) =>
+			apiRecipes(ctx.index, { q: args.query, tags: args.tags, ingredients: args.ingredients, limit: args.limit }, ctx.origin, ctx.locale)
+	},
+	{
+		name: 'get_recipe',
+		feature: null,
+		title: 'Read a recipe',
+		description:
+			'One recipe: its title, link, tags, servings, times, ingredients (as written and parsed into quantity, unit and name), steps, and its Markdown intro, method and notes. Take the "slug" from search_recipes or from the recipe link of get_meal_plan.',
+		inputSchema: {
+			type: 'object',
+			properties: { slug: { type: 'string', minLength: 1, description: 'The recipe slug from search_recipes.' } },
+			required: ['slug'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+		run: (args, ctx) => apiRecipe(ctx.index, args.slug, ctx.origin, ctx.locale)
 	}
 ];
 
@@ -144,17 +186,19 @@ function rpcResult(id: JsonRpcId, result: Json): McpAnswer {
 /** The tools of the features that are on. */
 function activeTools(ctx: McpContext): readonly Tool[] {
 	const flags = ctx.features ?? allFeaturesOn();
-	return MCP_TOOLS.filter((t) => flags[t.feature]);
+	return MCP_TOOLS.filter((t) => t.feature === null || flags[t.feature]);
 }
 
 function toolList(ctx: McpContext): Json {
-	return activeTools(ctx).map((t) => ({
-		name: t.name,
-		title: t.title,
-		description: t.description,
-		inputSchema: t.inputSchema as unknown as Json,
-		annotations: t.annotations
-	}));
+	return activeTools(ctx)
+		.filter((t) => ctx.canWrite || t.annotations.readOnlyHint)
+		.map((t) => ({
+			name: t.name,
+			title: t.title,
+			description: t.description,
+			inputSchema: t.inputSchema as unknown as Json,
+			annotations: t.annotations
+		}));
 }
 
 function callTool(params: Record<string, unknown>, ctx: McpContext): { error: string } | { result: Json } {
@@ -162,6 +206,9 @@ function callTool(params: Record<string, unknown>, ctx: McpContext): { error: st
 	if (!tool) return { error: `Unknown tool: ${JSON.stringify(params.name)}.` };
 	const args = params.arguments ?? {};
 	if (typeof args !== 'object' || args === null || Array.isArray(args)) return { error: '"arguments" must be an object.' };
+	if (!ctx.canWrite && !tool.annotations.readOnlyHint) {
+		return { result: { content: [{ type: 'text', text: READ_ONLY_TOKEN_MESSAGE }], isError: true } };
+	}
 	try {
 		const value = JSON.parse(JSON.stringify(tool.run(args as Record<string, unknown>, ctx))) as Json;
 		return { result: { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value } };
@@ -199,7 +246,7 @@ export function handleMcp(text: string, ctx: McpContext): McpAnswer {
 				capabilities: { tools: { listChanged: false } },
 				serverInfo: { name: 'dishdown', title: 'Dishdown', version: __DISHDOWN_VERSION__ },
 				instructions:
-					'Dishdown is a household recipe app. These tools read and change its shopping list and read its meal plan. Write list items in the household language (see "locale" in the answers).'
+					'Dishdown is a household recipe app. These tools read and change its shopping list, read its meal plan, and search and read its recipes. Write list items in the household language (see "locale" in the answers).'
 			});
 		}
 		case 'ping':

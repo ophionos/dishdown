@@ -15,7 +15,7 @@ beforeEach(async () => {
 		log: capturingLogger(),
 		database: ':memory:'
 	});
-	ctx = { grocery: app.grocery, plan: app.plan, origin: 'https://food.example', userId: 'Assistant', today: '2026-11-29' };
+	ctx = { grocery: app.grocery, plan: app.plan, index: app.index, locale: 'pt-PT', origin: 'https://food.example', userId: 'Assistant', canWrite: true, today: '2026-11-29' };
 });
 
 afterEach(() => app.close());
@@ -54,17 +54,17 @@ describe('handleMcp', () => {
 		expect(rpc('ping').result).toEqual({});
 	});
 
-	it('lists the four tools with object schemas', () => {
+	it('lists the six tools with object schemas', () => {
 		const tools = rpc('tools/list').result.tools as { name: string; inputSchema: { type: string } }[];
-		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'add_shopping_item', 'check_shopping_item', 'get_meal_plan']);
+		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'add_shopping_item', 'check_shopping_item', 'get_meal_plan', 'search_recipes', 'get_recipe']);
 		for (const t of tools) expect(t.inputSchema.type).toBe('object');
-		expect(MCP_TOOLS).toHaveLength(4);
+		expect(MCP_TOOLS).toHaveLength(6);
 	});
 
 	it('leaves out the list tools while the list is off (#124)', () => {
 		ctx.features = { ...allFeaturesOn(), list: false };
 		const tools = rpc('tools/list').result.tools as { name: string }[];
-		expect(tools.map((t) => t.name)).toEqual(['get_meal_plan']);
+		expect(tools.map((t) => t.name)).toEqual(['get_meal_plan', 'search_recipes', 'get_recipe']);
 		const unknown = rpc('tools/call', { name: 'nope' }).error!;
 		const off = rpc('tools/call', { name: 'get_shopping_list' }).error!;
 		expect(off.code).toBe(unknown.code);
@@ -75,8 +75,19 @@ describe('handleMcp', () => {
 	it('leaves out the meal plan tool while the plan is off (#124)', () => {
 		ctx.features = { ...allFeaturesOn(), plan: false };
 		const tools = rpc('tools/list').result.tools as { name: string }[];
-		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'add_shopping_item', 'check_shopping_item']);
+		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'add_shopping_item', 'check_shopping_item', 'search_recipes', 'get_recipe']);
 		expect(rpc('tools/call', { name: 'get_meal_plan' }).error!.code).toBe(-32602);
+	});
+
+	it('gives a read token only the read tools, and refuses a write tool (#125)', () => {
+		ctx.canWrite = false;
+		const tools = rpc('tools/list').result.tools as { name: string }[];
+		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'get_meal_plan', 'search_recipes', 'get_recipe']);
+		const r = rpc('tools/call', { name: 'add_shopping_item', arguments: { text: 'milk' } }).result;
+		expect(r.isError).toBe(true);
+		expect(r.content[0].text).toMatch(/only read/);
+		expect(app.grocery.list().items).toHaveLength(0);
+		expect(rpc('tools/call', { name: 'get_shopping_list' }).result.isError).toBeUndefined();
 	});
 
 	it('adds and checks off an item through the same store, with the token name', () => {
@@ -95,6 +106,40 @@ describe('handleMcp', () => {
 		expect(r.isError).toBe(true);
 		expect(r.content[0].text).toContain('No item');
 		expect(rpc('tools/call', { name: 'get_meal_plan', arguments: { from: 'ontem' } }).result.isError).toBe(true);
+	});
+
+	it('marks the recipe tools as read-only and keeps them with every feature off, for a read token', () => {
+		ctx.canWrite = false;
+		ctx.features = { ...allFeaturesOn(), list: false, plan: false };
+		const tools = rpc('tools/list').result.tools as { name: string; annotations: { readOnlyHint: boolean; idempotentHint: boolean } }[];
+		expect(tools.map((t) => t.name)).toEqual(['search_recipes', 'get_recipe']);
+		for (const t of tools) expect(t.annotations).toMatchObject({ readOnlyHint: true, idempotentHint: true });
+		expect(rpc('tools/call', { name: 'get_recipe', arguments: { slug: 'sopa-de-legumes' } }).result.isError).toBeUndefined();
+	});
+
+	it('searches recipes and reads one', () => {
+		const found = rpc('tools/call', { name: 'search_recipes', arguments: { query: 'sopa', tags: ['vegan'], ingredients: ['cenoura'], limit: 5 } }).result;
+		expect(found.isError).toBeUndefined();
+		expect(found.structuredContent).toMatchObject({
+			locale: 'pt-PT',
+			total: 1,
+			recipes: [{ title: 'Sopa de legumes', slug: 'sopa-de-legumes', url: 'https://food.example/recipes/sopa-de-legumes' }]
+		});
+		expect(JSON.parse(found.content[0].text)).toEqual(found.structuredContent);
+		expect(rpc('tools/call', { name: 'search_recipes', arguments: {} }).result.structuredContent.total).toBe(5);
+
+		const one = rpc('tools/call', { name: 'get_recipe', arguments: { slug: 'sopa-de-legumes' } }).result;
+		expect(one.structuredContent).toMatchObject({ title: 'Sopa de legumes', servings: 6 });
+		expect(one.structuredContent.ingredientGroups[0].items).toHaveLength(7);
+	});
+
+	it('answers a bad recipe call as a tool error', () => {
+		const missing = rpc('tools/call', { name: 'get_recipe', arguments: { slug: 'nada' } }).result;
+		expect(missing.isError).toBe(true);
+		expect(missing.content[0].text).toBe('No recipe has this slug.');
+		expect(rpc('tools/call', { name: 'get_recipe', arguments: {} }).result.isError).toBe(true);
+		expect(rpc('tools/call', { name: 'search_recipes', arguments: { limit: 0 } }).result.isError).toBe(true);
+		expect(rpc('tools/call', { name: 'search_recipes', arguments: { tags: 'Food' } }).result.isError).toBe(true);
 	});
 
 	it('reads the plan from today by default', () => {

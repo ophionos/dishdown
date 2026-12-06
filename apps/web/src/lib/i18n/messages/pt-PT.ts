@@ -196,8 +196,11 @@ const messages: Messages = {
 		feedRevoke: (name: string) => `Revogar ${name}`,
 		api: 'Tokens da API',
 		apiIntro:
-			'Um token permite que outro programa, como o Home Assistant ou um assistente de IA através do MCP, leia e altere a lista de compras e leia o plano de refeições. Revogue um token que já não use.',
+			'Um token permite que outro programa, como o Home Assistant ou um assistente de IA através do MCP, leia e altere a lista de compras, leia o plano de refeições e pesquise e leia receitas. Um token só de leitura não altera nada. Revogue um token que já não use.',
 		apiName: 'Nome do token',
+		apiAccess: 'Acesso',
+		apiRead: 'Só leitura',
+		apiWrite: 'Leitura e escrita',
 		apiNameDefault: 'Token da API',
 		apiCreate: 'Criar token',
 		apiNone: 'Ainda não há tokens da API.',

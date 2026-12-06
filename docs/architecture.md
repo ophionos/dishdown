@@ -428,9 +428,18 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   login or a proxy header does not open them, so a page on another site cannot use a
   browser's session against them. A change made with a token records the token name as
   the user id. The internal `/api/...` routes stay for the app's own pages.
+- **An `api` token reads, or reads and writes** (`access_token.can_write`, #125). `handle`
+  refuses every non-read method on `/api/v1/` for a read token with a JSON 403
+  (`readOnlyToken`), and `apiRoute` checks again. `/mcp` is always a POST, so `mcp.ts`
+  decides per tool: a read token sees only tools with `readOnlyHint`, and a write tool
+  answers a tool error. A new write tool must set `readOnlyHint: false`. Tokens from
+  before migration 14 can write.
 - **The API is a contract** (`docs/api.md`). The REST routes and the MCP tools call the
   same functions (`lib/server/api-v1.ts`), never each other over HTTP. A breaking change
   needs a new version path.
+- **Recipes in the API** (#125) are read only, have no feature toggle, and carry Markdown
+  as written in the note. Like a share link, an answer leaves out the note's path, the
+  cook history and ratings.
 - **MCP is hand-written** (`lib/server/mcp.ts`): stateless Streamable HTTP, JSON answers,
   tools only. The MCP SDK with zod added about 25 MB of resident memory in a measurement
   (#40), a quarter of the idle target.

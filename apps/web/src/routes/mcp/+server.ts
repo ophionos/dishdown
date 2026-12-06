@@ -23,8 +23,17 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 	if (version !== null && !(MCP_PROTOCOL_VERSIONS as readonly string[]).includes(version)) {
 		return plain(400, `Unsupported MCP-Protocol-Version: ${version}. Supported: ${MCP_PROTOCOL_VERSIONS.join(', ')}.`);
 	}
-	const { grocery, plan, features } = await getApp();
-	const answer = handleMcp(await request.text(), { grocery, plan, features: features.effective(), origin: url.origin, userId: locals.userId });
+	const { grocery, plan, index, config, features } = await getApp();
+	const answer = handleMcp(await request.text(), {
+		grocery,
+		plan,
+		index,
+		locale: config.locale,
+		features: features.effective(),
+		origin: url.origin,
+		userId: locals.userId,
+		canWrite: locals.apiToken.canWrite
+	});
 	if (answer.body === null) return new Response(null, { status: 202 });
 	return new Response(JSON.stringify(answer.body), { status: answer.status, headers: HEADERS });
 };

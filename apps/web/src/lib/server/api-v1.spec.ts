@@ -4,8 +4,8 @@ import { bearerToken, isApiPath } from '#lib/access-token-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
-import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, MAX_PLAN_DAYS } from './api-v1.ts';
-import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, apiRecipe, apiRecipes, MAX_PLAN_DAYS } from './api-v1.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
 let app: AppState;
 
@@ -169,5 +169,127 @@ describe('plan', () => {
 		expect(refusal(() => apiPlan(app.plan, { from: '2026-11-29', to: '2026-11-28' }, ORIGIN)).status).toBe(400);
 		expect(refusal(() => apiPlan(app.plan, { from: '2026-01-01', to: '2026-12-31' }, ORIGIN)).message).toContain(String(MAX_PLAN_DAYS));
 		expect(apiPlan(app.plan, { from: '2026-01-01', to: '2026-04-02' }, ORIGIN).to).toBe('2026-04-02');
+	});
+});
+
+describe('recipes', () => {
+	const slugs = (r: { recipes: { slug: string }[] }) => r.recipes.map((x) => x.slug);
+
+	it('lists every recipe by title without a search, with the shape of the contract', () => {
+		const r = apiRecipes(app.index, {}, ORIGIN, 'pt-PT');
+		expect(r.locale).toBe('pt-PT');
+		expect(r.total).toBe(5);
+		expect(r.recipes).toHaveLength(5);
+		expect(r.recipes.find((x) => x.slug === SOPA)).toMatchObject({
+			title: 'Sopa de legumes',
+			url: `${ORIGIN}/recipes/${SOPA}`,
+			tags: ['Food', 'Vegan'],
+			servings: 6,
+			totalTime: 45
+		});
+		expect(r.recipes.find((x) => x.slug === SOPA)!.ingredients).toContain('cenoura');
+	});
+
+	it('searches with the recipes-page syntax', () => {
+		expect(slugs(apiRecipes(app.index, { q: 'sopa' }, ORIGIN, 'pt-PT'))).toEqual([SOPA]);
+		expect(slugs(apiRecipes(app.index, { q: 'SÓPA' }, ORIGIN, 'pt-PT'))).toEqual([SOPA]);
+		expect(slugs(apiRecipes(app.index, { q: 'ing:cenoura' }, ORIGIN, 'pt-PT'))).toEqual([SOPA]);
+		expect(slugs(apiRecipes(app.index, { q: '"grão de bico"' }, ORIGIN, 'pt-PT'))).toEqual([]);
+	});
+
+	it('filters by a whole tag, ignoring case and accents', () => {
+		expect(slugs(apiRecipes(app.index, { tags: ['vegan'] }, ORIGIN, 'pt-PT'))).toEqual(['arroz-de-tomate-com-ovo', SOPA]);
+		expect(slugs(apiRecipes(app.index, { tags: ['VEG'] }, ORIGIN, 'pt-PT'))).toEqual([]);
+		expect(slugs(apiRecipes(app.index, { tags: ['Fish'] }, ORIGIN, 'pt-PT'))).toEqual(['salada-de-grao-e-atum']);
+	});
+
+	it('filters by ingredient, and ANDs every condition', () => {
+		expect(slugs(apiRecipes(app.index, { ingredients: ['CENOURA'] }, ORIGIN, 'pt-PT'))).toEqual([SOPA]);
+		expect(slugs(apiRecipes(app.index, { ingredients: ['cenoura', 'batatas'] }, ORIGIN, 'pt-PT'))).toEqual([SOPA]);
+		expect(slugs(apiRecipes(app.index, { ingredients: ['cenoura', 'atum'] }, ORIGIN, 'pt-PT'))).toEqual([]);
+		expect(slugs(apiRecipes(app.index, { q: 'sopa', tags: ['Food'], ingredients: ['água'] }, ORIGIN, 'pt-PT'))).toEqual([SOPA]);
+		expect(slugs(apiRecipes(app.index, { q: 'sopa', tags: ['Fish'] }, ORIGIN, 'pt-PT'))).toEqual([]);
+		// An ingredient condition does not match a title.
+		expect(slugs(apiRecipes(app.index, { ingredients: ['sopa'] }, ORIGIN, 'pt-PT'))).toEqual([]);
+	});
+
+	it('counts the matches before the limit', () => {
+		const r = apiRecipes(app.index, { tags: ['Food'], limit: 1 }, ORIGIN, 'pt-PT');
+		expect(r.total).toBeGreaterThan(1);
+		expect(r.recipes).toHaveLength(1);
+		expect(apiRecipes(app.index, { limit: '2' }, ORIGIN, 'pt-PT').recipes).toHaveLength(2);
+	});
+
+	it('refuses a bad limit or a bad condition', () => {
+		for (const limit of [0, 101, 1.5, -1, 'x', '', '1.5', true, []]) {
+			expect(refusal(() => apiRecipes(app.index, { limit }, ORIGIN, 'pt-PT')).status).toBe(400);
+		}
+		expect(refusal(() => apiRecipes(app.index, { q: 5 }, ORIGIN, 'pt-PT')).status).toBe(400);
+		expect(refusal(() => apiRecipes(app.index, { tags: 'Food' }, ORIGIN, 'pt-PT')).status).toBe(400);
+		expect(refusal(() => apiRecipes(app.index, { tags: [1] }, ORIGIN, 'pt-PT')).status).toBe(400);
+		expect(refusal(() => apiRecipes(app.index, { ingredients: {} }, ORIGIN, 'pt-PT')).status).toBe(400);
+	});
+
+	it('puts a title match before an ingredient match', async () => {
+		const ctx = await startNotesApp({
+			'A Sopa de ovo.md': note(['- *1* ovo']),
+			'Arroz.md': note(['- *1* ovo', '- *1* sopa instantânea']),
+			'Ovos mexidos.md': note(['- *2* ovos'])
+		});
+		try {
+			expect(slugs(apiRecipes(ctx.app.index, { q: 'ovo' }, ORIGIN, 'pt-PT'))).toEqual(['a-sopa-de-ovo', 'ovos-mexidos', 'arroz']);
+			expect(slugs(apiRecipes(ctx.app.index, { q: 'sopa' }, ORIGIN, 'pt-PT'))).toEqual(['a-sopa-de-ovo', 'arroz']);
+			expect(slugs(apiRecipes(ctx.app.index, { q: 'ing:ovo' }, ORIGIN, 'pt-PT'))).toEqual(['a-sopa-de-ovo', 'arroz', 'ovos-mexidos']);
+			expect(slugs(apiRecipes(ctx.app.index, { q: 'ovo sopa' }, ORIGIN, 'pt-PT'))).toEqual(['a-sopa-de-ovo', 'arroz']);
+			// Title matches first: "ovos" is in a title of one recipe, in an ingredient of the others.
+			expect(slugs(apiRecipes(ctx.app.index, { q: 'ovos' }, ORIGIN, 'pt-PT'))).toEqual(['ovos-mexidos']);
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+
+	it('reads one recipe, with its Markdown as it is', () => {
+		const r = apiRecipe(app.index, SOPA, ORIGIN, 'pt-PT');
+		expect(r).toMatchObject({
+			locale: 'pt-PT',
+			title: 'Sopa de legumes',
+			slug: SOPA,
+			url: `${ORIGIN}/recipes/${SOPA}`,
+			tags: ['Food', 'Vegan'],
+			servings: 6,
+			times: { total: 45 },
+			favorite: false
+		});
+		expect(r.ingredientGroups).toHaveLength(1);
+		const items = r.ingredientGroups[0]!.items;
+		expect(items).toHaveLength(7);
+		expect(items[4]).toMatchObject({ quantity: 1.5, unit: 'l', name: 'água', recipe: null });
+		expect(items[0]!.text).toContain('batatas');
+		expect(r.instructionGroups).toHaveLength(1);
+		expect(r.instructionGroups[0]!.steps).toHaveLength(3);
+		expect(r.instructionGroups[0]!.steps[0]).toContain('Descasque');
+		expect(r.method).not.toContain('\r');
+		expect(r.notes).toContain('## Notas');
+		expect(JSON.stringify(r)).not.toContain('\\r');
+		expect(r).not.toHaveProperty('path');
+	});
+
+	it('resolves a recipe reference to the recipe, and leaves an unknown one null', async () => {
+		const ctx = await startNotesApp({
+			'Molhos/Molho holandês.md': note(['- *3* gemas']),
+			'Prato.md': note(['- *½* [[Molho holandês]]', '- *1* [[Não existe]]', '- *2* ovos'])
+		});
+		try {
+			const items = apiRecipe(ctx.app.index, 'prato', ORIGIN, 'pt-PT').ingredientGroups[0]!.items;
+			expect(items[0]!.recipe).toEqual({ title: 'Molho holandês', slug: 'molhos-molho-holandes', url: `${ORIGIN}/recipes/molhos-molho-holandes` });
+			expect(items[1]!.recipe).toBeNull();
+			expect(items[2]!.recipe).toBeNull();
+		} finally {
+			await ctx.cleanup();
+		}
+	});
+
+	it('refuses an unknown slug with 404', () => {
+		expect(refusal(() => apiRecipe(app.index, 'nao-existe', ORIGIN, 'pt-PT'))).toEqual({ status: 404, message: 'No recipe has this slug.' });
 	});
 });

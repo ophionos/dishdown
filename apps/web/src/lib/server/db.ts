@@ -232,6 +232,12 @@ const MIGRATIONS: readonly string[] = [
 	DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution);
 	DELETE FROM grocery_buy_anyway WHERE key NOT IN (SELECT key FROM grocery_contribution);
 	DELETE FROM grocery_shop WHERE key NOT IN (SELECT key FROM grocery_contribution);
+	`,
+	// 14: read or read-and-write API tokens (#125). 1: the token may change data
+	// through /api/v1/ and /mcp; 0: it only reads. Tokens from before this
+	// migration keep what they could do (1). A 'plan:feed' token is written 0.
+	`
+	ALTER TABLE access_token ADD COLUMN can_write INTEGER NOT NULL DEFAULT 1;
 	`
 ];
 

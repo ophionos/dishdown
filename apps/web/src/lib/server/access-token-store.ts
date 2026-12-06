@@ -27,6 +27,7 @@ interface TokenRow {
 	scope: TokenScope;
 	token_hash: string;
 	token: string | null;
+	can_write: number;
 	created_at: string;
 	created_by: string | null;
 }
@@ -54,6 +55,7 @@ function toView(r: TokenRow): AccessTokenView {
 		name: r.name,
 		scope: r.scope,
 		token: r.scope === 'plan:feed' ? r.token : null,
+		canWrite: r.scope === 'api' && r.can_write === 1,
 		createdAt: r.created_at,
 		createdBy: r.created_by
 	};
@@ -89,10 +91,18 @@ export class AccessTokenStore {
 			const token = randomBytes(16).toString('base64url');
 			const row = this.db
 				.prepare(
-					`INSERT INTO access_token (name, scope, token_hash, token, created_at, created_by)
-					 VALUES (?, ?, ?, ?, ?, ?) RETURNING *`
+					`INSERT INTO access_token (name, scope, token_hash, token, can_write, created_at, created_by)
+					 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`
 				)
-				.get(op.name, op.scope, hashToken(token), op.scope === 'plan:feed' ? token : null, this.now().toISOString(), userId) as unknown as TokenRow;
+				.get(
+					op.name,
+					op.scope,
+					hashToken(token),
+					op.scope === 'plan:feed' ? token : null,
+					op.scope === 'api' && op.canWrite !== false ? 1 : 0,
+					this.now().toISOString(),
+					userId
+				) as unknown as TokenRow;
 			return { view: toView(row), token };
 		});
 	}

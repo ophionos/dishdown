@@ -350,8 +350,11 @@ The README has the short list. This page describes each part as it works today.
 
 - `/settings` makes API tokens for other programs. A token is shown once and can be
   revoked there.
+- A token is "Read only" (the default) or "Read and write". A read-only token cannot
+  change anything. The list of tokens shows the access of each one. Tokens made before
+  this choice existed are "Read and write".
 - With a token, a program reads the shopping list, adds an item, checks an item off or
-  unchecks it, and reads the meal plan of a date range (`/api/v1/...`). A change records
+  unchecks it, reads the meal plan of a date range, searches recipes (by title, tag or ingredient) and reads one recipe (`/api/v1/...`). A change records
   the token's name as the user.
 - An AI assistant uses the same operations as MCP tools at `/mcp`.
 - There is no Home Assistant integration in the project; its REST integrations can call

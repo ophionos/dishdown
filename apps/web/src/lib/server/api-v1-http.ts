@@ -4,6 +4,7 @@
  * it again, as the feed route does. Errors are `{ "message": "..." }` in English.
  */
 import type { RequestEvent } from '@sveltejs/kit';
+import { isReadMethod, READ_ONLY_TOKEN_MESSAGE } from '#lib/access-token-types.ts';
 import { ApiError } from './api-v1.ts';
 
 const HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-store' };
@@ -23,6 +24,10 @@ export async function apiRoute(
 	status = 200
 ): Promise<Response> {
 	if (!event.locals.apiToken) return apiFailure(401, 'This needs an API token: "Authorization: Bearer <token>".');
+	// `handle` refuses a read token's write first (#125); checked again here, as the token is.
+	if (!event.locals.apiToken.canWrite && !isReadMethod(event.request.method)) {
+		return apiJson({ message: READ_ONLY_TOKEN_MESSAGE, code: 'readOnlyToken' }, 403);
+	}
 	let body: unknown = undefined;
 	if (event.request.method === 'POST') {
 		try {

@@ -9,18 +9,36 @@
  *
  * - The list: read (all, or one shop's items, #138), add a manual item, check off, uncheck.
  * - The plan: read a date range.
+ * - Recipes: search (title, tag, ingredient) and read one (#125).
  */
-import { addDays, capitalizeFirst, foldForCategory, formatGroceryAmount, isPlanDate, todayPlanDate, type TimeWindow } from '@dishdown/core';
+import {
+	addDays,
+	capitalizeFirst,
+	foldForCategory,
+	foldForSearch,
+	formatGroceryAmount,
+	isPlanDate,
+	matchesSearch,
+	parseSearch,
+	searchRank,
+	todayPlanDate,
+	type SearchTerm,
+	type TimeWindow
+} from '@dishdown/core';
 import type { GroceryOp } from '#lib/grocery-types.ts';
 import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 import { ListOpError, type GroceryStore } from './grocery-store.ts';
 import type { PlanStore } from './plan-store.ts';
+import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 
 /** The longest plan range one request reads. */
 export const MAX_PLAN_DAYS = 92;
 /** The range without `from` and `to`: today and the next 6 days. */
 export const DEFAULT_PLAN_DAYS = 7;
 const MAX_ITEM_TEXT = 200;
+/** The most recipes one search answers. */
+export const MAX_RECIPE_LIMIT = 100;
+export const DEFAULT_RECIPE_LIMIT = 20;
 
 export interface ApiListItem {
 	/** The item's key: what `check` takes. Stable while the item is on the list. */
@@ -243,5 +261,161 @@ export function apiPlan(
 		to,
 		mealTypes: mealTypes.map((t) => ({ id: t.id, name: t.name })),
 		meals
+	};
+}
+
+export interface ApiRecipeSummary {
+	title: string;
+	slug: string;
+	url: string;
+	tags: string[];
+	servings: number | null;
+	/** Minutes, or null. */
+	totalTime: number | null;
+	/** The ingredient names. */
+	ingredients: string[];
+}
+
+export interface ApiRecipes {
+	locale: string;
+	/** The number of matches, before `limit`. */
+	total: number;
+	recipes: ApiRecipeSummary[];
+}
+
+export interface ApiRecipeItem {
+	text: string;
+	quantity: number | null;
+	unit: string | null;
+	name: string | null;
+	note: string | null;
+	/** The recipe a recipe-reference line names, else null. */
+	recipe: { title: string; slug: string; url: string } | null;
+}
+
+export interface ApiRecipe {
+	locale: string;
+	title: string;
+	slug: string;
+	url: string;
+	tags: string[];
+	servings: number | null;
+	times: { prep: number | null; cook: number | null; total: number | null };
+	diet: string[];
+	allergens: string[];
+	favorite: boolean;
+	/** Markdown, as in the note. */
+	intro: string;
+	ingredientGroups: { heading: string | null; items: ApiRecipeItem[] }[];
+	/** Markdown, as in the note: the prose before the steps (usually empty). */
+	method: string;
+	/** The steps, each one as Markdown without its list marker. */
+	instructionGroups: { heading: string | null; steps: string[] }[];
+	/** Markdown, as in the note: what follows the method ("Notas"). */
+	notes: string;
+}
+
+function recipeUrl(origin: string, slug: string): string {
+	return `${origin}/recipes/${encodeURIComponent(slug)}`;
+}
+
+/** A list of strings (or nothing) from untrusted input; blank entries are dropped. */
+function stringList(value: unknown, name: string): string[] {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) throw new ApiError(400, `"${name}" must be a list of text.`);
+	return (value as string[]).map((v) => v.trim()).filter((v) => v !== '');
+}
+
+function recipeLimit(value: unknown): number {
+	if (value === undefined || value === null) return DEFAULT_RECIPE_LIMIT;
+	const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+	if (!Number.isInteger(n) || n < 1 || n > MAX_RECIPE_LIMIT) throw new ApiError(400, `"limit" must be a whole number from 1 to ${MAX_RECIPE_LIMIT}.`);
+	return n;
+}
+
+/**
+ * Searches the recipes. `q` has the syntax of the recipes page (terms, `"phrases"`,
+ * `ing:`); `tags` are whole tags (case and accents ignored); `ingredients` are
+ * ingredient-name phrases. Every condition must match. Title matches come first.
+ */
+export function apiRecipes(
+	index: RecipeIndex,
+	params: { q?: unknown; tags?: unknown; ingredients?: unknown; limit?: unknown },
+	origin: string,
+	locale: string
+): ApiRecipes {
+	if (params.q !== undefined && params.q !== null && typeof params.q !== 'string') throw new ApiError(400, '"q" must be text.');
+	const tags = stringList(params.tags, 'tag').map((t) => foldForSearch(t));
+	const ingredients = stringList(params.ingredients, 'ingredient');
+	const limit = recipeLimit(params.limit);
+
+	const queryTerms = parseSearch(params.q ?? '');
+	const terms: SearchTerm[] = [
+		...queryTerms,
+		...ingredients.flatMap((i): SearchTerm[] => {
+			const text = foldForSearch(i);
+			return text ? [{ text, ingredientOnly: true }] : [];
+		})
+	];
+	const matches = index.all().filter(
+		(r) =>
+			matchesSearch(r.gallery, terms) &&
+			tags.every((tag) => r.tags.some((t) => foldForSearch(t) === tag))
+	);
+	const ranked = [
+		...matches.filter((r) => searchRank(r.gallery, queryTerms) === 0),
+		...matches.filter((r) => searchRank(r.gallery, queryTerms) !== 0)
+	];
+	return {
+		locale,
+		total: ranked.length,
+		recipes: ranked.slice(0, limit).map((r) => ({
+			title: r.title,
+			slug: r.slug,
+			url: recipeUrl(origin, r.slug),
+			tags: r.tags,
+			servings: r.servings,
+			totalTime: r.meta.times.total,
+			ingredients: r.gallery.ingredients
+		}))
+	};
+}
+
+function recipeItem(index: RecipeIndex, origin: string, line: IndexedRecipe['ingredientGroups'][number]['lines'][number]): ApiRecipeItem {
+	const target = line.parsed?.recipeRef?.target;
+	const ref = target === undefined ? null : index.resolveRecipeRef(target);
+	return {
+		text: line.text,
+		quantity: line.parsed?.quantity ?? null,
+		unit: line.parsed?.unit ?? null,
+		name: line.parsed?.name ?? null,
+		note: line.parsed?.note ?? null,
+		recipe: ref ? { title: ref.title, slug: ref.slug, url: recipeUrl(origin, ref.slug) } : null
+	};
+}
+
+/** One recipe by slug: its Markdown sections as written, and its ingredients parsed. */
+export function apiRecipe(index: RecipeIndex, slug: unknown, origin: string, locale: string): ApiRecipe {
+	const r = typeof slug === 'string' ? index.bySlug(slug) : undefined;
+	if (!r) throw new ApiError(404, 'No recipe has this slug.');
+	return {
+		locale,
+		title: r.title,
+		slug: r.slug,
+		url: recipeUrl(origin, r.slug),
+		tags: r.tags,
+		servings: r.servings,
+		times: { prep: r.meta.times.prep, cook: r.meta.times.cook, total: r.meta.times.total },
+		diet: r.meta.diet,
+		allergens: r.meta.allergens,
+		favorite: r.meta.favorite,
+		intro: r.introMd,
+		ingredientGroups: r.ingredientGroups.map((g) => ({
+			heading: g.heading,
+			items: g.lines.map((line) => recipeItem(index, origin, line))
+		})),
+		method: r.methodMd,
+		instructionGroups: r.instructionGroups.map((g) => ({ heading: g.heading, steps: g.steps })),
+		notes: r.trailingMd
 	};
 }

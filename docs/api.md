@@ -1,7 +1,7 @@
 # Dishdown API
 
 A small API for other programs: a Home Assistant to-do list, a voice assistant, or an AI
-assistant through MCP. It reads and changes the shopping list and reads the meal plan.
+assistant through MCP. It reads and changes the shopping list, reads the meal plan, and searches and reads recipes.
 
 - REST: `https://<your-dishdown>/api/v1/...`
 - MCP (Streamable HTTP): `https://<your-dishdown>/mcp`
@@ -24,6 +24,10 @@ Authorization: Bearer <token>
   password or a proxy login does not open them, and a calendar feed address does not
   either.
 - A missing, unknown or revoked token gets `401` with `WWW-Authenticate: Bearer`.
+- A token has **read only** or **read and write** access, chosen when it is created (#125).
+  A read-only token gets `403` with `"code": "readOnlyToken"` on every REST write, and on
+  MCP it sees only the read tools. Tokens created before this choice existed have read and
+  write access.
 - A change made with a token records the token's name as the user, for example "checked
   by Home Assistant".
 - The token is a password: use HTTPS, and give each program its own token.
@@ -40,6 +44,7 @@ An error is JSON with an English message:
 | --- | --- |
 | 400 | The body or a parameter is not valid. |
 | 401 | No valid API token. |
+| 403 | A write with a read-only token. The answer has `"code": "readOnlyToken"`. |
 | 404 | The item is not on the list, or the feature (Shopping list or Meal plan) is turned off on `/settings`. The second case also has `"code": "featureOff"`. |
 
 ## Shopping list
@@ -165,6 +170,94 @@ included.
   that window is "not at home".
 - `leftovers` is true for Redom leftovers of an earlier meal.
 
+## Recipes
+
+Recipes are always on (no feature toggle). Both endpoints only read, so a read-only token
+can call them.
+
+### `GET /api/v1/recipes?q=&tag=&ingredient=&limit=`
+
+Searches the recipes. Every condition must match.
+
+- `q`: search text, as on the recipes page. Words are AND-ed and match the title, a tag, the
+  folder or an ingredient, ignoring case and accents. `"grão de bico"` is a phrase.
+  `ing:cenoura` or `ing:"grão de bico"` matches ingredient names only.
+- `tag` (repeatable): the recipe has a tag equal to this one, ignoring case and accents.
+  The whole tag must match.
+- `ingredient` (repeatable): the recipe has an ingredient whose name contains this text
+  (the same as `ing:"<value>"`).
+- `limit`: a whole number from 1 to 100. Default 20. Anything else is `400`.
+
+With `q`, recipes whose title has every plain word come first; the rest keep the title
+order. Without `q`, the order is the title order.
+
+```json
+{
+  "locale": "pt-PT",
+  "total": 1,
+  "recipes": [
+    {
+      "title": "Sopa de legumes",
+      "slug": "sopa-de-legumes",
+      "url": "https://food.example/recipes/sopa-de-legumes",
+      "tags": ["Food", "Vegan"],
+      "servings": 6,
+      "totalTime": 45,
+      "ingredients": ["batatas médias", "cenoura", "curgete"]
+    }
+  ]
+}
+```
+
+- `total` is the number of matches before `limit`.
+- `totalTime` is in minutes, or null. `servings` is a number, or null.
+
+### `GET /api/v1/recipes/<slug>`
+
+One recipe. Take the `slug` from the search, or from a meal of the plan. An unknown slug
+is `404`.
+
+```json
+{
+  "locale": "pt-PT",
+  "title": "Sopa de legumes",
+  "slug": "sopa-de-legumes",
+  "url": "https://food.example/recipes/sopa-de-legumes",
+  "tags": ["Food", "Vegan"],
+  "servings": 6,
+  "times": { "prep": null, "cook": null, "total": 45 },
+  "diet": [],
+  "allergens": [],
+  "favorite": false,
+  "intro": "",
+  "ingredientGroups": [
+    {
+      "heading": null,
+      "items": [
+        { "text": "*1,5 l* de água", "quantity": 1.5, "unit": "l", "name": "água", "note": null, "recipe": null }
+      ]
+    }
+  ],
+  "method": "",
+  "instructionGroups": [
+    { "heading": null, "steps": ["Descasque e corte os legumes em pedaços."] }
+  ],
+  "notes": "## Notas
+
+Esta receita ..."
+}
+```
+
+- `intro`, `method` and `notes` are the Markdown of the note as it is, not HTML. `intro` is
+  what comes before the ingredients, `method` is the prose between the ingredients and the
+  steps, and `notes` is everything after the steps.
+- `instructionGroups` has the steps, each one as Markdown without its list marker.
+- An item has the line as written (`text`) and its parsed `quantity`, `unit`, `name` and
+  `note` (null when the line has no name). The quantity is the base amount of the note.
+  `recipe` is `{ "title", "slug", "url" }` when the line is a reference to another recipe
+  (`[[Molho]]`) that the app finds, else null.
+- The answer has no file path, cook history or ratings.
+
 ## MCP
 
 `/mcp` speaks MCP over Streamable HTTP, protocol versions `2025-06-18` and `2025-03-26`,
@@ -177,13 +270,18 @@ message (no event stream). `GET` and `DELETE` answer `405`.
 | `add_shopping_item` | `{ "text", "shop"? }`, as `POST /api/v1/list/items`. |
 | `check_shopping_item` | `{ "key", "checked" }`, as `POST /api/v1/list/check`. |
 | `get_meal_plan` | `{ "from"?, "to"? }`, as `GET /api/v1/plan`. |
+| `search_recipes` | `{ "query"?, "tags"?, "ingredients"?, "limit"? }`, as `GET /api/v1/recipes`. |
+| `get_recipe` | `{ "slug" }`, as `GET /api/v1/recipes/<slug>`. |
 
 Each result has the JSON answer as `structuredContent` and as text. A refused call is a
 result with `isError: true` and the message.
 
 The list tools need the Shopping list, and `get_meal_plan` needs the Meal plan, on
-`/settings`, "Features". A tool of a feature that is off is not listed, and a call of it
+`/settings`, "Features". The recipe tools have no toggle. A tool of a feature that is off is not listed, and a call of it
 is answered as an unknown tool.
+
+A read-only token sees only the tools that read. A call of a tool that writes is a
+result with `isError: true` and a message that the token can only read.
 
 A client configuration, for a client that supports remote servers with a header:
 
