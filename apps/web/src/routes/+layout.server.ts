@@ -4,11 +4,13 @@ import { THEME_COOKIE, parseTheme, type Theme } from '#lib/theme.ts';
 import { UNITS_COOKIE } from '#lib/units.ts';
 import { parseUnitSystem, type ClockFormat, type UnitSystem } from '@dishdown/core';
 import type { FeatureFlags } from '#lib/feature-types.ts';
+import type { Role } from '#lib/server/auth.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
  * The signed-in user. The layout compares it with the
  * user that the device saw last and clears the old user's offline data.
+ * Its role (#139): a read-only page hides the controls of changes the server refuses.
  * Also the device's theme, UI language and unit system (#130), from their
  * cookies; the language falls back to `DISHDOWN_LANGUAGE`, the units to
  * `as-written`. And the household's clock format
@@ -22,6 +24,7 @@ export const load: LayoutServerLoad = async ({
 	depends
 }): Promise<{
 	userId: string | null;
+	role: Role;
 	theme: Theme;
 	language: Language;
 	units: UnitSystem;
@@ -32,6 +35,7 @@ export const load: LayoutServerLoad = async ({
 	const app = await getApp();
 	return {
 		userId: locals.userId,
+		role: locals.role,
 		theme: parseTheme(cookies.get(THEME_COOKIE)),
 		language: parseLanguage(cookies.get(LANGUAGE_COOKIE)) ?? app.config.language,
 		units: parseUnitSystem(cookies.get(UNITS_COOKIE)),

@@ -24,6 +24,13 @@ declare global {
 			 */
 			userId: string | null;
 			/**
+			 * What this request may change (#139). Set by `handle`: "full", or
+			 * "read-only" for a read-only sign-in, a read API token, a feed and a
+			 * public path. `handle` already refused the changes a read-only
+			 * request may not make; the list and nutrition routes check the op.
+			 */
+			role: import('#lib/server/auth.ts').Role;
+			/**
 			 * Set by `handle` only on a calendar feed request (`/feed/<token>.ics`)
 			 * whose token is a valid `plan:feed` token. The feed route needs it.
 			 */

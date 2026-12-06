@@ -8,7 +8,8 @@ import type { TrashEntry } from '#lib/trash-types.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
-	depends
+	depends,
+	locals
 }): Promise<{
 	suggester: ModesData;
 	shares: ShareLinkView[];
@@ -28,11 +29,13 @@ export const load: PageServerLoad = async ({
 	depends('dishdown:trash');
 	const { suggest, shares, tokens, nutrition, features, importer, trash } = await getApp();
 	const on = features.effective();
+	// A read-only sign-in (#139) sees no share or token address: either gives more rights than the role.
+	const secrets = locals.role === 'full';
 	return {
 		suggester: suggest.modesData(),
-		shares: on.share ? shares.all() : [],
-		feedTokens: on.plan ? tokens.all('plan:feed') : [],
-		apiTokens: tokens.all('api'),
+		shares: on.share && secrets ? shares.all() : [],
+		feedTokens: on.plan && secrets ? tokens.all('plan:feed') : [],
+		apiTokens: secrets ? tokens.all('api') : [],
 		// Each table file is read once and kept as a small summary; no table stays in memory.
 		nutrition: on.nutrition ? await nutrition.sources() : null,
 		ownFeatures: features.own(),

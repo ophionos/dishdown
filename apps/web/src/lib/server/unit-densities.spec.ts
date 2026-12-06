@@ -49,7 +49,7 @@ describe('recipeDensities', () => {
 
 describe('the recipe page load (#130)', () => {
 	it('returns the densities of the recipe, and follows a household weight', async () => {
-		const event = { params: { slug: 'bolo' }, depends: () => undefined } as unknown as Parameters<typeof loadRecipePage>[0];
+		const event = { params: { slug: 'bolo' }, depends: () => undefined, locals: { userId: null, role: 'full' } } as unknown as Parameters<typeof loadRecipePage>[0];
 		const before = (await loadRecipePage(event)) as { densities: Record<string, unknown> };
 		expect(before.densities.farinha).toEqual(densityOf('farinha'));
 		expect(before.densities.pimenta).toBeUndefined();

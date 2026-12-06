@@ -14,6 +14,13 @@
 import { QUEUE_STORAGE_KEYS } from './list-queue.ts';
 
 export const USER_STORAGE_KEY = 'dishdown.user.v1';
+/**
+ * The role the device saw last (#139). In `basic` mode both passwords have no
+ * user id, so a change of role counts as a change of user: the saved pages
+ * of the other role and its queue go. Absent means "full", so a device from
+ * before roles clears nothing.
+ */
+export const ROLE_STORAGE_KEY = 'dishdown.role.v1';
 export const PAGE_CACHE_PREFIX = 'dishdown-pages-';
 
 interface UserStorage {
@@ -43,16 +50,26 @@ function savedUser(storage: UserStorage): string | null {
 	}
 }
 
-export function noteUser(userId: string | null, deps: { storage: UserStorage | null; caches: PageCaches | null }): UserChange {
+function savedRole(storage: UserStorage): 'full' | 'read-only' {
+	return storage.getItem(ROLE_STORAGE_KEY) === 'read-only' ? 'read-only' : 'full';
+}
+
+export function noteUser(
+	userId: string | null,
+	deps: { storage: UserStorage | null; caches: PageCaches | null },
+	role: 'full' | 'read-only' = 'full'
+): UserChange {
 	const { storage, caches } = deps;
 	if (!storage) return { changed: false, done: Promise.resolve() };
 	let changed = false;
 	try {
-		changed = savedUser(storage) !== userId;
+		changed = savedUser(storage) !== userId || savedRole(storage) !== role;
 		if (changed) {
 			for (const key of QUEUE_STORAGE_KEYS) storage.removeItem(key);
 		}
 		storage.setItem(USER_STORAGE_KEY, JSON.stringify(userId));
+		if (role === 'full') storage.removeItem(ROLE_STORAGE_KEY);
+		else storage.setItem(ROLE_STORAGE_KEY, role);
 	} catch {
 		// Storage is blocked: there is no queue and no saved user to compare.
 		return { changed: false, done: Promise.resolve() };

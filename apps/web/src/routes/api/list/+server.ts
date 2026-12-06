@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { readJson } from '#lib/server/read-json.ts';
+import { READ_ONLY_USER_MESSAGE, readOnlyOpAllowed } from '#lib/server/role-guard.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ListOpError } from '#lib/server/grocery-store.ts';
 import { applyListOp } from '#lib/server/list-op.ts';

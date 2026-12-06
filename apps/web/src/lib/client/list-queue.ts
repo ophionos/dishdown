@@ -257,7 +257,7 @@ export interface FlushResult {
 	done: PendingOp[];
 	/** The list from the last accepted list op, or null when none was accepted. A planned range answers no list. */
 	list: GroceryListData | null;
-	/** Ops the server refused (HTTP 400, 404, 409 or 422). They are dropped, not retried. */
+	/** Ops the server refused (HTTP 400, 404, 409 or 422, or a read-only sign-in's 403). They are dropped, not retried. */
 	refused: PendingOp[];
 	/** True when the connection failed. The rest of the queue waits for the next flush. */
 	offline: boolean;
@@ -270,6 +270,16 @@ export interface FlushResult {
  * the op, so the op stays in the queue.
  */
 const REFUSED_STATUSES: ReadonlySet<number> = new Set([400, 404, 409, 422]);
+
+/**
+ * True when the server read the op and refused it. A 403 counts only with the
+ * code `readOnlyUser` (#139): a read-only sign-in can never send that op, so it
+ * must not block the queue. A proxy's or login page's 403 has no code.
+ */
+export function isRefusal(e: unknown): boolean {
+	if (!(e instanceof ListRequestError)) return false;
+	return REFUSED_STATUSES.has(e.status) || (e.status === 403 && e.code === 'readOnlyUser');
+}
 
 /**
  * Sends the queued ops in order. It stops at the first connection failure.
@@ -288,7 +298,7 @@ export async function flushQueue(
 			if (list) result.list = list;
 			result.done.push(op);
 		} catch (e) {
-			if (e instanceof ListRequestError && REFUSED_STATUSES.has(e.status)) {
+			if (isRefusal(e)) {
 				result.refused.push(op);
 				result.done.push(op);
 				continue;

@@ -5,7 +5,7 @@ import { recipePageView } from '#lib/server/recipe-view.ts';
 import type { RecipePageData } from '#lib/recipe-types.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, depends }): Promise<RecipePageData> => {
+export const load: PageServerLoad = async ({ params, depends, locals }): Promise<RecipePageData> => {
 	depends('dishdown:list');
 	depends('dishdown:recipe');
 	depends('dishdown:shares');
@@ -19,7 +19,8 @@ export const load: PageServerLoad = async ({ params, depends }): Promise<RecipeP
 	return {
 		recipe,
 		onList,
-		shares: on.share ? shares.forRecipe(recipe.path) : [],
+		// A read-only sign-in (#139) sees no share address.
+		shares: on.share && locals.role === 'full' ? shares.forRecipe(recipe.path) : [],
 		densities: recipeDensities(recipe, nutrition.densityOverrides())
 	};
 };

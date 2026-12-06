@@ -4,6 +4,7 @@ import { getApp } from '#lib/server/app-state.ts';
 import { isSharePath } from '#lib/share-types.ts';
 import { peerAddress } from '#lib/server/auth.ts';
 import { authAnswer } from '#lib/server/auth-answer.ts';
+import { readOnlyAnswer, readOnlyGate } from '#lib/server/role-guard.ts';
 import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
@@ -66,6 +67,7 @@ const answer: Handle = async ({ event, resolve }) => {
 		const view = token === null ? null : tokens.verify(token, 'plan:feed');
 		if (!view) return new Response('Not found', { status: 404, headers: FEED_HEADERS });
 		event.locals.userId = null;
+		event.locals.role = 'read-only';
 		event.locals.feedToken = view;
 	} else if (isApiPath(event.url.pathname)) {
 		// The API and MCP (#40): only an `api` token in `Authorization: Bearer`, in every
@@ -78,11 +80,16 @@ const answer: Handle = async ({ event, resolve }) => {
 		// mcp.ts refuses its write tools instead.
 		if (!view.canWrite && event.url.pathname !== '/mcp' && !isReadMethod(event.request.method)) return apiReadOnly();
 		event.locals.userId = view.name;
+		// The token's own flag decides (#125); the role only mirrors it.
+		event.locals.role = view.canWrite ? 'full' : 'read-only';
 		event.locals.apiToken = view;
 	} else {
 		const result = await auth.check(event.url.pathname, event.request.headers, peerAddress(event));
 		if (result.kind !== 'user') return authAnswer(result, language);
 		event.locals.userId = result.userId;
+		event.locals.role = result.role;
+		// The read-only role (#139): every change but a check-off is refused here, not only hidden.
+		if (readOnlyGate(event.url.pathname, event.request.method, result.role) === 'refuse') return readOnlyAnswer();
 	}
 	// Household feature toggles (#124): an endpoint of a feature that is off answers 404 and never
 	// reaches its route. A page route goes on: its load throws the 404 (`requireFeature`), so the
