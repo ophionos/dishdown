@@ -4,6 +4,7 @@ import type { FeatureFlags } from '#lib/feature-types.ts';
 import type { ShareLinkView } from '#lib/share-types.ts';
 import type { ModesData } from '#lib/suggest-types.ts';
 import type { NutritionSourcesData } from '#lib/nutrition-types.ts';
+import type { TrashEntry } from '#lib/trash-types.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
@@ -19,11 +20,13 @@ export const load: PageServerLoad = async ({
 	ownFeatures: FeatureFlags;
 	/** True when AI import is set up on the server (`DISHDOWN_AI_URL`). */
 	aiAvailable: boolean;
+	trash: TrashEntry[];
 }> => {
 	depends('dishdown:settings');
 	depends('dishdown:shares');
 	depends('dishdown:tokens');
-	const { suggest, shares, tokens, nutrition, features, importer } = await getApp();
+	depends('dishdown:trash');
+	const { suggest, shares, tokens, nutrition, features, importer, trash } = await getApp();
 	const on = features.effective();
 	return {
 		suggester: suggest.modesData(),
@@ -33,6 +36,7 @@ export const load: PageServerLoad = async ({
 		// Each table file is read once and kept as a small summary; no table stays in memory.
 		nutrition: on.nutrition ? await nutrition.sources() : null,
 		ownFeatures: features.own(),
-		aiAvailable: importer.aiAvailable
+		aiAvailable: importer.aiAvailable,
+		trash: await trash.list()
 	};
 };

@@ -22,7 +22,7 @@ const area = {
 		nameTaken: 'A recipe with this name already exists in that folder. Nothing was saved.',
 		nameTakenOthersSaved: 'A recipe with this name already exists in that folder. The other changes were saved.',
 		readBack: (p: { action: string }) =>
-			`The recipe was ${p.action === 'created' ? 'created' : 'saved'}, but it could not be read back. Check the file.`,
+			`The recipe was ${p.action === 'created' ? 'created' : p.action === 'restored' ? 'restored' : 'saved'}, but it could not be read back. Check the file.`,
 		badFileName: 'The folder or the title has characters that a file name cannot have.',
 		frontmatterFields: 'The frontmatter is not valid YAML, so the fields cannot be changed. Use "Edit as Markdown".',
 		frontmatterInvalid: (p: { detail: string }) => `The frontmatter is not valid YAML, so the note was not changed: ${p.detail}`,
@@ -50,6 +50,7 @@ const area = {
 		shareGone: 'This share link does not exist or is no longer active.',
 		tooManyTokens: (p: { max: number }) => `There can be at most ${p.max} of these. Revoke one first.`,
 		tokenGone: 'This address does not exist any more.',
+		trashEntryGone: 'This note is no longer in the trash.',
 		nutritionSourceUnknown: (p: { source: string }) => `There is no nutrition table "${p.source}". Reload the page.`,
 		nutritionFoodUnknown: (p: { source: string; id: string }) => `The table "${p.source}" has no food ${p.id}. Reload the page.`,
 		nutritionMappingInvalid: 'nutrition/mapping.json in the data folder is not valid, so it was not changed. Correct or remove it.',

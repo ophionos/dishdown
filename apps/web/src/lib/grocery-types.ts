@@ -6,7 +6,7 @@
  * never toggles, so a repeated request (a retry, or the offline queue)
  * does no harm. `add` is the exception: each call adds a row.
  */
-import type { GroceryItem } from '@dishdown/core';
+import type { Density, GroceryItem } from '@dishdown/core';
 import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
 import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 
@@ -40,6 +40,12 @@ export interface GroceryListData {
 	/** Recipes added from a recipe page. Planned meals are in `plan`. */
 	recipes: ListRecipe[];
 	plan: ListPlanSummary;
+	/**
+	 * The density of each item that has one, by `GroceryItem.key` (#130), so the
+	 * device can show an amount in its own units. A copy from before this field
+	 * has none: read it as `{}`.
+	 */
+	densities: Record<string, Density>;
 	/**
 	 * Recipe path -> the recipe's current slug, for every recipe path among the
 	 * item sources (recipe-page and plan rows) that is in the index. A note

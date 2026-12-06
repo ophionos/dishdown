@@ -107,6 +107,7 @@ export * from './grocery/export-render.ts';
 // Nutrition estimates (#44): normalised food tables, the converter's readers,
 // gram weights, name candidates and the estimate.
 export * from './nutrition/index.ts';
+export * from './units/index.ts';
 
 // Meal plan: calendar dates (UTC arithmetic), meal time windows, the Redom factor.
 export * from './plan/plan-dates.ts';

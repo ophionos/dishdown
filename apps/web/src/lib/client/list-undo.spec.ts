@@ -12,6 +12,7 @@ const list: GroceryListData = {
 	recipes: [{ path: 'Bolo.md', title: 'Bolo de cenoura', slug: 'bolo', scale: 1, keys: ['b|'] }],
 	plan: { meals: 3, from: '2026-11-09', to: '2026-11-11' },
 	recipeSlugs: {},
+	densities: {},
 	revision: 1
 };
 

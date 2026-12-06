@@ -20,10 +20,14 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import {
 	applyPantry,
 	consolidateGrocery,
+	densityOf,
 	ingredientKey,
 	ingredientParserOptions,
+	nameOfKey,
 	parseIngredientLine,
 	expandedContributionLines,
+	type Density,
+	type DensityOverride,
 	type GroceryCheck,
 	type GroceryContribution,
 	type PantryLine,
@@ -113,9 +117,10 @@ export class GroceryStore {
 		private readonly clock: () => Date = () => new Date(),
 		/** pantry.md (#33), applied when the list is read. None: an empty pantry. */
 		private readonly pantry?: PantrySource,
+		/** The household's gram weights (#130), read when the list is: they change at run time. */
+		private readonly densityOverrides: () => readonly DensityOverride[] = () => [],
 		/** False when the Pantry feature is off (#124): pantry.md is then not applied. */
-		private readonly pantryOn: () => boolean = () => true
-	) {
+		private readonly pantryOn: () => boolean = () => true	) {
 		this.statements = new StatementCache(db);
 	}
 
@@ -199,9 +204,23 @@ export class GroceryStore {
 		const buyAnyway = new Set(
 			(this.stmt('SELECT key FROM grocery_buy_anyway').all() as unknown as { key: string }[]).map((r) => r.key)
 		);
+		const overrides = this.densityOverrides();
+		const items = applyPantry(
+			consolidateGrocery(contributions, checks, { locale: this.locale }),
+			this.pantryOn() ? (this.pantry?.lines() ?? []) : [],
+			buyAnyway,
+			overrides
+		);
+		// The density of each item that has one, by item key, for the unit display (#130).
+		const densities: Record<string, Density> = {};
+		for (const item of items) {
+			const density = densityOf(nameOfKey(item.key), overrides);
+			if (density) densities[item.key] = density;
+		}
 		return {
 			locale: this.locale,
-			items: applyPantry(consolidateGrocery(contributions, checks, { locale: this.locale }), this.pantryOn() ? (this.pantry?.lines() ?? []) : [], buyAnyway),
+			items,
+			densities,
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
 			recipeSlugs,

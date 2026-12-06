@@ -134,6 +134,10 @@ const messages: Messages = {
 		language: 'Idioma',
 		languageIntro:
 			'Guardado neste dispositivo. O texto das receitas e as categorias da lista de compras seguem o idioma do servidor, não esta definição.',
+		units: 'Unidades',
+		unitsIntro:
+			'Guardado neste dispositivo. Mostra quantidades e temperaturas em unidades métricas ou dos EUA nas receitas, no modo de cozinha, nas receitas partilhadas e na lista de compras. A nota nunca muda.',
+		unitSystems: { 'as-written': 'Como escritas', metric: 'Métricas', us: 'EUA' },
 		clock: 'Relógio',
 		clockIntro: 'Aplica-se a toda a casa, em todos os dispositivos.',
 		clockFormats: { '24h': '24 horas (13h30)', '12h': '12 horas (1:30 PM)' },
@@ -205,6 +209,32 @@ const messages: Messages = {
 		apiDone: 'Concluído',
 		apiCreated: (date: string) => `Criado a ${date}`,
 		apiRevoke: (name: string) => `Revogar ${name}`
+	},
+	trash: {
+		title: 'Lixo',
+		intro:
+			'Uma receita apagada vai para a pasta trash na pasta de dados. Recupere-a para a pasta de onde veio, ou apague-a de vez. Apagar de vez também apaga as imagens que só essa receita usava.',
+		none: 'O lixo está vazio.',
+		deleted: (date: string) => `Apagada a ${date}`,
+		topFolder: 'Pasta de receitas',
+		restore: 'Recuperar',
+		restoreLabel: (title: string) => `Recuperar ${title}`,
+		deleteForever: 'Apagar de vez',
+		deleteForeverLabel: (title: string) => `Apagar ${title} de vez`,
+		confirmDelete: 'Apagar de vez?',
+		empty: 'Esvaziar o lixo',
+		confirmEmpty: (n: number) => `Apagar ${n} ${plural('pt-PT', n, { one: 'receita', other: 'receitas' })} de vez?`,
+		restored: 'Recuperada:',
+		restoredAs: 'Já existe uma receita com este nome, por isso voltou como:',
+		erased: (n: number) =>
+			n === 0
+				? 'Apagada de vez.'
+				: `Apagada de vez, com ${n} ${plural('pt-PT', n, { one: 'imagem que só ela usava', other: 'imagens que só ela usava' })}.`,
+		emptied: (n: number) =>
+			n === 0
+				? 'O lixo está vazio.'
+				: `O lixo está vazio. ${plural('pt-PT', n, { one: 'Foi também apagada 1 imagem', other: `Foram também apagadas ${n} imagens` })} que só essas receitas usavam.`,
+		offline: 'Está sem ligação. O lixo precisa de ligação.'
 	},
 	modes: {
 		name: 'Nome',

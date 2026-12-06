@@ -9,7 +9,8 @@
  * key; the first match wins, so callers pass `[...user, ...BUILTIN_GRAM_WEIGHTS]`.
  */
 import type { ParsedIngredient } from "../types.ts";
-import { ingredientKey } from "../parser/ingredient-clean.ts";
+import { MASS_G, VOLUME_ML } from "../units/measures.ts";
+import { DENSITIES, foodKey } from "../units/densities.ts";
 
 export interface GramWeight {
 	/** The ingredient name, as the parser gives it ("ovos", "alho", "olive oil"). */
@@ -20,37 +21,11 @@ export interface GramWeight {
 	grams: number;
 }
 
-/** Grams per canonical mass unit of the parser. */
-const MASS_G: Readonly<Record<string, number>> = { mg: 0.001, g: 1, kg: 1000, oz: 28.349523125, lb: 453.59237 };
-
-/** Millilitres per canonical volume unit of the parser (pt-PT and en). */
-const VOLUME_ML: Readonly<Record<string, number>> = {
-	ml: 1,
-	cl: 10,
-	dl: 100,
-	l: 1000,
-	"c. sopa": 15,
-	"c. sobremesa": 10,
-	"c. chá": 5,
-	"c. café": 2.5,
-	tbsp: 15,
-	tsp: 5,
-	cup: 240,
-	chávena: 240,
-	"fl oz": 29.5735,
-	pt: 473.176,
-	qt: 946.353,
-	gal: 3785.41,
-};
-
 /** Count units that stand for a number of pieces ("1 dúzia de ovos" is 12 ovos). */
 const PIECES: Readonly<Record<string, number>> = { dúzia: 12, dozen: 12 };
 
 /** The name part of the grocery key: "  Ovos " → "ovos". */
-export function nutritionKey(name: string): string {
-	const key = ingredientKey(name, "");
-	return key.slice(0, key.lastIndexOf("|"));
-}
+export const nutritionKey = foodKey;
 
 function findWeight(key: string, unit: string, weights: readonly GramWeight[]): number | null {
 	for (const w of weights) {
@@ -101,14 +76,6 @@ export const BUILTIN_GRAM_WEIGHTS: readonly GramWeight[] = [
 	{ key: "garlic", unit: "clove", grams: 5 },
 	// "2 garlic cloves" has no unit: the parser names it "garlic cloves".
 	...each(["garlic clove", "garlic cloves"], "", 5),
-	// Density, g/ml.
-	...each(["azeite", "óleo", "olive oil", "oil"], "ml", 0.92),
-	...each(["leite", "milk"], "ml", 1.03),
-	...each(["água", "water"], "ml", 1),
-	...each(["açúcar", "sugar"], "ml", 0.85),
-	...each(["farinha", "flour"], "ml", 0.53),
-	...each(["arroz", "rice"], "ml", 0.85),
-	...each(["manteiga", "butter"], "ml", 0.96),
-	...each(["sal", "salt"], "ml", 1.2),
-	...each(["mel", "honey"], "ml", 1.42),
+	// Density, g/ml: the one table in units/densities.ts.
+	...DENSITIES.flatMap((d) => each(d.keys, "ml", d.gramsPerCup / VOLUME_ML.cup!)),
 ];

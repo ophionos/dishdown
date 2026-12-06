@@ -156,6 +156,10 @@ const en = {
 		language: 'Language',
 		languageIntro:
 			'Kept on this device. The recipe text and the shopping list categories follow the language of the server, not this setting.',
+		units: 'Units',
+		unitsIntro:
+			'Kept on this device. Shows amounts and temperatures in metric or US units on recipes, cook mode, shared recipes and the shopping list. The note itself never changes.',
+		unitSystems: { 'as-written': 'As written', metric: 'Metric', us: 'US' },
 		clock: 'Clock',
 		clockIntro: 'Applies to everyone in the household, on every device.',
 		clockFormats: { '24h': '24-hour (13h30)', '12h': '12-hour (1:30 PM)' },
@@ -227,6 +231,29 @@ const en = {
 		apiDone: 'Done',
 		apiCreated: (date: string) => `Created ${date}`,
 		apiRevoke: (name: string) => `Revoke ${name}`
+	},
+	/** The trash on /settings (#129). */
+	trash: {
+		title: 'Trash',
+		intro:
+			'A deleted recipe moves to the trash folder in the data folder. Restore it to the folder it came from, or delete it for good. Delete for good also erases the images that only that recipe used.',
+		none: 'The trash is empty.',
+		deleted: (date: string) => `Deleted ${date}`,
+		topFolder: 'Recipes folder',
+		restore: 'Restore',
+		restoreLabel: (title: string) => `Restore ${title}`,
+		deleteForever: 'Delete forever',
+		deleteForeverLabel: (title: string) => `Delete ${title} forever`,
+		confirmDelete: 'Erase for good?',
+		empty: 'Empty trash',
+		confirmEmpty: (n: number) => `Erase ${n} ${plural('en', n, { one: 'recipe', other: 'recipes' })} for good?`,
+		restored: 'Restored:',
+		restoredAs: 'A recipe with this name exists, so it came back as:',
+		erased: (n: number) =>
+			n === 0 ? 'Deleted for good.' : `Deleted for good, with ${n} ${plural('en', n, { one: 'image', other: 'images' })} that only it used.`,
+		emptied: (n: number) =>
+			n === 0 ? 'The trash is empty.' : `The trash is empty. ${n} ${plural('en', n, { one: 'image', other: 'images' })} that only those recipes used went too.`,
+		offline: 'You are offline. The trash needs a connection.'
 	},
 	modes: {
 		name: 'Name',
