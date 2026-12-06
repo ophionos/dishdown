@@ -15,6 +15,7 @@
 		locale,
 		mealTypes,
 		busy,
+		queued = false,
 		editing,
 		onedit,
 		run,
@@ -29,6 +30,8 @@
 		mealTypes: PlanMealType[];
 		/** True while the page saves a change. */
 		busy: boolean;
+		/** True when a change of this meal waits in the device's queue (#136). */
+		queued?: boolean;
 		/** True when this entry's editor is open. */
 		editing: boolean;
 		/** Opens the editor of an entry, or closes the open one (null). */
@@ -124,6 +127,7 @@
 			{#if e.redomPortions !== null}
 				<span class="tag redom" title={t().plan.redomHint}>Redom +{e.redomPortions}</span>
 			{/if}
+			{#if queued}<span class="tag queued">{t().list.waitingToSend}</span>{/if}
 			{#if e.onList}<span class="tag on-list">{t().plan.onList}</span>{/if}
 			{#if e.leftoversOf === null && e.recipe?.totalTime}
 				<span class="tag time" class:too-long={fit === 'too-long'}>
@@ -322,6 +326,12 @@
 	.tag.on-list {
 		background: var(--herb-soft);
 		color: var(--herb);
+	}
+
+	/* Text, not only colour, so it also reads in eInk. */
+	.tag.queued {
+		background: var(--warn-soft);
+		color: var(--warn);
 	}
 
 	.tag.too-long {

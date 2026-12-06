@@ -8,7 +8,31 @@
 	import { newestOf } from '#lib/client/newest.ts';
 	import { weekNutrition } from '#lib/plan-nutrition.ts';
 	import { slotKey } from '#lib/client/plan-view.ts';
-	import { enqueuePlanRange, readQueue, writeQueue } from '#lib/client/list-queue.ts';
+	import {
+		QUEUE_STORAGE_KEYS,
+		enqueuePlanRange,
+		exclusive,
+		flushQueue,
+		readQueue,
+		removeSent,
+		sendPendingOp,
+		sendPlanOp,
+		sendableOps,
+		singleFlight,
+		writeQueue,
+		type PendingOp
+	} from '#lib/client/list-queue.ts';
+	import {
+		applyPlanQueue,
+		enqueuePlanOp,
+		isPlanOpEntry,
+		isQueuedPlanOp,
+		pendingMealIds,
+		pendingPlanOps,
+		queuedMealIds,
+		refsPendingMeal,
+		removePlanOp
+	} from '#lib/client/plan-queue.ts';
 	import { QUEUE_DROP } from '#lib/client/plan-drag.ts';
 	import { createPlanDrag } from '#lib/client/plan-drag-dom.ts';
 	import { newRequestId, retryKey, type RetryKey } from '#lib/client/retry-key.ts';
@@ -18,6 +42,7 @@
 	import PlanDayCard from '#lib/components/PlanDayCard.svelte';
 	import PlanEntry from '#lib/components/PlanEntry.svelte';
 	import PlanMealTypes from '#lib/components/PlanMealTypes.svelte';
+	import PlanQueued from '#lib/components/PlanQueued.svelte';
 	import { findByTitle } from '#lib/client/recipe-match.ts';
 	import { page } from '$app/state';
 	import type { PageProps } from './$types';
@@ -28,7 +53,17 @@
 	// and the same week: a load started by an SSE event can finish after the
 	// POST (newestOf).
 	let posted = $state<PlanData | null>(null);
-	const plan = $derived(newestOf(data.plan, posted, (a, b) => a.from === b.from));
+	const serverPlan = $derived(newestOf(data.plan, posted, (a, b) => a.from === b.from));
+	// Changes made without a connection (#136) wait in the device's queue. They load after
+	// mount (hydration); the page shows the server's plan with them applied on top.
+	let pending = $state<PendingOp[]>([]);
+	const plan = $derived(applyPlanQueue(serverPlan, pending, data.recipes));
+	const queuedPlanOps = $derived(pendingPlanOps(pending));
+	const markedIds = $derived(queuedMealIds(pending));
+	const pendingIds = $derived(pendingMealIds(pending));
+	// False after a request got no answer, until one does.
+	let reachable = $state(true);
+	let flushing = $state(false);
 	// The server's date for the first render (the HTML must match it), then the
 	// device's after mount: the two can differ, and a page from the worker cache
 	// carries the date it was saved on.
@@ -88,23 +123,72 @@
 	// One request id per add action, kept for its retries (#lib/request-id.ts).
 	const addKey = retryKey();
 
-	/** `key`: the retry key of an add; settled once the server answered. */
+	function storage(): Storage | null {
+		try {
+			return localStorage;
+		} catch {
+			return null;
+		}
+	}
+
+	function setPending(next: PendingOp[]): void {
+		pending = next;
+		writeQueue(storage(), next);
+	}
+
+	// True when the last run put its change in the queue (see run).
+	let lastQueued = false;
+
+	/** Puts a plan change in the device's queue (#136). False, with the reason shown, when it cannot be queued. */
+	function queueOp(op: PlanOp, key?: RetryKey): boolean {
+		if (flushing && refsPendingMeal(pending, op)) {
+			// The queued add may be on its way: a change now could be lost.
+			errorMessage = t().plan.sendingWait;
+			return false;
+		}
+		const next = enqueuePlanOp(pending, op);
+		if (next === null) {
+			errorMessage = refsPendingMeal(pending, op) ? t().plan.redomAfterSend : t().plan.offlineAction;
+			return false;
+		}
+		setPending(next);
+		key?.settle();
+		lastQueued = true;
+		return true;
+	}
+
+	/**
+	 * `key`: the retry key of an add; settled once the server answered or the
+	 * change is queued. Sends the change; without an answer, or with changes
+	 * already waiting, a queueable change goes into the queue instead (#136).
+	 * The change of a meal added offline always does: the server has no such meal yet.
+	 */
 	async function run(op: PlanOp, key?: RetryKey): Promise<boolean> {
 		errorMessage = '';
 		notice = '';
 		lastOffline = false;
+		lastQueued = false;
+		const queueable = isQueuedPlanOp(op);
+		if (queueable && (!reachable || queuedPlanOps.length > 0 || refsPendingMeal(pending, op))) {
+			const ok = queueOp(op, key);
+			if (ok) void flush();
+			return ok;
+		}
 		inFlight++;
 		const seq = ++requestSeq;
 		try {
 			const { skipped, ...next } = await postOp<PlanAnswer>(`/api/plan?week=${plan.from}`, op);
 			key?.settle();
+			reachable = true;
 			lastSkipped = skipped ?? [];
 			if (seq === requestSeq) posted = next;
 			return true;
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
 				// No answer: the server may have applied it. A retry keeps the id.
+				reachable = false;
 				lastOffline = true;
+				if (queueable) return queueOp(op, key);
 				errorMessage = t().plan.offlineAction;
 				return false;
 			}
@@ -115,6 +199,51 @@
 		} finally {
 			inFlight--;
 		}
+	}
+
+	// Sends the queue, in order. One flush at a time (also across the layout's and the
+	// other pages': `exclusive`). The queue is read from storage when the turn starts.
+	const flush = singleFlight(() =>
+		exclusive(async () => {
+			flushing = true;
+			try {
+				while (true) {
+					const store = storage();
+					if (store) pending = readQueue(store);
+					const queue = sendableOps(pending, data.features);
+					if (queue.length === 0) break;
+					let answer: PlanData | null = null;
+					const seq = ++requestSeq;
+					const result = await flushQueue(queue, async (op) => {
+						if (!isPlanOpEntry(op)) return sendPendingOp(op);
+						const { skipped: _, ...next } = await sendPlanOp(op.op, serverPlan.from);
+						answer = next;
+						return null;
+					});
+					setPending(removeSent(readQueue(storage()), result.done));
+					if (answer && seq === requestSeq) posted = answer;
+					if (result.done.length > 0) {
+						void invalidate('dishdown:plan');
+						if (result.done.some((p) => !isPlanOpEntry(p))) void invalidate('dishdown:list');
+					}
+					const refused = result.refused.filter(isPlanOpEntry).length;
+					if (refused > 0) errorMessage = t().plan.refusedChanges(refused);
+					if (result.offline) {
+						reachable = false;
+						break;
+					}
+					reachable = true;
+					if (result.done.length === 0) break;
+				}
+			} finally {
+				flushing = false;
+			}
+		})
+	);
+
+	/** Remove in "Not sent yet": takes the change out of the queue. */
+	function cancelQueued(id: string): void {
+		setPending(removePlanOp(pending, id));
 	}
 
 	// Drag and drop of meals (#134): the same moveEntry op as the editor's move
@@ -249,7 +378,8 @@
 		const requestId = copyKey.idFor(JSON.stringify(['copyWeek', plan.from, to]));
 		if (await run({ op: 'copyWeek', from: plan.from, to, requestId }, copyKey)) {
 			copyOpen = false;
-			await goto(`/plan?week=${to}`);
+			// Queued: the other week is not saved on this device, so stay here ("Not sent yet" lists the copy).
+			if (!lastQueued) await goto(`/plan?week=${to}`);
 		}
 	}
 
@@ -263,14 +393,28 @@
 
 	onMount(() => {
 		today = todayPlanDate();
+		pending = readQueue(storage());
+		void flush();
+
+		// Another tab changed the queue.
+		const onStorage = (event: StorageEvent) => {
+			if (event.key !== null && QUEUE_STORAGE_KEYS.includes(event.key)) pending = readQueue(storage());
+		};
+		const onOnline = () => void flush();
+		const onOffline = () => (reachable = false);
+		window.addEventListener('storage', onStorage);
+		window.addEventListener('online', onOnline);
+		window.addEventListener('offline', onOffline);
 
 		// Live updates from other devices (SSE). EventSource reconnects by itself.
 		const source = new EventSource('/api/plan/events');
 		const onRevision = (event: MessageEvent<string>) => {
 			live = 'live';
+			reachable = true;
+			void flush();
 			try {
 				const { revision } = JSON.parse(event.data) as { revision: number };
-				if (revision !== plan.revision) void invalidate('dishdown:plan');
+				if (revision !== serverPlan.revision) void invalidate('dishdown:plan');
 			} catch {
 				void invalidate('dishdown:plan');
 			}
@@ -280,7 +424,12 @@
 		source.onerror = () => {
 			live = 'offline';
 		};
-		return () => source.close();
+		return () => {
+			source.close();
+			window.removeEventListener('storage', onStorage);
+			window.removeEventListener('online', onOnline);
+			window.removeEventListener('offline', onOffline);
+		};
 	});
 </script>
 
@@ -296,6 +445,7 @@
 		locale={plan.locale}
 		mealTypes={plan.mealTypes}
 		{busy}
+		queued={markedIds.has(e.id)}
 		editing={editId === e.id}
 		onedit={(id) => (editId = id)}
 		{run}
@@ -402,6 +552,10 @@
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
+	{/if}
+
+	{#if queuedPlanOps.length > 0}
+		<PlanQueued ops={queuedPlanOps} base={serverPlan} {plan} ids={pendingIds} sending={flushing} oncancel={cancelQueued} />
 	{/if}
 
 	{#if plan.mealTypes.length === 0}

@@ -30,7 +30,25 @@ const area: typeof en = {
 		live: 'Em direto',
 		connecting: 'A ligar…',
 		offline: 'Sem ligação',
-		offlineAction: 'Sem ligação, ou o servidor não respondeu. As alterações ao plano precisam de ligação.',
+		offlineAction:
+			'Sem ligação, ou o servidor não respondeu. As refeições e os horários ficam guardados neste dispositivo; as alterações aos tipos de refeição precisam de ligação.',
+		// Alterações ao plano feitas sem ligação (#136)
+		notSentYet: 'Por enviar',
+		notSentYetHelp: 'Guardadas neste dispositivo. Seguem para o servidor quando a ligação voltar.',
+		cancelQueued: (change: string) => `Não enviar: ${change}`,
+		sendingWait: 'As alterações estão a ser enviadas. Tente outra vez daqui a pouco.',
+		redomAfterSend: 'As sobras só se definem depois de a refeição ser enviada. Tente outra vez quando a ligação voltar.',
+		refusedChanges: (n: number) =>
+			`O servidor recusou ${n} ${plural('pt-PT', n, { one: 'alteração', other: 'alterações' })} ao plano feitas sem ligação, por isso ${plural('pt-PT', n, { one: 'não foi guardada', other: 'não foram guardadas' })}.`,
+		queuedAdd: (title: string, where: string) => `Adicionar ${title} (${where})`,
+		queuedMove: (title: string) => `Mover ${title}`,
+		queuedScale: (title: string) => `Mudar a escala de ${title}`,
+		queuedRemove: (title: string) => `Remover ${title}`,
+		queuedRedom: (title: string) => `Mudar as sobras de ${title}`,
+		queuedWindow: (type: string, date: string) => `Horário de ${type}, ${date}`,
+		queuedWindows: (type: string, days: number) =>
+			`Horário de ${type} em ${plural('pt-PT', days, { one: '1 dia', other: `${days} dias` })}`,
+		queuedCopyWeek: (from: string, to: string) => `Copiar a semana de ${from} para a semana de ${to}`,
 		openList: 'Abrir a lista',
 		noMealTypesHtml: 'Não há tipos de refeição. Adicione um em <strong>Tipos de refeição</strong>, mais abaixo.',
 		today: 'Hoje',
@@ -150,7 +168,17 @@ const area: typeof en = {
 		conflict: 'O ficheiro pantry.md mudou desde que abriu a página. A página mostra a nova versão. Tente outra vez.',
 		markdownConflict:
 			'O ficheiro pantry.md mudou desde que abriu o editor. O seu texto continua aqui. Copie-o, feche o editor e abra-o outra vez.',
-		offlineAction: 'Sem ligação. Nada foi alterado. Editar a despensa precisa de ligação.',
+		offlineAction: 'Sem ligação. Nada foi alterado. Só adicionar e remover linhas fica guardado neste dispositivo.',
+		// Linhas da despensa alteradas sem ligação (#136)
+		addedOffline: 'Por enviar',
+		addedOfflineHelp: 'Guardadas neste dispositivo. Entram no ficheiro pantry.md quando a ligação voltar.',
+		waitingToSend: 'À espera de envio',
+		removeWaiting: 'Remoção à espera de envio',
+		cancelAdd: (name: string) => `Não adicionar ${name}`,
+		cancelRemove: (name: string) => `Manter ${name}`,
+		keep: 'Manter',
+		refusedChanges: (n: number) =>
+			`O servidor recusou ${n} ${plural('pt-PT', n, { one: 'alteração', other: 'alterações' })} à despensa feitas sem ligação (a linha já não estava lá, ou o ficheiro pantry.md mudou), por isso ${plural('pt-PT', n, { one: 'não foi guardada', other: 'não foram guardadas' })}.`,
 		live: 'Em direto',
 		connecting: 'A ligar…',
 		offline: 'Sem ligação'
@@ -171,8 +199,10 @@ const area: typeof en = {
 		itemSuggestions: 'Artigos adicionados antes',
 		add: 'Adicionar',
 		offlineAction:
-			'Sem ligação, ou o servidor não respondeu. As marcações e os artigos escritos ficam guardados neste dispositivo; as outras alterações precisam de ligação.',
+			'Sem ligação, ou o servidor não respondeu. As marcações, os artigos escritos, as receitas e «Adicionar à despensa» ficam guardados neste dispositivo; as outras alterações precisam de ligação.',
 		refusedCheck: 'O servidor recusou uma marcação guardada. Foi descartada.',
+		pantryAddQueued: (name: string) => `Adicionar ${name} à despensa`,
+		cancelPantryAdd: (name: string) => `Não adicionar ${name} à despensa`,
 		// Artigos escritos sem ligação (#112), e receitas e dias planeados adicionados sem ligação (#135).
 		addedOffline: 'Adicionados sem ligação',
 		addedOfflineHelp: 'Guardados neste dispositivo. Entram na lista quando a ligação voltar.',
