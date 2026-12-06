@@ -57,7 +57,16 @@ const area: typeof en = {
 		renameFile: 'Mudar o nome do ficheiro da receita',
 		newTitle: 'Novo título',
 		fileIs: 'O ficheiro é',
-		renameHint: 'Mudar o nome mantém a receita no plano e na lista. As ligações para ela noutras notas não mudam.',
+		renameHint: 'Mudar o nome mantém a receita no plano e na lista.',
+		updateLinks: 'Atualizar as ligações para ela noutras notas',
+		linksChecking: 'A procurar ligações…',
+		linksNone: 'Nenhuma outra nota tem ligações para ela.',
+		linksFound: (lines: number, notes: number) =>
+			`Vão mudar ${lines} ${lines === 1 ? 'linha' : 'linhas'} em ${notes} ${notes === 1 ? 'nota' : 'notas'}.`,
+		linksUnresolved: 'Estas ligações podem referir-se também a outra nota com o mesmo nome, por isso ficam como estão:',
+		linksSkipped: (n: number) =>
+			`A receita mudou de nome, mas ${n === 1 ? 'uma nota mudou' : `${n} notas mudaram`} enquanto as ligações eram atualizadas e ${n === 1 ? 'manteve' : 'mantiveram'} as ligações antigas:`,
+		linksSkippedContinue: 'Abrir a receita',
 		tabsLabel: 'Editor',
 		tabForm: 'Formulário',
 		tabMarkdown: 'Editar em Markdown',

@@ -164,7 +164,11 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const fetcher = options.fetcher ?? fetchPublic;
 	const editor = new RecipeEditStore(locks, index, recipeStore, settings, db, grocery, undefined, (url, title) =>
 		saveImportedImage(url, title, config.dataDir, fetcher),
-		config.dataDir
+		config.dataDir,
+		async () => {
+			const [p, a] = await Promise.all([pantry.reload(), aisles.reload()]);
+			if (p || a) grocery.notifyChanged();
+		}
 	);
 	const trash = new TrashStore(locks, index, recipeStore, grocery, {
 		recipesDir: config.recipesDir,

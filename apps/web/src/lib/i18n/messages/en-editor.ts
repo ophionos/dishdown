@@ -62,7 +62,16 @@ const area = {
 		renameFile: 'Rename the recipe file',
 		newTitle: 'New title',
 		fileIs: 'The file is',
-		renameHint: 'A rename keeps the recipe on the plan and the list. Links to it in other notes do not change.',
+		renameHint: 'A rename keeps the recipe on the plan and the list.',
+		updateLinks: 'Update links to it in other notes',
+		linksChecking: 'Looking for links…',
+		linksNone: 'No other note links to it.',
+		linksFound: (lines: number, notes: number) =>
+			`${lines} ${lines === 1 ? 'line' : 'lines'} in ${notes} ${notes === 1 ? 'note' : 'notes'} will change.`,
+		linksUnresolved: 'These links could also mean another note with the same name, so they stay as they are:',
+		linksSkipped: (n: number) =>
+			`The recipe was renamed, but ${n === 1 ? 'one note' : `${n} notes`} changed while the links were updated and kept the old links:`,
+		linksSkippedContinue: 'Open the recipe',
 		tabsLabel: 'Editor',
 		tabForm: 'Form',
 		tabMarkdown: 'Edit as Markdown',

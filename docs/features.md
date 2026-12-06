@@ -70,7 +70,10 @@ The README has the short list. This page describes each part as it works today.
   changed since the page opened (in Obsidian or a sync tool, for example).
 - An optional rename changes the file name and keeps the recipe on the plan and the
   list. When the note's `# Title` heading had the old name, the heading changes too.
-  Links in other notes are not changed. A rename made outside Dishdown is followed
+  "Update links to it in other notes" (on by default) rewrites `[[links]]` and
+  `[text](Name.md)` links to the recipe in every note of the data folder, except the
+  trash; the form says how many lines will change first. A link that could also mean
+  another note with the same name is left as it is and listed. A rename made outside Dishdown is followed
   too, when the file content did not change.
 - Delete moves the note to `trash/` in the data folder. Meals on the plan and items on
   the list stay, marked as missing.

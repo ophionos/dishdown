@@ -79,6 +79,12 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `link`s it, so it never overwrites. A rename and a delete use `link` + `unlink`
   (case-only rename: `rename`). After a write, the store calls `index.sync()` before it
   answers.
+- **Link update on rename** (#127, `link-update.ts`): `RecipeEditStore.apply` plans with
+  core `planRenameLinks` inside the rename's turn (the note's own links change there) and
+  writes the other notes after it (`applyLinkUpdate`), never while holding the rename's
+  locks. `EditOp.updateLinks`; the answer's `links` (`LinkUpdateSummary`). Preview:
+  `GET /api/recipes/[slug]/links?to=`. `writeDataNote` puts its temp file beside the note,
+  so it can write a note in a folder.
 - **Data-folder notes** (`data-note.ts`): `pantry.md` and `aisles.md` (#137) write through
   `writeDataNote` (per-note queue, read in the turn, atomic rename, `link` for a create).
   `watchPantry` takes `files`; app-state reloads both stores on any event. `setAisle` is a
