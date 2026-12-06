@@ -222,10 +222,16 @@ export class NutritionStore {
 		return this.overrides;
 	}
 
-	/** Reads mapping.json into memory. Called at startup; `change()` refreshes it. */
-	async loadWeights(): Promise<void> {
+	/**
+	 * Reads mapping.json into memory. Called at startup, after an in-app change, and when
+	 * the data-folder watch sees the file change (#166). True when the weights differ.
+	 */
+	async loadWeights(): Promise<boolean> {
 		const { mapping, invalid } = await this.readMapping();
-		this.overrides = invalid ? [] : mapping.weights;
+		const next = invalid ? [] : mapping.weights;
+		const changed = JSON.stringify(next) !== JSON.stringify(this.overrides);
+		this.overrides = next;
+		return changed;
 	}
 
 	/** Drops the tables and stops the timer. */

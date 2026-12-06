@@ -14,6 +14,7 @@
  */
 import type { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { DEFAULT_SETTINGS, ingredientParserOptions, type GramWeight, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
@@ -39,7 +40,7 @@ import { importWithAi, type AiFetch, type AiInput } from './import/ai-import.ts'
 import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
 import { deleteUnusedUploads } from './imported-images.ts';
-import { NutritionStore } from './nutrition/nutrition-store.ts';
+import { MAPPING_FILE, NUTRITION_DIR, NutritionStore } from './nutrition/nutrition-store.ts';
 import { DisplaySettings } from './display-settings.ts';
 import { FeatureSettings } from './feature-settings.ts';
 import { TrashStore } from './trash-store.ts';
@@ -151,18 +152,23 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		aisles,
 		() => features.effective().pantry
 	);
-	// An edit of pantry.md or aisles.md outside the app (Obsidian, a text editor) applies at once.
-	const pantryWatcher =
-		options.watch === false || !existsSync(config.dataDir)
-			? null
-			: watchPantry(
-					config.dataDir,
-					async () => {
-						const [p, a] = await Promise.all([pantry.reload(), aisles.reload()]);
-						if (p || a) grocery.notifyChanged();
-					},
-					{ log, files: [PANTRY_FILE, AISLES_FILE] }
-				);
+	// The nutrition store is built below; until then there are no weights to reload.
+	let reloadWeights = async (): Promise<boolean> => false;
+	// An edit of pantry.md, aisles.md or nutrition/mapping.json (#166) outside the app
+	// (Obsidian, a text editor, a sync tool) applies at once.
+	const reloadDataNotes = async (): Promise<void> => {
+		const [p, a, w] = await Promise.all([pantry.reload(), aisles.reload(), reloadWeights()]);
+		if (p || a || w) grocery.notifyChanged();
+	};
+	const watchData = options.watch !== false && existsSync(config.dataDir);
+	// The data folder is watched without subfolders (the database lives there), so the
+	// nutrition folder has its own watch; a `nutrition` event covers its creation.
+	const pantryWatcher = watchData
+		? watchPantry(config.dataDir, reloadDataNotes, { log, files: [PANTRY_FILE, AISLES_FILE, NUTRITION_DIR] })
+		: null;
+	const nutritionDir = join(config.dataDir, NUTRITION_DIR);
+	const mappingWatcher =
+		watchData && existsSync(nutritionDir) ? watchPantry(nutritionDir, reloadDataNotes, { log, files: [MAPPING_FILE] }) : null;
 	const plan = new PlanStore(db, settings, index, grocery);
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
 	const fetcher = options.fetcher ?? fetchPublic;
@@ -193,6 +199,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	});
 	await nutrition.loadWeights();
 	densityOverrides = () => nutrition.densityOverrides();
+	reloadWeights = () => nutrition.loadWeights();
 	const display = new DisplaySettings(db);
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
@@ -252,6 +259,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		close() {
 			watcher?.close();
 			pantryWatcher?.close();
+			mappingWatcher?.close();
 			clearInterval(uploadTimer);
 			stopRelink();
 			nutrition.close();
