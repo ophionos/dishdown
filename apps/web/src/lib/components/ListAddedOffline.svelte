@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { capitalizeFirst, formatPlanDate } from '@dishdown/core';
 	import type { PendingAdd, PendingPlanRange, PendingRecipe } from '#lib/client/list-queue.ts';
+	import type { PendingPantryAdd } from '#lib/client/pantry-queue.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 
@@ -12,6 +13,7 @@
 	 */
 	let {
 		adds,
+		pantry,
 		recipes,
 		ranges,
 		locale,
@@ -19,6 +21,8 @@
 		oncancel
 	}: {
 		adds: PendingAdd[];
+		/** "Add to pantry" of items on the list (#136). */
+		pantry: PendingPantryAdd[];
 		recipes: PendingRecipe[];
 		ranges: PendingPlanRange[];
 		/** The list's language (also the recipes' language). */
@@ -71,6 +75,23 @@
 					disabled={sending}
 					aria-label={t().list.cancelAdd(recipe.title)}
 					onclick={() => oncancel(recipe.id)}
+				>
+					{t().list.remove}
+				</button>
+			</li>
+		{/each}
+		{#each pantry as add (add.id)}
+			<li>
+				<span class="text">
+					<span class="name" lang={locale}>{t().list.pantryAddQueued(capitalizeFirst(add.name))}</span>
+					<span class="badge">{t().list.waitingToSend}</span>
+				</span>
+				<button
+					type="button"
+					class="link-btn"
+					disabled={sending}
+					aria-label={t().list.cancelPantryAdd(capitalizeFirst(add.name))}
+					onclick={() => oncancel(add.id)}
 				>
 					{t().list.remove}
 				</button>

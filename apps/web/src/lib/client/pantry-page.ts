@@ -11,10 +11,13 @@ function fold(s: string): string {
 }
 
 /** The groups with only the items whose name or amount contains `query`. An empty query keeps all; a group with no match goes. */
-export function filterPantryGroups(groups: readonly PantryGroup[], query: string): PantryGroup[] {
+export function filterPantryGroups<T extends PantryItemView>(
+	groups: readonly { heading: PantryGroup['heading']; items: T[] }[],
+	query: string
+): { heading: PantryGroup['heading']; items: T[] }[] {
 	const q = fold(query.trim());
 	if (!q) return [...groups];
-	const out: PantryGroup[] = [];
+	const out: { heading: PantryGroup['heading']; items: T[] }[] = [];
 	for (const g of groups) {
 		const items = g.items.filter((i) => fold(i.name).includes(q) || fold(i.amount ?? '').includes(q));
 		if (items.length > 0) out.push({ heading: g.heading, items });

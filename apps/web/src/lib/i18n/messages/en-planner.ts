@@ -28,7 +28,25 @@ const area = {
 		live: 'Live',
 		connecting: 'Connecting…',
 		offline: 'Offline',
-		offlineAction: 'You are offline, or the server did not answer. Changes to the plan need a connection.',
+		offlineAction:
+			'You are offline, or the server did not answer. Meals and times are saved on this device; meal type changes need a connection.',
+		// Plan changes made without a connection (#136)
+		notSentYet: 'Not sent yet',
+		notSentYetHelp: 'Saved on this device. They go to the server when the connection returns.',
+		cancelQueued: (change: string) => `Do not send: ${change}`,
+		sendingWait: 'The changes are being sent. Try again in a moment.',
+		redomAfterSend: 'Leftovers can be set once the meal has been sent. Try again when the connection returns.',
+		refusedChanges: (n: number) =>
+			`The server refused ${n} plan ${plural('en', n, { one: 'change', other: 'changes' })} made offline, so ${plural('en', n, { one: 'it was', other: 'they were' })} not saved.`,
+		queuedAdd: (title: string, where: string) => `Add ${title} (${where})`,
+		queuedMove: (title: string) => `Move ${title}`,
+		queuedScale: (title: string) => `Change the scale of ${title}`,
+		queuedRemove: (title: string) => `Remove ${title}`,
+		queuedRedom: (title: string) => `Change the leftovers of ${title}`,
+		queuedWindow: (type: string, date: string) => `Time for ${type}, ${date}`,
+		queuedWindows: (type: string, days: number) =>
+			`Time for ${type} on ${plural('en', days, { one: '1 day', other: `${days} days` })}`,
+		queuedCopyWeek: (from: string, to: string) => `Copy the week of ${from} into the week of ${to}`,
 		openList: 'Open the list',
 		noMealTypesHtml: 'There are no meal types. Add one under <strong>Meal types</strong> below.',
 		today: 'Today',
@@ -157,7 +175,17 @@ const area = {
 		saveMarkdown: 'Save pantry.md',
 		conflict: 'pantry.md changed since you opened it. The page shows the new version. Try again.',
 		markdownConflict: 'pantry.md changed since you opened the editor. Your text is still here. Copy it, then close the editor and open it again.',
-		offlineAction: 'No connection. Nothing was changed. Editing the pantry needs a connection.',
+		offlineAction: 'No connection. Nothing was changed. Only adding and removing lines is saved on this device.',
+		// Pantry lines changed without a connection (#136)
+		addedOffline: 'Not sent yet',
+		addedOfflineHelp: 'Saved on this device. They go to pantry.md when the connection returns.',
+		waitingToSend: 'Waiting to send',
+		removeWaiting: 'Removal waiting to send',
+		cancelAdd: (name: string) => `Do not add ${name}`,
+		cancelRemove: (name: string) => `Keep ${name}`,
+		keep: 'Keep',
+		refusedChanges: (n: number) =>
+			`The server refused ${n} pantry ${plural('en', n, { one: 'change', other: 'changes' })} made offline (the line was not there any more, or pantry.md changed), so ${plural('en', n, { one: 'it was', other: 'they were' })} not saved.`,
 		live: 'Live',
 		connecting: 'Connecting…',
 		offline: 'Offline'
@@ -178,8 +206,11 @@ const area = {
 		itemSuggestions: 'Items added before',
 		add: 'Add',
 		offlineAction:
-			'You are offline, or the server did not answer. Check-offs and typed items are saved on this device; other changes need a connection.',
+			'You are offline, or the server did not answer. Check-offs, typed items, recipes and "Add to pantry" are saved on this device; other changes need a connection.',
 		refusedCheck: 'The server refused a saved check-off. It was dropped.',
+		/** "Add to pantry" without a connection (#136). */
+		pantryAddQueued: (name: string) => `Add ${name} to the pantry`,
+		cancelPantryAdd: (name: string) => `Do not add ${name} to the pantry`,
 		// Items typed while offline (#112), and recipes and planned days added offline (#135).
 		addedOffline: 'Added offline',
 		addedOfflineHelp: 'Saved on this device. They go on the list when the connection returns.',

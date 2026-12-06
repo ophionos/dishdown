@@ -67,8 +67,9 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   A manual `add` also counts its name (key without a unit) in `grocery_history`. The list
   page load (not `list()`) carries `frequentItems()` for the add field's suggestions.
 - **Plan** (`plan-store.ts`): applies a `PlanOp` in one transaction, then calls
-  `grocery.notifyChanged()`. Meal types are seeded once (`plan.mealTypesSeeded`). Plan
-  changes need a connection; only `addToList` (a list change) is queued offline (#135).
+  `grocery.notifyChanged()`. Meal types are seeded once (`plan.mealTypesSeeded`). Meal
+  type changes need a connection; the other plan changes are queued offline (#136, see
+  "Offline queue"), and so is `addToList` (#135).
 - **Request ids** (`op-request.ts`, `lib/request-id.ts`): list `add`, plan `addEntry` and
   `addMealType` carry an optional `requestId`. `claimRequest` runs first in the op's
   transaction, so a refused op frees its id. A cook history `add` carries the entry `id`.
@@ -221,11 +222,22 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   message `{ type: 'skip-waiting' }` (`lib/client/sw-update.ts`). Trap: `activate` calls
   `clients.claim()`, so a first install fires `controllerchange` too; reload only after
   `applyUpdate()`, once.
-- Offline queue: `lib/client/list-queue.ts` (`dishdown.list.queue.v3`). It holds check-offs,
-  typed items (with their request id), recipe adds (`setRecipe`) and planned ranges (plan
-  `addToList`); `sendPendingOp` routes each one. Removals and pantry changes are not
-  queued. The list page sends the queue; the layout sends it on other pages (not `/s/`)
-  on mount, on `online` and after each navigation.
+- Offline queue: `lib/client/list-queue.ts` (`dishdown.list.queue.v4`). It holds check-offs,
+  typed items (with their request id), recipe adds (`setRecipe`), planned ranges (plan
+  `addToList`), plan changes (`plan-queue.ts`: `addEntry`, `moveEntry`, `setScale`,
+  `removeEntry`, `setRedom`, `setWindow`, `setWindows`, `copyWeek`), pantry page lines
+  (`pantry-queue.ts`: `add` with its request id, `remove` by line text) and the list's
+  "Add to pantry"; `sendPendingOp` routes each one. List removals are not queued. The
+  coalescing and the overlays (`applyPlanQueue`, `applyPantryQueue`) are pure functions
+  with specs. A meal added offline has no server id: the page numbers it from its request
+  id (negative) and a change of it edits the queued `addEntry`. The list, plan and pantry
+  pages send the queue and report what the server refused; the layout sends it on other
+  pages (not `/s/`) on mount, on `online` and after each navigation. Every send runs in
+  `exclusive()` (module chain plus Web Locks) and reads the queue from storage first, so
+  two senders never send one op twice (a resent removal would be refused as gone). While
+  the shopping list is off, its ops stay stored (`sendableOps`); plan and pantry ops are
+  always sent and a `featureOff` 404 refuses them. Trap: `isCheck` and `isAdd` look at
+  `kind` first, because new kinds also have `key` or `requestId` fields.
 - To go offline in a test, stop the server. CDP offline emulation does not cover the
   worker's own requests.
 

@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import {
 	addPantryGroup,
+	findPantryGroup,
 	insertPantryItem,
 	movePantryItem,
 	pantryGroups,
@@ -127,6 +128,24 @@ describe("insertPantryItem", () => {
 	it("refuses a heading that changed", () => {
 		expect(code(() => insertPantryItem(NOTE, { index: 4, text: "## Despensa" }, "Sal", "Despensa"))).toBe("conflict");
 		expect(code(() => insertPantryItem(NOTE, { index: 5, text: "- Azeite" }, "Sal", "Despensa"))).toBe("invalid");
+	});
+});
+
+describe("findPantryGroup (#136)", () => {
+	it("finds a heading where it is now, or null when it is gone", () => {
+		expect(findPantryGroup(NOTE, { index: 9, text: "## Congelador" })).toEqual({ index: 9, text: "## Congelador" });
+		const moved = NOTE.replace("## Armário", "- Leite\n- Ovos\n\n## Armário");
+		expect(findPantryGroup(moved, { index: 4, text: "## Armário" })).toEqual({ index: 7, text: "## Armário" });
+		expect(findPantryGroup(NOTE.replace("## Congelador", "## Arca"), { index: 9, text: "## Congelador" })).toBeNull();
+		// A list line with the text of a heading is not a group.
+		expect(findPantryGroup("- ## Armário\n", { index: 0, text: "- ## Armário" })).toBeNull();
+	});
+
+	it("keeps CRLF in the add that follows", () => {
+		const crlf = NOTE.replace(/\n/g, "\r\n").replace("## Armário", "- Leite\r\n## Armário");
+		const group = findPantryGroup(crlf, { index: 4, text: "## Armário" });
+		expect(group).toEqual({ index: 5, text: "## Armário" });
+		expect(insertPantryItem(crlf, group, "Mel", "Despensa")).toContain("* 2 latas atum\r\n- Mel\r\n");
 	});
 });
 

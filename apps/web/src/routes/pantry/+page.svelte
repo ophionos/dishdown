@@ -5,6 +5,30 @@
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { filterPantryGroups, moveTargets, setAmountOp } from '#lib/client/pantry-page.ts';
+	import {
+		QUEUE_STORAGE_KEYS,
+		exclusive,
+		flushQueue,
+		readQueue,
+		removeSent,
+		sendPendingOp,
+		sendableOps,
+		singleFlight,
+		writeQueue,
+		type PendingOp
+	} from '#lib/client/list-queue.ts';
+	import {
+		applyPantryQueue,
+		enqueuePantryOp,
+		isPantryAddEntry,
+		isPantryOpEntry,
+		isQueuedPantryOp,
+		pendingPantryOps,
+		removePantryEntry,
+		type PantryRow,
+		type PantryRowGroup
+	} from '#lib/client/pantry-queue.ts';
+	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import type { PantryPageData, PantryPageOp } from '#lib/pantry-types.ts';
 	import { can } from '#lib/client/role.svelte.ts';
@@ -18,6 +42,14 @@
 	// revision, so a new load (a different object) replaces the answer.
 	let posted = $state<{ on: PantryPageData; value: PantryPageData } | null>(null);
 	const pantry = $derived(posted && posted.on === data.pantry ? posted.value : data.pantry);
+	// Added and removed lines that are not on the server yet (#136) load after mount
+	// (hydration); the page shows the server's lines with them on top.
+	let pending = $state<PendingOp[]>([]);
+	const rows = $derived(applyPantryQueue(pantry, pending));
+	const queuedCount = $derived(pendingPantryOps(pending).length);
+	// False after a request got no answer, until one does.
+	let reachable = $state(true);
+	let flushing = $state(false);
 
 	let errorMessage = $state('');
 	let busy = $state(false);
@@ -38,9 +70,9 @@
 	let mdText = $state('');
 	let mdError = $state('');
 
-	const total = $derived(pantry.groups.reduce((n, g) => n + g.items.length, 0));
+	const total = $derived(rows.reduce((n, g) => n + g.items.filter((i) => i.pending !== 'remove').length, 0));
 	const filtering = $derived(filter.trim() !== '');
-	const shown = $derived(filterPantryGroups(pantry.groups, filter));
+	const shown = $derived(filterPantryGroups(rows, filter));
 	// The group with no heading shows only when it has items or is the only group.
 	const visible = $derived(
 		filtering ? shown : shown.filter((g) => g.heading !== null || g.items.length > 0 || pantry.groups.length <= 1)
@@ -50,30 +82,69 @@
 		return line ? { index: line.index, text: line.text } : null;
 	}
 
-	function titleOf(g: PantryGroup): string {
+	function titleOf(g: { heading: PantryGroup['heading'] }): string {
 		return g.heading?.title ?? t().pantry.noGroup;
 	}
 
 	/** The position of a shown group among all groups: the form state and the move targets use it. */
-	function position(g: PantryGroup): number {
+	function position(g: PantryRowGroup): number {
 		return pantry.groups.findIndex((x) => x.heading?.index === g.heading?.index);
 	}
 
-	/** Sends one op. True when the server took it. */
-	async function run(op: PantryPageOp): Promise<boolean> {
+	function storage(): Storage | null {
+		try {
+			return localStorage;
+		} catch {
+			return null;
+		}
+	}
+
+	function setPending(next: PendingOp[]): void {
+		pending = next;
+		writeQueue(storage(), next);
+	}
+
+	/** Puts an add or a remove in the device's queue (#136). */
+	function queueOp(op: PantryPageOp, key?: RetryKey): boolean {
+		const next = enqueuePantryOp(pending, op);
+		if (next === null) return false;
+		setPending(next);
+		key?.settle();
+		return true;
+	}
+
+	/**
+	 * Sends one op. True when the server took it, or (an add or a remove) the
+	 * device queued it: with no answer, or with changes already waiting (#136).
+	 * `key`: the retry key of an add.
+	 */
+	async function run(op: PantryPageOp, key?: RetryKey): Promise<boolean> {
 		errorMessage = '';
+		const queueable = isQueuedPantryOp(op);
+		if (queueable && (!reachable || queuedCount > 0)) {
+			const ok = queueOp(op, key);
+			if (ok) void flush();
+			return ok;
+		}
 		busy = true;
 		try {
 			const next = await postOp<PantryPageData>('/api/pantry', op);
+			key?.settle();
+			reachable = true;
 			posted = { on: data.pantry, value: next };
 			return true;
 		} catch (e) {
 			if (e instanceof ListRequestError && e.status === 0) {
+				// No answer: the server may have applied it. The queue sends it again with the same id.
+				reachable = false;
+				if (queueable && queueOp(op, key)) return true;
 				errorMessage = t().pantry.offlineAction;
 			} else if (e instanceof ListRequestError && e.status === 409 && e.code === 'conflict') {
 				errorMessage = t().pantry.conflict;
+				key?.settle();
 				await invalidate('dishdown:list');
 			} else {
+				key?.settle();
 				errorMessage = errorText(currentLanguage(), e);
 			}
 			return false;
@@ -82,11 +153,57 @@
 		}
 	}
 
+	// Sends the queue, in order. One flush at a time (also across the layout's and the
+	// other pages': `exclusive`). The queue is read from storage when the turn starts.
+	const flush = singleFlight(() =>
+		exclusive(async () => {
+			flushing = true;
+			try {
+				while (true) {
+					const store = storage();
+					if (store) pending = readQueue(store);
+					const queue = sendableOps(pending, data.features);
+					if (queue.length === 0) break;
+					const answer: { value: PantryPageData | null } = { value: null };
+					const result = await flushQueue(queue, async (op) => {
+						if (!isPantryOpEntry(op)) return sendPendingOp(op);
+						answer.value = await postOp<PantryPageData>('/api/pantry', op.op);
+						return null;
+					});
+					setPending(removeSent(readQueue(storage()), result.done));
+					if (answer.value) posted = { on: data.pantry, value: answer.value };
+					if (result.done.length > 0) void invalidate('dishdown:list');
+					const refused = result.refused.filter((p) => isPantryOpEntry(p) || isPantryAddEntry(p)).length;
+					if (refused > 0) errorMessage = t().pantry.refusedChanges(refused);
+					if (result.offline) {
+						reachable = false;
+						break;
+					}
+					reachable = true;
+					if (result.done.length === 0) break;
+				}
+			} finally {
+				flushing = false;
+			}
+		})
+	);
+
+	/** A queued add or remove: takes it out of the queue (Remove on an added line, Keep on a removed one). */
+	function cancelQueued(id: string): void {
+		setPending(removePantryEntry(pending, id));
+	}
+
+	// One request id per add, kept for its retries (#lib/request-id.ts).
+	const addKey = retryKey();
+
 	async function addItem(g: PantryGroup, gi: number, event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		const name = (addName[gi] ?? '').trim();
 		if (!name) return;
-		const ok = await run({ op: 'add', group: ref(g.heading), item: pantryItemText(addAmount[gi] ?? '', name) });
+		const group = ref(g.heading);
+		const item = pantryItemText(addAmount[gi] ?? '', name);
+		const requestId = addKey.idFor(JSON.stringify(['add', group, item]));
+		const ok = await run({ op: 'add', group, item, requestId }, addKey);
 		if (ok) {
 			addAmount[gi] = '';
 			addName[gi] = '';
@@ -154,18 +271,42 @@
 	}
 
 	onMount(() => {
+		pending = readQueue(storage());
+		void flush();
+
+		// Another tab changed the queue.
+		const onStorage = (event: StorageEvent) => {
+			if (event.key !== null && QUEUE_STORAGE_KEYS.includes(event.key)) pending = readQueue(storage());
+		};
+		const onOnline = () => void flush();
+		const onOffline = () => (reachable = false);
+		window.addEventListener('storage', onStorage);
+		window.addEventListener('online', onOnline);
+		window.addEventListener('offline', onOffline);
+
 		// Live updates from other devices (SSE), as on the list page.
 		const source = new EventSource('/api/list/events');
 		const onChange = () => {
 			live = 'live';
+			reachable = true;
+			void flush();
 			void invalidate('dishdown:list');
 		};
-		source.addEventListener('hello', () => (live = 'live'));
+		source.addEventListener('hello', () => {
+			live = 'live';
+			reachable = true;
+			void flush();
+		});
 		source.addEventListener('change', onChange);
 		source.onerror = () => {
 			live = 'offline';
 		};
-		return () => source.close();
+		return () => {
+			source.close();
+			window.removeEventListener('storage', onStorage);
+			window.removeEventListener('online', onOnline);
+			window.removeEventListener('offline', onOffline);
+		};
 	});
 </script>
 
@@ -243,8 +384,23 @@
 
 				<ul class="items">
 					{#each g.items as item (item.index)}
-						<li class="item">
-							{#if editing && editing.index === item.index}
+						<li class="item" class:queued={item.pending !== undefined} class:removing={item.pending === 'remove'}>
+							{#if item.pending}
+								<span class="amount-text">{item.amount ?? ''}</span>
+								<span class="name">{item.name}</span>
+								<span class="badge">{item.pending === 'remove' ? t().pantry.removeWaiting : t().pantry.waitingToSend}</span>
+								<span class="actions">
+									<button
+										type="button"
+										class="btn small"
+										disabled={flushing}
+										aria-label={item.pending === 'remove' ? t().pantry.cancelRemove(item.name) : t().pantry.cancelAdd(item.name)}
+										onclick={() => cancelQueued(item.queueId!)}
+									>
+										{item.pending === 'remove' ? t().pantry.keep : t().pantry.cancel}
+									</button>
+								</span>
+							{:else if editing && editing.index === item.index}
 								<form class="row" onsubmit={(e) => saveAmount(item, e)}>
 									<span class="name">{item.name}</span>
 									<input class="small amount" aria-label={t().pantry.amountOf(item.name)} placeholder={t().pantry.amountHint} bind:value={editing.amount} />
@@ -427,6 +583,25 @@
 		flex: 1;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	/* Lines not sent yet (#136). Text, not only colour, so it also reads in eInk. */
+	.item.queued {
+		border-bottom-style: dashed;
+	}
+
+	.item.removing .name {
+		text-decoration: line-through;
+	}
+
+	.badge {
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		font-size: 0.75rem;
+		font-weight: 600;
+		background: var(--warn-soft);
+		color: var(--warn);
+		white-space: nowrap;
 	}
 
 	.actions {

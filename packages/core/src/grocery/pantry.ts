@@ -152,3 +152,36 @@ export function removePantryLine(text: string, index: number, expected: string):
 	if (markFencedLines(lines)[index]) throw new PantryWriteError("fenced", "That line is inside a code block.");
 	return parts.filter((_, i) => i !== index).join("");
 }
+
+/**
+ * The index of the line whose text is `expected` (#136), nearest to `index`:
+ * line `index` itself first, then outwards, the earlier line on a tie. Lines
+ * inside a code block and the frontmatter never match. -1 when no line has
+ * that text. A queued change finds its line again after an outside editor
+ * moved it, and never touches a line whose text changed.
+ */
+export function findPantryLine(text: string, index: number, expected: string): number {
+	const lines = splitKeepingBreaks(text).map(withoutBreak);
+	const fenced = markFencedLines(lines);
+	const start = bodyStart(lines);
+	const ok = (i: number): boolean => i >= start && i < lines.length && !fenced[i] && lines[i] === expected;
+	for (let d = 0; d < lines.length + Math.abs(index); d++) {
+		if (ok(index - d)) return index - d;
+		if (d > 0 && ok(index + d)) return index + d;
+	}
+	return -1;
+}
+
+/**
+ * Removes the line with the text `expected` (#136): line `index` when it still
+ * has that text, else the nearest line that has it (`findPantryLine`). A
+ * conflict when no line has it any more: the line changed or is gone, so
+ * nothing is removed.
+ */
+export function removePantryLineByText(text: string, index: number, expected: string): string {
+	const lines = splitKeepingBreaks(text).map(withoutBreak);
+	if (lines[index] === expected && markFencedLines(lines)[index]) throw new PantryWriteError("fenced", "That line is inside a code block.");
+	const at = findPantryLine(text, index, expected);
+	if (at === -1) throw new PantryWriteError("conflict", "pantry.md changed since it was read.");
+	return removePantryLine(text, at, expected);
+}

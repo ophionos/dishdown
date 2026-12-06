@@ -6,6 +6,7 @@
  */
 import type { PantryGroup, PantryLineRef, PantryUseRow } from '@dishdown/core';
 import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
+import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 
 export interface PantryPageData {
 	/** The groups of pantry.md; the first has no heading. */
@@ -19,8 +20,14 @@ export interface PantryPageData {
 }
 
 export type PantryPageOp =
-	/** Adds `- <item>` to a group (its heading), or to the items without a group (null). */
-	| { op: 'add'; group: PantryLineRef | null; item: string }
+	/**
+	 * Adds `- <item>` to a group (its heading), or to the items without a group (null).
+	 * The heading is found by its text where it is now; when it is gone, the item
+	 * goes to the items without a group. `requestId` (#136): the server skips an
+	 * id it applied before, so a queued add sent twice adds one line.
+	 */
+	| { op: 'add'; group: PantryLineRef | null; item: string; requestId?: string }
+	/** Removes the line with this text: at its index, else the nearest line with the same text (#136); none is a conflict. */
 	| { op: 'remove'; line: PantryLineRef }
 	/** Replaces the item of a line after its marker (an amount change is `*500 g* arroz` or `arroz`). */
 	| { op: 'set'; line: PantryLineRef; item: string }
@@ -111,7 +118,9 @@ export function parsePantryPageOp(input: unknown): PantryPageOp | string {
 			const group = o.group === null ? null : lineRef(o.group);
 			if (o.group !== null && group === null) return GROUP_MESSAGE;
 			if (!isText(o.item)) return `"item" must be 1 to ${MAX_TEXT} characters.`;
-			return { op: 'add', group, item: o.item };
+			const requestId = parseRequestId(o.requestId);
+			if (requestId === false) return REQUEST_ID_MESSAGE;
+			return requestId === undefined ? { op: 'add', group, item: o.item } : { op: 'add', group, item: o.item, requestId };
 		}
 		case 'remove': {
 			const line = lineRef(o.line);

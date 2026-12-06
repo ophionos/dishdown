@@ -280,8 +280,9 @@ The README has the short list. This page describes each part as it works today.
     removes lines, changes or clears the amount of a line, moves a line to another group,
     adds and renames groups, and filters the lines with a search field (case and accents
     do not matter). "Edit as Markdown" edits the whole file; if the file changed since the
-    editor opened, the save is refused and your text stays. Editing needs a connection;
-    the page can be read offline. Without `pantry.md`, the first add creates it.
+    editor opened, the save is refused and your text stays. The page can be read offline,
+    and adding and removing lines work offline (see "Offline use"); the other changes need
+    a connection. Without `pantry.md`, the first add creates it.
   - A pantry line with no amount (`- Azeite`) covers the item. The item moves to the
     collapsed "In the pantry" group at the end of the list.
   - A line with an amount (`- *1 kg* arroz`) is subtracted. Masses convert (g, kg, oz,
@@ -327,8 +328,22 @@ The README has the short list. This page describes each part as it works today.
   the server when the connection returns, from any page. Planned days add the meals
   that are planned when they are sent; days with no meals add nothing. A recipe that is
   gone by then is dropped, with a message when the list page sends it.
-- Removing items or a recipe from the list, other plan changes and pantry changes need
-  a connection.
+- Plan changes made with no connection are saved on the device too: adding, moving,
+  rescaling and removing a meal, the leftovers portions of a meal that is already on the
+  server, a day's time windows and "Copy this week". The plan shows them applied, marks
+  a meal as "Waiting to send", and lists every change under "Not sent yet" with "Remove".
+  They are sent in order when the connection returns, from any page. Meal type changes
+  and the leftovers of a meal added offline need a connection. If the server refuses a
+  change (a meal that was removed meanwhile), the plan says how many were not saved.
+- On the pantry page, adding and removing a line with no connection is saved on the
+  device. An added line shows in its group, marked "Waiting to send"; a removed line is
+  struck through, with "Keep". Because `pantry.md` can change meanwhile (Obsidian, a sync
+  tool), a removal deletes the line only if the same text is still there; if not, the
+  page says how many pantry changes were not saved. An added line is never written twice.
+  "Add to pantry" on the shopping list is saved the same way. Amounts, moves, groups and
+  the Markdown editor need a connection.
+- Removing items or a recipe from the list needs a connection. Editing a recipe and
+  creating one need a connection too.
 - After an update of the app, a notice "A new version is ready" with a "Reload" button
   appears. The new version starts only when you tap it, so a recipe you edit is not cut off.
 - A service worker runs only over HTTPS or on `localhost`, so serve Dishdown with

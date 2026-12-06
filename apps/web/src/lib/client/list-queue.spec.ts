@@ -6,6 +6,7 @@ import {
 	QUEUE_STORAGE_KEY,
 	QUEUE_STORAGE_KEYS,
 	V2_QUEUE_STORAGE_KEY,
+	V3_QUEUE_STORAGE_KEY,
 	applyPending,
 	enqueueAdd,
 	enqueueCheck,
@@ -345,20 +346,23 @@ describe('list-queue', () => {
 			expect(JSON.parse(JSON.stringify(q))).toEqual(parseQueue(JSON.stringify(q)));
 		});
 
-		it('reads v3 first, then v2, then v1, and removes v2 and v1 on write', () => {
+		it('reads v4 first, then v3, v2 and v1, and removes every older key on write (#136)', () => {
 			const storage = memoryStorage();
 			storage.data.set(LEGACY_QUEUE_STORAGE_KEY, JSON.stringify([{ key: 'v1', checked: true }]));
 			expect(readQueue(storage)).toEqual([{ key: 'v1', checked: true }]);
 			storage.data.set(V2_QUEUE_STORAGE_KEY, JSON.stringify([{ key: 'v2', checked: true }]));
 			expect(readQueue(storage)).toEqual([{ key: 'v2', checked: true }]);
-			storage.data.set(QUEUE_STORAGE_KEY, JSON.stringify([soup]));
+			storage.data.set(V3_QUEUE_STORAGE_KEY, JSON.stringify([soup]));
 			expect(readQueue(storage)).toEqual([soup]);
+			storage.data.set(QUEUE_STORAGE_KEY, JSON.stringify([range]));
+			expect(readQueue(storage)).toEqual([range]);
 			writeQueue(storage, [soup, range]);
+			expect(storage.data.has(V3_QUEUE_STORAGE_KEY)).toBe(false);
 			expect(storage.data.has(V2_QUEUE_STORAGE_KEY)).toBe(false);
 			expect(storage.data.has(LEGACY_QUEUE_STORAGE_KEY)).toBe(false);
 			expect(JSON.parse(storage.data.get(QUEUE_STORAGE_KEY)!)).toEqual([soup, range]);
-			expect(QUEUE_STORAGE_KEY).toBe('dishdown.list.queue.v3');
-			expect(QUEUE_STORAGE_KEYS).toEqual([QUEUE_STORAGE_KEY, V2_QUEUE_STORAGE_KEY, LEGACY_QUEUE_STORAGE_KEY]);
+			expect(QUEUE_STORAGE_KEY).toBe('dishdown.list.queue.v4');
+			expect(QUEUE_STORAGE_KEYS).toEqual([QUEUE_STORAGE_KEY, V3_QUEUE_STORAGE_KEY, V2_QUEUE_STORAGE_KEY, LEGACY_QUEUE_STORAGE_KEY]);
 		});
 
 		it('removes sent recipe and plan entries by id', () => {

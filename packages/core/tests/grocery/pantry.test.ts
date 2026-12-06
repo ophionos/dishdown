@@ -7,6 +7,8 @@ import {
 	parsePantry,
 	PantryWriteError,
 	removePantryLine,
+	removePantryLineByText,
+	findPantryLine,
 	type PantryLine,
 } from "../../src/grocery/pantry";
 import type { GroceryItem } from "../../src/types";
@@ -199,5 +201,39 @@ describe("removePantryLine", () => {
 
 	it("refuses a line inside a code fence", () => {
 		expect(() => removePantryLine("```\n- Sal\n```\n", 1, "- Sal")).toThrow(PantryWriteError);
+	});
+});
+
+describe("findPantryLine and removePantryLineByText (#136)", () => {
+	const lines = ["# Despensa", "", "- Sal", "- Azeite", "- Sal", "", "```", "- Mel", "```", "- Mel"];
+	const note = lines.join("\n") + "\n";
+
+	it("finds the line at its index first, else the nearest line with the same text", () => {
+		expect(findPantryLine(note, 2, "- Sal")).toBe(2);
+		expect(findPantryLine(note, 3, "- Sal")).toBe(2);
+		expect(findPantryLine(note, 5, "- Sal")).toBe(4);
+		expect(findPantryLine(note, 99, "- Sal")).toBe(4);
+		expect(findPantryLine(note, 0, "- Pimenta")).toBe(-1);
+	});
+
+	it("never matches inside a code block or the frontmatter", () => {
+		expect(findPantryLine(note, 7, "- Mel")).toBe(9);
+		expect(findPantryLine("---\nx: - Sal\n---\n- Sal\n", 1, "x: - Sal")).toBe(-1);
+	});
+
+	it("removes the moved line when an outside editor added lines above it", () => {
+		const moved = "# Despensa\n\n- Pão\n- Leite\n- Sal\n- Azeite\n";
+		// The page read "- Sal" at index 2; two lines were added above it since.
+		expect(removePantryLineByText(moved, 2, "- Sal")).toBe("# Despensa\n\n- Pão\n- Leite\n- Azeite\n");
+	});
+
+	it("keeps CRLF", () => {
+		const crlf = "# Despensa\r\n\r\n- Pão\r\n- Sal\r\n- Azeite";
+		expect(removePantryLineByText(crlf, 2, "- Sal")).toBe("# Despensa\r\n\r\n- Pão\r\n- Azeite");
+	});
+
+	it("is a conflict when no line has the text any more, and fenced at the index stays fenced", () => {
+		expect(() => removePantryLineByText(note, 2, "- *1 kg* Sal")).toThrow(/changed/);
+		expect(() => removePantryLineByText(note, 7, "- Mel")).toThrow(/code block/);
 	});
 });

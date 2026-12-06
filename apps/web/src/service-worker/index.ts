@@ -13,8 +13,8 @@
  * - POST requests and the SSE stream always go to the network. Check-offs and
  *   typed items made offline are queued by the list page, not here (iOS has no
  *   Background Sync).
- * - The saved `/list` and `/plan` pages are refreshed after every accepted
- *   change to the list or the plan (the plan writes list rows too), and after a
+ * - The saved `/list`, `/pantry` and `/plan` pages are refreshed after every accepted
+ *   change to the list, the pantry or the plan (the plan writes list rows too), and after a
  *   newer `/list/__data.json` arrives. Otherwise an offline reload would show
  *   them as they were at the first visit. `/plan?week=` for this week and next
  *   week (by the device's date) is saved with them. A saved copy of another
