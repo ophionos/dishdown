@@ -114,6 +114,18 @@ describe('PlanStore: the week', () => {
 		expect(app.plan.week('2026-11-16').days.every((d) => d.entries.length === 0)).toBe(true);
 	});
 
+	it('returns the id of the inserted entry for addEntry, and null otherwise (#125)', () => {
+		const add = { op: 'addEntry', date: MON, mealTypeId: types().jantar, slug: SOPA, label: null, scale: 1, requestId: 'abcdefghijklmnop' } as const;
+		const first = app.plan.apply(add, null);
+		expect(first.skipped).toEqual([]);
+		expect(first.entryId).toBe(entries(app.plan.week(MON)).find((e) => e.date === MON)!.id);
+		// A replay of the same request id inserts nothing.
+		expect(app.plan.apply(add, null).entryId).toBeNull();
+		expect(entries(app.plan.week(MON))).toHaveLength(1);
+		expect(app.plan.apply({ op: 'moveEntry', id: first.entryId!, date: TUE, mealTypeId: null }, null).entryId).toBeNull();
+		expect(app.plan.apply({ op: 'removeEntry', id: first.entryId! }, null).entryId).toBeNull();
+	});
+
 	it('refuses an unknown recipe or meal type', () => {
 		expect(() => app.plan.apply({ op: 'addEntry', date: MON, mealTypeId: null, slug: 'nope', label: null, scale: 1 }, null)).toThrow(
 			PlanOpError
@@ -482,14 +494,14 @@ describe('PlanStore: addToList with a missing note', () => {
 			await rename(join(dir, 'recipes', 'Arroz de tomate com ovo.md'), join(dir, 'Arroz.md'));
 			await app.index.sync();
 
-			expect(app.plan.apply({ op: 'addToList', from: MON, to: TUE }, null)).toEqual([
+			expect(app.plan.apply({ op: 'addToList', from: MON, to: TUE }, null).skipped).toEqual([
 				{ date: TUE, title: 'Arroz de tomate com ovo' }
 			]);
 			expect(quantity(CEBOLA)).toBe(1);
 			expect(app.grocery.list().plan.meals).toBe(1);
 
 			// Other operations skip nothing.
-			expect(app.plan.apply({ op: 'addMealType', name: 'Ceia' }, null)).toEqual([]);
+			expect(app.plan.apply({ op: 'addMealType', name: 'Ceia' }, null)).toEqual({ skipped: [], entryId: null });
 		} finally {
 			app.close();
 			await rm(dir, { recursive: true, force: true });

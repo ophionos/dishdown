@@ -44,7 +44,15 @@ export function isApiPath(pathname: string): boolean {
 	return pathname === '/api/v1' || pathname.startsWith('/api/v1/') || pathname === '/mcp';
 }
 
-const BEARER = /^Bearer +([A-Za-z0-9_-]{22}) *$/i;
+/** The English refusal of a write with a read-only `api` token (#125), on REST (403) and MCP (a tool error). */
+export const READ_ONLY_TOKEN_MESSAGE = 'This API token can only read. Create a token with read and write access on /settings.';
+
+/** A method that never changes data: a read-only `api` token (#125) may use only these on `/api/v1/`. */
+export function isReadMethod(method: string): boolean {
+	return method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+}
+
+const BEARER =/^Bearer +([A-Za-z0-9_-]{22}) *$/i;
 
 /** The token of an `Authorization: Bearer <token>` value, or null. */
 export function bearerToken(header: string | null): string | null {
@@ -57,6 +65,8 @@ export interface AccessTokenView {
 	scope: TokenScope;
 	/** The token, for a `plan:feed` token only. Null for an `api` token: it is shown once, at creation. */
 	token: string | null;
+	/** An `api` token that may change data (#125). False for a read-only `api` token and for every `plan:feed` token. */
+	canWrite: boolean;
 	/** ISO timestamp. */
 	createdAt: string;
 	createdBy: string | null;
@@ -72,7 +82,11 @@ export interface CreatedToken {
 	token: string;
 }
 
-export type TokenOp = { op: 'create'; name: string; scope: TokenScope } | { op: 'revoke'; id: number };
+/**
+ * `canWrite` applies to an `api` token only (#125): false makes a token that only reads.
+ * Left out, an `api` token may write, as tokens did before #125.
+ */
+export type TokenOp = { op: 'create'; name: string; scope: TokenScope; canWrite?: boolean } | { op: 'revoke'; id: number };
 
 /** A TokenOp from untrusted JSON, or an error message. `scopes` limits what a client may create. */
 export function parseTokenOp(input: unknown, scopes: readonly TokenScope[] = TOKEN_SCOPES): TokenOp | string {
@@ -82,7 +96,9 @@ export function parseTokenOp(input: unknown, scopes: readonly TokenScope[] = TOK
 		const name = typeof o.name === 'string' ? o.name.replace(/\s+/g, ' ').trim() : '';
 		if (name === '' || name.length > MAX_TOKEN_NAME) return `"name" must be 1 to ${MAX_TOKEN_NAME} characters.`;
 		if (!scopes.includes(o.scope as TokenScope)) return `"scope" must be one of: ${scopes.join(', ')}.`;
-		return { op: 'create', name, scope: o.scope as TokenScope };
+		if (o.canWrite !== undefined && typeof o.canWrite !== 'boolean') return '"canWrite" must be true or false.';
+		if (o.scope !== 'api') return { op: 'create', name, scope: o.scope as TokenScope };
+		return { op: 'create', name, scope: 'api', canWrite: o.canWrite !== false };
 	}
 	if (o.op === 'revoke') {
 		if (typeof o.id !== 'number' || !Number.isSafeInteger(o.id) || o.id < 1) return '"id" must be a token id.';

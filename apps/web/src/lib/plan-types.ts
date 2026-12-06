@@ -138,7 +138,7 @@ export function weekParam(value: string | null, today: string = todayPlanDate())
 }
 
 const MAX_NAME = 60;
-const MAX_LABEL = 200;
+export const MAX_LABEL = 200;
 /** "Add days to list" covers at most this many days. */
 export const MAX_LIST_RANGE_DAYS = 31;
 

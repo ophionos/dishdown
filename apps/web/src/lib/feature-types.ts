@@ -69,7 +69,7 @@ const HISTORY_PATH = /^\/api\/recipes\/[^/]+\/history(\/|$)/;
 export function featureOfPath(pathname: string): Feature | null {
 	if (below(pathname, '/plan') || below(pathname, '/api/plan') || below(pathname, '/feed') || below(pathname, '/api/v1/plan')) return 'plan';
 	if (below(pathname, '/list') || below(pathname, '/api/list') || below(pathname, '/api/v1/list')) return 'list';
-	if (below(pathname, '/pantry') || below(pathname, '/api/pantry')) return 'pantry';
+	if (below(pathname, '/pantry') || below(pathname, '/api/pantry') || below(pathname, '/api/v1/pantry')) return 'pantry';
 	if (below(pathname, '/api/nutrition')) return 'nutrition';
 	if (HISTORY_PATH.test(pathname)) return 'cookHistory';
 	if (below(pathname, '/api/suggest')) return 'suggest';

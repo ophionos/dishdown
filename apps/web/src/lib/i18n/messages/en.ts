@@ -218,8 +218,11 @@ const en = {
 		feedRevoke: (name: string) => `Revoke ${name}`,
 		api: 'API tokens',
 		apiIntro:
-			'A token lets another program, such as Home Assistant or an AI assistant through MCP, read and change the shopping list and read the meal plan. Revoke a token you no longer use.',
+			'A token lets another program, such as Home Assistant or an AI assistant through MCP, read and change the shopping list, the meal plan and the pantry, and search and read recipes. A read-only token cannot change anything. Revoke a token you no longer use.',
 		apiName: 'Name of the token',
+		apiAccess: 'Access',
+		apiRead: 'Read only',
+		apiWrite: 'Read and write',
 		apiNameDefault: 'API token',
 		apiCreate: 'Create token',
 		apiNone: 'No API tokens yet.',

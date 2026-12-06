@@ -12,6 +12,8 @@
 	let { tokens }: { tokens: AccessTokenView[] } = $props();
 
 	let name = $state('');
+	// Read only by default (#125): a token gets write access only when someone chooses it.
+	let canWrite = $state(false);
 	let busy = $state(false);
 	let errorMessage = $state('');
 	let created = $state<string | null>(null);
@@ -45,9 +47,10 @@
 	async function create(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		const chosen = name.trim() || t().settings.apiNameDefault;
-		const answer = await run({ op: 'create', name: chosen, scope: 'api' });
+		const answer = await run({ op: 'create', name: chosen, scope: 'api', canWrite });
 		if (answer === null) return;
 		name = '';
+		canWrite = false;
 		created = answer.created?.token ?? null;
 		copied = false;
 		hint = false;
@@ -98,6 +101,11 @@
 			<span>{t().settings.apiName}</span>
 			<input type="text" maxlength={MAX_TOKEN_NAME} placeholder={t().settings.apiNameDefault} bind:value={name} disabled={busy} />
 		</label>
+		<fieldset class="access" disabled={busy}>
+			<legend>{t().settings.apiAccess}</legend>
+			<label><input type="radio" name="api-access" value={false} bind:group={canWrite} /> {t().settings.apiRead}</label>
+			<label><input type="radio" name="api-access" value={true} bind:group={canWrite} /> {t().settings.apiWrite}</label>
+		</fieldset>
 		<button type="submit" class="btn primary" disabled={busy}>{t().settings.apiCreate}</button>
 	</form>
 
@@ -142,7 +150,9 @@
 				<li class="link">
 					<div class="info">
 						<p class="name">{view.name}</p>
-						<p class="date">{t().settings.apiCreated(day(view.createdAt))}</p>
+						<p class="date">
+							{view.canWrite ? t().settings.apiWrite : t().settings.apiRead} · {t().settings.apiCreated(day(view.createdAt))}
+						</p>
 					</div>
 					<button
 						type="button"
@@ -179,6 +189,30 @@
 		flex: 1 1 14rem;
 		font-size: 0.85rem;
 		font-weight: 600;
+	}
+
+	.access {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.9rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		font-size: 0.85rem;
+	}
+
+	.access legend {
+		float: left;
+		margin-right: 0.4rem;
+		padding: 0;
+		font-weight: 600;
+	}
+
+	.access label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
 	}
 
 	.fresh {

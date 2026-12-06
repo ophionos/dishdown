@@ -22,7 +22,7 @@ export const POST: RequestHandler = async ({ request, url, locals }) => {
 	const { plan } = await getApp();
 	let skipped: PlanSkippedMeal[];
 	try {
-		skipped = plan.apply(op, locals.userId);
+		skipped = plan.apply(op, locals.userId).skipped;
 	} catch (e) {
 		if (e instanceof PlanOpError) error(e.status, e.message, errorProps(e));
 		throw e;

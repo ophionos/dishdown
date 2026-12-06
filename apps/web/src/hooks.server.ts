@@ -8,7 +8,7 @@ import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
 import { featureGate } from '#lib/feature-types.ts';
-import { bearerToken, feedToken, isApiPath, isFeedPath } from '#lib/access-token-types.ts';
+import { bearerToken, feedToken, isApiPath, isFeedPath, isReadMethod, READ_ONLY_TOKEN_MESSAGE } from '#lib/access-token-types.ts';
 
 const FEATURE_OFF_MESSAGE = 'This feature is turned off in Settings.';
 
@@ -17,6 +17,14 @@ function apiUnauthorized(): Response {
 	return new Response(JSON.stringify({ message: 'This needs an API token: "Authorization: Bearer <token>".' }), {
 		status: 401,
 		headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer', 'cache-control': 'no-store' }
+	});
+}
+
+/** A read-only API token (#125) on a write route. */
+function apiReadOnly(): Response {
+	return new Response(JSON.stringify({ message: READ_ONLY_TOKEN_MESSAGE, code: 'readOnlyToken' }), {
+		status: 403,
+		headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
 	});
 }
 
@@ -66,6 +74,9 @@ const answer: Handle = async ({ event, resolve }) => {
 		const token = bearerToken(event.request.headers.get('authorization'));
 		const view = token === null ? null : tokens.verify(token, 'api');
 		if (!view) return apiUnauthorized();
+		// A read token (#125) is refused on every REST write. `/mcp` is always a POST:
+		// mcp.ts refuses its write tools instead.
+		if (!view.canWrite && event.url.pathname !== '/mcp' && !isReadMethod(event.request.method)) return apiReadOnly();
 		event.locals.userId = view.name;
 		event.locals.apiToken = view;
 	} else {
