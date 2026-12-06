@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { Density } from '@dishdown/core';
 	import type { RecipeView } from '#lib/recipe-types.ts';
 	import { currentUnits } from '#lib/client/units.svelte.ts';
@@ -58,7 +59,7 @@
 			<button type="button" class="link-btn" lang={currentLanguage()} onclick={clearChecks}>{t().recipe.uncheckAll}</button>
 		{/if}
 	</div>
-	{#if !shared}
+	{#if !shared && page.data.features.list}
 		<div class="list-action" lang={currentLanguage()}>
 			<AddToList {recipe} {scale} {onList} {densities} />
 		</div>

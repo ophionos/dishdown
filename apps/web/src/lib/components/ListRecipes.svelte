@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatPlanDate } from '@dishdown/core';
+	import { page } from '$app/state';
 	import type { ListOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
@@ -24,7 +25,12 @@
 	<section class="recipes" aria-labelledby="plan-title">
 		<h2 id="plan-title">{t().list.fromPlan}</h2>
 		<p class="plan-line">
-			<a href={plan.from ? `/plan?week=${plan.from}` : '/plan'}>{t().list.plannedMeals(plan.meals)}</a>
+			<!-- The rows stay on the list while the plan is turned off (#124), without the link. -->
+			{#if page.data.features.plan}
+				<a href={plan.from ? `/plan?week=${plan.from}` : '/plan'}>{t().list.plannedMeals(plan.meals)}</a>
+			{:else}
+				{t().list.plannedMeals(plan.meals)}
+			{/if}
 			{#if plan.from && plan.to}
 				<span class="muted"
 					>· {formatPlanDate(plan.from, currentLanguage())}{#if plan.to !== plan.from}&nbsp;– {formatPlanDate(

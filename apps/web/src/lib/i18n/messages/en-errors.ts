@@ -71,6 +71,7 @@ const area = {
 		fetchTooLarge: (p: { mb: number }) => `The download is over ${p.mb} MB.`,
 		fetchTimeout: 'The site took too long to answer.',
 		fetchFailed: (p: { detail: string }) => `Could not read the page (${p.detail}).`,
+		featureOff: 'This feature is turned off in Settings.',
 		aiOff: 'AI import is not set up on this server.',
 		aiUnavailable: (p: { host: string }) => `The AI server (${p.host}) did not answer. Check that it runs, then try again.`,
 		aiTimeout: (p: { host: string }) => `The AI server (${p.host}) took too long to answer.`,

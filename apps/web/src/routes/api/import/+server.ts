@@ -14,7 +14,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	const body = await readJson(request);
 	const req = parseImportRequest(body);
 	if (typeof req === 'string') error(400, req, BAD_REQUEST);
-	const { importer } = await getApp();
+	const { importer, features } = await getApp();
+	// AI import turned off in Settings (#124): the photo and AI text branches are refused, URL and plain text stay.
+	const ai = req.kind === 'photo' || (req.kind === 'text' && req.ai);
+	if (ai && !features.effective().aiImport) error(404, 'This feature is turned off in Settings.', { code: 'featureOff' });
 	try {
 		const result: ImportResponse =
 			req.kind === 'url'

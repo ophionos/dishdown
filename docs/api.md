@@ -40,7 +40,7 @@ An error is JSON with an English message:
 | --- | --- |
 | 400 | The body or a parameter is not valid. |
 | 401 | No valid API token. |
-| 404 | The item is not on the list. |
+| 404 | The item is not on the list, or the feature (Shopping list or Meal plan) is turned off on `/settings`. The second case also has `"code": "featureOff"`. |
 
 ## Shopping list
 
@@ -180,6 +180,10 @@ message (no event stream). `GET` and `DELETE` answer `405`.
 
 Each result has the JSON answer as `structuredContent` and as text. A refused call is a
 result with `isError: true` and the message.
+
+The list tools need the Shopping list, and `get_meal_plan` needs the Meal plan, on
+`/settings`, "Features". A tool of a feature that is off is not listed, and a call of it
+is answered as an unknown tool.
 
 A client configuration, for a client that supports remote servers with a header:
 

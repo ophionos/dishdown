@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { startApp, type AppState } from './app-state.ts';
 import { handleMcp, MCP_TOOLS, type McpContext } from './mcp.ts';
+import { allFeaturesOn } from '#lib/feature-types.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 
 let app: AppState;
@@ -58,6 +59,24 @@ describe('handleMcp', () => {
 		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'add_shopping_item', 'check_shopping_item', 'get_meal_plan']);
 		for (const t of tools) expect(t.inputSchema.type).toBe('object');
 		expect(MCP_TOOLS).toHaveLength(4);
+	});
+
+	it('leaves out the list tools while the list is off (#124)', () => {
+		ctx.features = { ...allFeaturesOn(), list: false };
+		const tools = rpc('tools/list').result.tools as { name: string }[];
+		expect(tools.map((t) => t.name)).toEqual(['get_meal_plan']);
+		const unknown = rpc('tools/call', { name: 'nope' }).error!;
+		const off = rpc('tools/call', { name: 'get_shopping_list' }).error!;
+		expect(off.code).toBe(unknown.code);
+		expect(rpc('tools/call', { name: 'add_shopping_item', arguments: { text: 'milk' } }).error!.code).toBe(-32602);
+		expect(app.grocery.list().items).toHaveLength(0);
+	});
+
+	it('leaves out the meal plan tool while the plan is off (#124)', () => {
+		ctx.features = { ...allFeaturesOn(), plan: false };
+		const tools = rpc('tools/list').result.tools as { name: string }[];
+		expect(tools.map((t) => t.name)).toEqual(['get_shopping_list', 'add_shopping_item', 'check_shopping_item']);
+		expect(rpc('tools/call', { name: 'get_meal_plan' }).error!.code).toBe(-32602);
 	});
 
 	it('adds and checks off an item through the same store, with the token name', () => {

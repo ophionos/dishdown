@@ -15,6 +15,7 @@
  *   the REST API over HTTP. A tool error is a result with `isError: true`.
  */
 import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, MAX_PLAN_DAYS } from './api-v1.ts';
+import { allFeaturesOn, type Feature, type FeatureFlags } from '#lib/feature-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { PlanStore } from './plan-store.ts';
 
@@ -30,6 +31,8 @@ export interface McpContext {
 	/** The API token's name: the user id of a change. */
 	userId: string | null;
 	today?: string;
+	/** The effective feature flags (#124); a tool of a feature that is off is not listed and not callable. Default: all on. */
+	features?: FeatureFlags;
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -37,6 +40,8 @@ type JsonRpcId = string | number;
 
 interface Tool {
 	name: string;
+	/** The household feature that the tool belongs to (#124). */
+	feature: Feature;
 	title: string;
 	description: string;
 	inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
@@ -49,6 +54,7 @@ const DATE = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 export const MCP_TOOLS: readonly Tool[] = [
 	{
 		name: 'get_shopping_list',
+		feature: 'list',
 		title: 'Read the shopping list',
 		description:
 			'The household shopping list: each item with its key, name, amount, a one-line text, its aisle, its shop, whether it is checked off, and the recipes that need it. "shops" lists the household\'s shops; pass "shop" to read only the items to buy at one shop.',
@@ -62,6 +68,7 @@ export const MCP_TOOLS: readonly Tool[] = [
 	},
 	{
 		name: 'add_shopping_item',
+		feature: 'list',
 		title: 'Add an item to the shopping list',
 		description:
 			'Adds one item, written as a person would type it, in the household language: "2 kg batatas", "milk", "3 eggs". Answers the list after the change.',
@@ -79,6 +86,7 @@ export const MCP_TOOLS: readonly Tool[] = [
 	},
 	{
 		name: 'check_shopping_item',
+		feature: 'list',
 		title: 'Check off or uncheck a shopping list item',
 		description: 'Sets whether an item is checked off. Take the key from get_shopping_list. Answers the list after the change.',
 		inputSchema: {
@@ -95,6 +103,7 @@ export const MCP_TOOLS: readonly Tool[] = [
 	},
 	{
 		name: 'get_meal_plan',
+		feature: 'plan',
 		title: 'Read the meal plan',
 		description: `The planned meals from "from" to "to" (YYYY-MM-DD, both included, at most ${MAX_PLAN_DAYS} days). Without them: today and the next 6 days. Each meal has its date, meal type, title, recipe link, time window, and whether it is leftovers or the household is away.`,
 		inputSchema: {
@@ -132,8 +141,14 @@ function rpcResult(id: JsonRpcId, result: Json): McpAnswer {
 	return { status: 200, body: { jsonrpc: '2.0', id, result } };
 }
 
-function toolList(): Json {
-	return MCP_TOOLS.map((t) => ({
+/** The tools of the features that are on. */
+function activeTools(ctx: McpContext): readonly Tool[] {
+	const flags = ctx.features ?? allFeaturesOn();
+	return MCP_TOOLS.filter((t) => flags[t.feature]);
+}
+
+function toolList(ctx: McpContext): Json {
+	return activeTools(ctx).map((t) => ({
 		name: t.name,
 		title: t.title,
 		description: t.description,
@@ -143,7 +158,7 @@ function toolList(): Json {
 }
 
 function callTool(params: Record<string, unknown>, ctx: McpContext): { error: string } | { result: Json } {
-	const tool = MCP_TOOLS.find((t) => t.name === params.name);
+	const tool = activeTools(ctx).find((t) => t.name === params.name);
 	if (!tool) return { error: `Unknown tool: ${JSON.stringify(params.name)}.` };
 	const args = params.arguments ?? {};
 	if (typeof args !== 'object' || args === null || Array.isArray(args)) return { error: '"arguments" must be an object.' };
@@ -190,7 +205,7 @@ export function handleMcp(text: string, ctx: McpContext): McpAnswer {
 		case 'ping':
 			return rpcResult(id, {});
 		case 'tools/list':
-			return rpcResult(id, { tools: toolList() });
+			return rpcResult(id, { tools: toolList(ctx) });
 		case 'tools/call': {
 			const r = callTool(params, ctx);
 			return 'error' in r ? rpcError(id, INVALID_PARAMS, r.error) : rpcResult(id, r.result);

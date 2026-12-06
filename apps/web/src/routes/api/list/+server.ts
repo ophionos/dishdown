@@ -4,7 +4,7 @@ import { readJson } from '#lib/server/read-json.ts';
 import { getApp } from '#lib/server/app-state.ts';
 import { ListOpError } from '#lib/server/grocery-store.ts';
 import { applyListOp } from '#lib/server/list-op.ts';
-import { parseListOp, type ListAnswer } from '#lib/grocery-types.ts';
+import { isPantryOp, parseListOp, type ListAnswer } from '#lib/grocery-types.ts';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -21,6 +21,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const op = parseListOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
 	const app = await getApp();
+	// The pantry ops write pantry.md: refused while the Pantry feature is off (#124).
+	if (isPantryOp(op) && !app.features.effective().pantry) error(404, 'This feature is turned off in Settings.', { code: 'featureOff' });
 	let answer: ListAnswer;
 	try {
 		answer = await applyListOp(app, op, locals.userId);
