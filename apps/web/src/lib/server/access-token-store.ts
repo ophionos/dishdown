@@ -19,7 +19,7 @@ import {
 	type TokenScope
 } from '#lib/access-token-types.ts';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
-import { transaction } from './db.ts';
+import { StatementCache, transaction } from './db.ts';
 
 interface TokenRow {
 	id: number;
@@ -62,34 +62,38 @@ function toView(r: TokenRow): AccessTokenView {
 }
 
 export class AccessTokenStore {
+	private readonly statements: StatementCache;
+
 	constructor(
 		private readonly db: DatabaseSync,
 		private readonly now: () => Date = () => new Date()
-	) {}
+	) {
+		this.statements = new StatementCache(db);
+	}
 
 	/** The tokens of one scope, oldest first. */
 	all(scope: TokenScope): AccessTokenView[] {
 		return (
-			this.db.prepare('SELECT * FROM access_token WHERE scope = ? ORDER BY id').all(scope) as unknown as TokenRow[]
+			this.statements.prepare('SELECT * FROM access_token WHERE scope = ? ORDER BY id').all(scope) as unknown as TokenRow[]
 		).map(toView);
 	}
 
 	/** Applies one operation. `create` answers the new token; `revoke` answers null. */
 	apply(op: TokenOp, userId: string | null): CreatedToken | null {
 		if (op.op === 'revoke') {
-			const r = this.db.prepare('DELETE FROM access_token WHERE id = ?').run(op.id);
+			const r = this.statements.prepare('DELETE FROM access_token WHERE id = ?').run(op.id);
 			if (Number(r.changes) === 0) throw new AccessTokenError('tokenGone', 'This token does not exist any more.', 404);
 			return null;
 		}
 		return transaction(this.db, () => {
-			const count = (this.db.prepare('SELECT COUNT(*) AS n FROM access_token WHERE scope = ?').get(op.scope) as { n: number }).n;
+			const count = (this.statements.prepare('SELECT COUNT(*) AS n FROM access_token WHERE scope = ?').get(op.scope) as { n: number }).n;
 			if (count >= MAX_TOKENS_PER_SCOPE) {
 				throw new AccessTokenError('tooManyTokens', `There can be at most ${MAX_TOKENS_PER_SCOPE} tokens of this kind.`, 409, {
 					max: MAX_TOKENS_PER_SCOPE
 				});
 			}
 			const token = randomBytes(16).toString('base64url');
-			const row = this.db
+			const row = this.statements
 				.prepare(
 					`INSERT INTO access_token (name, scope, token_hash, token, can_write, created_at, created_by)
 					 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`
@@ -110,7 +114,7 @@ export class AccessTokenStore {
 	/** The token's view when it exists and has this scope, else null. */
 	verify(token: string, scope: TokenScope): AccessTokenView | null {
 		if (!ACCESS_TOKEN.test(token)) return null;
-		const row = this.db.prepare('SELECT * FROM access_token WHERE token_hash = ?').get(hashToken(token)) as TokenRow | undefined;
+		const row = this.statements.prepare('SELECT * FROM access_token WHERE token_hash = ?').get(hashToken(token)) as TokenRow | undefined;
 		return row && row.scope === scope ? toView(row) : null;
 	}
 }

@@ -221,7 +221,8 @@ export class GroceryStore {
 		const buyAnyway = new Set(
 			(this.stmt('SELECT key FROM grocery_buy_anyway').all() as unknown as { key: string }[]).map((r) => r.key)
 		);
-		const aisles = this.aisles?.names() ?? categoryTable(this.locale).order;
+		const aisleNames = this.aisles?.names();
+		const aisles = aisleNames ?? categoryTable(this.locale).order;
 		const shops = this.shops();
 		const aisleShops: Record<string, string> = {};
 		if (shops.length > 0) for (const a of aisles) aisleShops[a] = this.aisles!.shopOf(a) ?? shops[0]!;
@@ -231,7 +232,7 @@ export class GroceryStore {
 			consolidateGrocery(contributions, checks, {
 				locale: this.locale,
 				aisles: this.aisles?.overrides() ?? [],
-				aisleOrder: this.aisles?.names()
+				aisleOrder: aisleNames
 			}),
 			this.pantryOn() ? (this.pantry?.lines() ?? []) : [],
 			buyAnyway,
