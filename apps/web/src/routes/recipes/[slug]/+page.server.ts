@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ params, depends, locals }): Promise
 	const recipe = recipePageView(index, params.slug, config.locale);
 	if (!recipe) error(404, 'Recipe not found', { code: 'recipeNotFound' });
 	// A feature that is off needs no data here (#124). The unit display (#130) is not a feature.
-	const onList = on.list ? (grocery.list().recipes.find((r) => r.path === recipe.path) ?? null) : null;
+	const onList = on.list ? grocery.recipeOnList(recipe.path) : null;
 	return {
 		recipe,
 		onList,

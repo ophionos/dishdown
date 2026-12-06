@@ -66,6 +66,12 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   Plan rows whose entry is gone are not restored.
   A manual `add` also counts its name (key without a unit) in `grocery_history`. The list
   page load (not `list()`) carries `frequentItems()` for the add field's suggestions.
+  `list()` keeps its answer (#170) while `revision`, `index.generation`, `pantryOn()` and
+  the pantry, aisle and gram-weight arrays (by identity) are the same. So every write to
+  a list table must call `notifyChanged()` (a plan `moveEntry` too: the plan summary
+  shows the dates), and those stores must replace their arrays, never change them. The
+  answer is frozen and shared: copy it before you add fields. Inside a transaction it is
+  built fresh and not kept. The recipe page uses `recipeOnList(path)`.
 - **Plan** (`plan-store.ts`): applies a `PlanOp` in one transaction, then calls
   `grocery.notifyChanged()`. Meal types are seeded once (`plan.mealTypesSeeded`). Meal
   type changes need a connection; the other plan changes are queued offline (#136, see

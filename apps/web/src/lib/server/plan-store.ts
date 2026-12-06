@@ -488,6 +488,8 @@ export class PlanStore {
 					this.requireMealType(op.mealTypeId);
 					this.stmt('UPDATE plan_entry SET date = ?, meal_type_id = ?, position = ? WHERE id = ?')
 						.run(op.date, op.mealTypeId, this.nextPosition(op.date, op.mealTypeId), op.id);
+					// The list's plan summary shows the dates of the meals on it (#170).
+					listChanged = this.stmt('SELECT 1 FROM grocery_contribution WHERE plan_entry_id = ? LIMIT 1').get(op.id) !== undefined;
 					// A Redom meal takes its leftovers along.
 					if (row.redom_portions !== null) this.placeLeftovers(op.id);
 					break;

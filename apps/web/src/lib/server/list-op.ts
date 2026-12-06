@@ -23,7 +23,8 @@ export async function applyListOp(stores: ListOpStores, op: ListOp, userId: stri
 	if (isPantryOp(op)) return applyPantryOp(stores, op);
 	if (isAisleOp(op)) return applyAisleOp(stores, op);
 	const undo = stores.grocery.apply(op, userId);
-	const answer: ListAnswer = stores.grocery.list();
+	// list() is shared (#170): copy it before adding fields.
+	const answer: ListAnswer = { ...stores.grocery.list() };
 	if (undo) answer.undo = undo;
 	return answer;
 }
@@ -57,7 +58,7 @@ async function applyPantryOp({ grocery, pantry }: ListOpStores, op: PantryOp): P
 		throw e;
 	}
 	if (changed) grocery.notifyChanged();
-	const answer: ListAnswer = grocery.list();
+	const answer: ListAnswer = { ...grocery.list() };
 	if (choices) answer.pantryChoices = choices;
 	if (added) answer.pantryAdded = added;
 	return answer;

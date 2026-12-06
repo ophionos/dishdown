@@ -173,7 +173,58 @@ export class GroceryStore {
 		}
 	}
 
+	/**
+	 * The derived list (#170). It is kept while its inputs are the same: the revision
+	 * (every write calls `notifyChanged`), the index generation, the Pantry feature,
+	 * and the pantry lines, aisles and gram weights, which their stores replace (a new
+	 * array) on each reload. The answer is shared: callers copy it before they add
+	 * fields. Inside a transaction (`writeShop`) the list is built from the
+	 * uncommitted rows and not kept.
+	 */
 	list(): GroceryListData {
+		if (this.db.isTransaction) return this.build();
+		const key: readonly unknown[] = [
+			this.revision,
+			this.index.generation,
+			this.pantryOn(),
+			this.pantry?.lines(),
+			this.aisles?.overrides(),
+			this.aisles?.shops(),
+			this.densityOverrides()
+		];
+		if (!this.cached || key.some((k, i) => k !== this.cached!.key[i])) {
+			this.cached = { key, data: Object.freeze(this.build()) };
+		}
+		return this.cached.data;
+	}
+
+	private cached: { key: readonly unknown[]; data: GroceryListData } | null = null;
+
+	/**
+	 * The recipe-page entry of one recipe (#170): what `list().recipes` has for
+	 * `path`, from that recipe's rows only. Null when the recipe is not on the list.
+	 */
+	recipeOnList(path: string): ListRecipe | null {
+		const rows = this.stmt("SELECT * FROM grocery_contribution WHERE source_kind = 'recipe' AND recipe_path = ? ORDER BY id")
+			.all(path) as unknown as ContributionRow[];
+		if (rows.length === 0) return null;
+		return this.listRecipe(rows[0]!, rows.map((r) => r.key));
+	}
+
+	/** The `ListRecipe` of a recipe's rows: `first` is its oldest row. */
+	private listRecipe(first: ContributionRow, keys: string[]): ListRecipe {
+		const current = this.index.byFilePath(first.recipe_path!);
+		const multiplier = current && current.multiplier > 0 ? current.multiplier : 1;
+		return {
+			path: first.recipe_path!,
+			title: current?.title ?? first.recipe_title ?? first.recipe_path!,
+			slug: current?.slug ?? null,
+			scale: Math.round((first.scale / multiplier) * 1000) / 1000,
+			keys
+		};
+	}
+
+	private build(): GroceryListData {
 		const rows = this.stmt('SELECT * FROM grocery_contribution ORDER BY id')
 			.all() as unknown as ContributionRow[];
 		const checkRows = this.stmt('SELECT key, checked_by FROM grocery_check').all() as unknown as CheckRow[];
@@ -195,16 +246,7 @@ export class GroceryStore {
 				source = { kind: 'recipe', path: r.recipe_path, title };
 				const entry = recipes.get(r.recipe_path);
 				if (entry) entry.keys.push(r.key);
-				else {
-					const multiplier = current && current.multiplier > 0 ? current.multiplier : 1;
-					recipes.set(r.recipe_path, {
-						path: r.recipe_path,
-						title,
-						slug: current?.slug ?? null,
-						scale: Math.round((r.scale / multiplier) * 1000) / 1000,
-						keys: [r.key]
-					});
-				}
+				else recipes.set(r.recipe_path, this.listRecipe(r, [r.key]));
 			}
 			return {
 				id: String(r.id),
