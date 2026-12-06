@@ -345,13 +345,16 @@ export class PlanStore {
 		if (!this.stmt('SELECT 1 FROM meal_type WHERE id = ?').get(id)) throw new PlanOpError('mealTypeUnknown', 'Unknown meal type.', 404);
 	}
 
-	/** The time window of one slot: its own, else the meal type's default, else null. */
-	window(date: string, mealTypeId: number): TimeWindow | null {
+	/**
+	 * The time window of one slot: its own, else the meal type's default, else null.
+	 * A caller that looks at many slots passes `types` (from `mealTypes()`) once.
+	 */
+	window(date: string, mealTypeId: number, types?: readonly PlanMealType[]): TimeWindow | null {
 		const row = this.stmt('SELECT * FROM plan_window WHERE date = ? AND meal_type_id = ?').get(date, mealTypeId) as
 			| WindowRow
 			| undefined;
 		if (row) return toWindow(row);
-		return this.mealTypes().find((t) => t.id === mealTypeId)?.defaultWindow ?? null;
+		return (types ?? this.mealTypes()).find((t) => t.id === mealTypeId)?.defaultWindow ?? null;
 	}
 
 	private nextPosition(date: string | null, mealTypeId: number | null): number {
@@ -379,7 +382,7 @@ export class PlanStore {
 		const taken = this.stmt('SELECT 1 FROM plan_entry WHERE date = ? AND meal_type_id = ? AND id IS NOT ? LIMIT 1');
 		for (const { date, type } of candidates) {
 			if (!type.takesLeftovers) continue;
-			if (this.window(date, type.id)?.kind === 'away') continue;
+			if (this.window(date, type.id, types)?.kind === 'away') continue;
 			if (taken.get(date, type.id, leftoversId)) continue;
 			return { date, mealTypeId: type.id };
 		}

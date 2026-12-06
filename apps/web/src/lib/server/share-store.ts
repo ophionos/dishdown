@@ -39,7 +39,7 @@ import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { RecipeView } from '#lib/recipe-types.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 import { buildRecipeView } from './recipe-view.ts';
-import { transaction } from './db.ts';
+import { StatementCache, transaction } from './db.ts';
 
 interface ShareRow {
 	token: string;
@@ -109,7 +109,11 @@ export class ShareStore {
 		private readonly now: () => Date = () => new Date(),
 		/** The paths of the recipes of this week's meals (#140), for plan links. */
 		private readonly weekRecipePaths: () => readonly string[] = () => []
-	) {}
+	) {
+		this.statements = new StatementCache(db);
+	}
+
+	private readonly statements: StatementCache;
 
 	/** Applies one operation. `create` answers the new link. */
 	apply(op: ShareOp, userId: string | null): ShareLinkView | null {
@@ -127,7 +131,7 @@ export class ShareStore {
 		const recipe = this.index.bySlug(slug);
 		if (!recipe) throw new ShareError('recipeNotFound', 'Recipe not found.', 404);
 		return this.insert({ kind: 'recipe', recipe_path: recipe.path, recipe_title: recipe.title, shop: null, label }, expiry, userId, () => {
-			const count = (this.db.prepare('SELECT COUNT(*) AS n FROM share_link WHERE recipe_path = ?').get(recipe.path) as { n: number }).n;
+			const count = (this.statements.prepare('SELECT COUNT(*) AS n FROM share_link WHERE recipe_path = ?').get(recipe.path) as { n: number }).n;
 			if (count >= MAX_SHARES_PER_RECIPE) {
 				throw new ShareError('tooManyShares', `A recipe can have at most ${MAX_SHARES_PER_RECIPE} share links. Revoke one first.`, 409, {
 					max: MAX_SHARES_PER_RECIPE
@@ -139,7 +143,7 @@ export class ShareStore {
 	/** A link of the shopping list (one shop, or null for all) or of this week's plan (#140). */
 	createOther(kind: 'list' | 'plan', shop: string | null, expiry: ShareExpiry, userId: string | null, label: string | null = null): ShareLinkView {
 		return this.insert({ kind, recipe_path: null, recipe_title: null, shop: kind === 'list' ? shop : null, label }, expiry, userId, () => {
-			const count = (this.db.prepare('SELECT COUNT(*) AS n FROM share_link WHERE kind = ?').get(kind) as { n: number }).n;
+			const count = (this.statements.prepare('SELECT COUNT(*) AS n FROM share_link WHERE kind = ?').get(kind) as { n: number }).n;
 			if (count >= MAX_SHARES_PER_KIND) {
 				throw new ShareError('tooManyShares', `There can be at most ${MAX_SHARES_PER_KIND} links of this kind. Revoke one first.`, 409, {
 					max: MAX_SHARES_PER_KIND
@@ -161,7 +165,7 @@ export class ShareStore {
 		transaction(this.db, () => {
 			this.prune(now);
 			checkLimit();
-			this.db
+			this.statements
 				.prepare(
 					'INSERT INTO share_link (token, kind, recipe_path, recipe_title, shop, label, created_at, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
 				)
@@ -172,7 +176,7 @@ export class ShareStore {
 
 	/** Deletes the link. A token that is already gone is not an error, so a repeated request is harmless. */
 	revoke(token: string): void {
-		this.db.prepare('DELETE FROM share_link WHERE token = ?').run(token);
+		this.statements.prepare('DELETE FROM share_link WHERE token = ?').run(token);
 		for (const key of this.views.keys()) if (key.startsWith(`${token}\0`)) this.views.delete(key);
 	}
 
@@ -297,13 +301,13 @@ export class ShareStore {
 	}
 
 	private row(token: string): ShareRow | undefined {
-		return this.db.prepare('SELECT * FROM share_link WHERE token = ?').get(token) as ShareRow | undefined;
+		return this.statements.prepare('SELECT * FROM share_link WHERE token = ?').get(token) as ShareRow | undefined;
 	}
 
 	private rows(where: string, ...params: string[]): ShareRow[] {
 		const now = this.now();
 		this.prune(now);
-		return this.db.prepare(`SELECT * FROM share_link ${where} ORDER BY created_at DESC, token`).all(...params) as unknown as ShareRow[];
+		return this.statements.prepare(`SELECT * FROM share_link ${where} ORDER BY created_at DESC, token`).all(...params) as unknown as ShareRow[];
 	}
 
 	private expired(row: ShareRow, now: Date): boolean {
@@ -312,7 +316,7 @@ export class ShareStore {
 
 	/** Deletes the expired rows. ISO timestamps in UTC sort as text. */
 	private prune(now: Date): void {
-		this.db.prepare('DELETE FROM share_link WHERE expires_at IS NOT NULL AND expires_at <= ?').run(now.toISOString());
+		this.statements.prepare('DELETE FROM share_link WHERE expires_at IS NOT NULL AND expires_at <= ?').run(now.toISOString());
 	}
 
 	private toView(row: ShareRow): ShareLinkView {
