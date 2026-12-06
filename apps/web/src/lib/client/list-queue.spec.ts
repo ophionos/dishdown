@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GroceryItem, GroceryListData } from '#lib/grocery-types.ts';
+import type { GroceryItem, GroceryListData, ListItem } from '#lib/grocery-types.ts';
 import { ListRequestError } from './grocery-client.ts';
 import {
 	LEGACY_QUEUE_STORAGE_KEY,
@@ -29,11 +29,11 @@ import {
 	type QueueStorage
 } from './list-queue.ts';
 
-function item(key: string, checked = false): GroceryItem {
-	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null };
+function item(key: string, checked = false): ListItem {
+	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null, shop: null };
 }
 
-const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, recipeSlugs: {}, aisles: [], densities: {}, revision: 3 };
+const list: GroceryListData = { locale: 'pt-PT', items: [item('a'), item('b', true), item('c')], recipes: [], plan: { meals: 0, from: null, to: null }, recipeSlugs: {}, aisles: [], shops: [], aisleShops: {}, densities: {}, revision: 3 };
 
 function memoryStorage(): QueueStorage & { data: Map<string, string> } {
 	const data = new Map<string, string>();

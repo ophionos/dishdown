@@ -66,7 +66,9 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
   each word's plural folded with the dictionary's `wordPattern`, tried both ways.
   `consolidateGrocery` takes `aisles` and `aisleOrder` in its options. #145 adds
   `aisleOrder` (the list order, "Other" last) and `arrangeAisles` (moves whole sections,
-  sets `aisleOrder: arranged`).
+  sets `aisleOrder: arranged`). #138 adds shops: `splitAisleHeading` (`## Peixaria
+  @Mercado`), `AislesNote.shops` (frontmatter `shops:` then tags) and `aisleShops`,
+  `shopOfAisle`, and `arrangeAisles`' optional `ShopPlan` (rewrites only changed tags).
 
 ## Units
 

@@ -43,6 +43,8 @@ export const ERROR_CODES = [
 	'pantryFenced',
 	// aisles.md (#137): the line is in a code block, or the note ends in one.
 	'aislesFenced',
+	// A shop move (#138) names a shop that aisles.md does not have.
+	'unknownShop',
 	// Suggester modes.
 	'modeUnknown',
 	'builtInModeDelete',

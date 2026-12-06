@@ -7,10 +7,11 @@
  * internal `/api/list` and `/api/plan` answers can change; these do not change
  * without a new version.
  *
- * - The list: read, add a manual item, check off, uncheck.
+ * - The list: read (all, or one shop's items, #138), add a manual item, check off, uncheck.
  * - The plan: read a date range.
  */
-import { addDays, capitalizeFirst, formatGroceryAmount, isPlanDate, todayPlanDate, type TimeWindow } from '@dishdown/core';
+import { addDays, capitalizeFirst, foldForCategory, formatGroceryAmount, isPlanDate, todayPlanDate, type TimeWindow } from '@dishdown/core';
+import type { GroceryOp } from '#lib/grocery-types.ts';
 import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 import { ListOpError, type GroceryStore } from './grocery-store.ts';
 import type { PlanStore } from './plan-store.ts';
@@ -47,10 +48,16 @@ export interface ApiListItem {
 	toBuyAmount: string;
 	/** pantry.md has it in a unit that does not convert, so nothing was subtracted. */
 	pantryUnitWarning: boolean;
+	/** The shop to buy it at (#138), or null when the household has no shops. */
+	shop: string | null;
 }
 
 export interface ApiList {
 	locale: string;
+	/** The household's shops (#138), the default first; empty without shops. */
+	shops: string[];
+	/** With a shop filter: the shop whose items `items` holds. Else null. */
+	shop: string | null;
 	items: ApiListItem[];
 	/** Changes with every change to the list. */
 	revision: number;
@@ -94,11 +101,24 @@ export class ApiError extends Error {
 	}
 }
 
-export function apiList(grocery: GroceryStore): ApiList {
+/** The shop a filter names (case and accents folded), or a 400. */
+function shopFilter(shops: readonly string[], value: unknown): string {
+	if (typeof value !== 'string' || value.trim() === '') throw new ApiError(400, '"shop" must be the name of a shop of the list.');
+	const key = foldForCategory(value);
+	const shop = shops.find((s) => foldForCategory(s) === key);
+	if (!shop) throw new ApiError(400, `There is no shop named "${value.trim()}". The shops are in "shops".`);
+	return shop;
+}
+
+/** The list; with `shop` (#138), only the items to buy at that shop. */
+export function apiList(grocery: GroceryStore, filter: { shop?: unknown } = {}): ApiList {
 	const data = grocery.list();
+	const shop = filter.shop === undefined ? null : shopFilter(data.shops, filter.shop);
 	return {
 		locale: data.locale,
-		items: data.items.map((i) => {
+		shops: data.shops,
+		shop,
+		items: data.items.filter((i) => shop === null || i.shop === shop).map((i) => {
 			const name = capitalizeFirst(i.name);
 			const amount = formatGroceryAmount(i.quantity, i.unit, data.locale);
 			const toBuyQuantity = i.pantry?.state === 'partial' ? i.pantry.toBuy : null;
@@ -116,7 +136,8 @@ export function apiList(grocery: GroceryStore): ApiList {
 				covered: i.pantry?.state === 'covered' && !i.pantry.buyAnyway,
 				toBuyQuantity,
 				toBuyAmount: toBuyQuantity === null ? '' : formatGroceryAmount(toBuyQuantity, i.unit, data.locale),
-				pantryUnitWarning: i.pantry?.unitWarning ?? false
+				pantryUnitWarning: i.pantry?.unitWarning ?? false,
+				shop: i.shop
 			};
 		}),
 		revision: data.revision
@@ -138,14 +159,21 @@ function applyList(grocery: GroceryStore, run: () => void): ApiList {
 	return apiList(grocery);
 }
 
-/** Adds a manual item: `{ "text": "2 kg batatas", "requestId"?: "..." }`. Answers the list. */
+/**
+ * Adds a manual item: `{ "text": "2 kg batatas", "requestId"?: "...", "shop"?: "Mercado" }`.
+ * With `shop` (#138), the item is bought at that shop. Answers the list.
+ */
 export function apiAddItem(grocery: GroceryStore, input: unknown, userId: string | null): ApiList {
 	const o = object(input);
 	const text = typeof o.text === 'string' ? o.text.trim() : '';
 	if (text === '' || text.length > MAX_ITEM_TEXT) throw new ApiError(400, `"text" must be 1 to ${MAX_ITEM_TEXT} characters.`);
 	const requestId = parseRequestId(o.requestId);
 	if (requestId === false) throw new ApiError(400, REQUEST_ID_MESSAGE);
-	return applyList(grocery, () => grocery.apply(requestId === undefined ? { op: 'add', text } : { op: 'add', text, requestId }, userId));
+	const shop = o.shop === undefined || o.shop === null ? undefined : shopFilter(grocery.shops(), o.shop);
+	const op: Extract<GroceryOp, { op: 'add' }> = { op: 'add', text };
+	if (requestId !== undefined) op.requestId = requestId;
+	if (shop !== undefined) op.shop = shop;
+	return applyList(grocery, () => grocery.apply(op, userId));
 }
 
 /** Checks off or unchecks an item: `{ "key": "...", "checked": true }`. Answers the list. */

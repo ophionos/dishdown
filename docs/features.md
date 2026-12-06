@@ -238,6 +238,15 @@ The README has the short list. This page describes each part as it works today.
   with its items under it, and the frontmatter gets `aisleOrder: arranged`. Without that
   key, the usual order applies. After arranging, a new aisle from "Move to another aisle"
   comes at the end, before "Other".
+- Shops: "Arrange aisles" also lists the household's shops ("Add shop", and a remove
+  button on each). The first is the default. With two shops or more, each aisle has a
+  shop picker, and the list page shows a "Show the items of" filter ("All shops", then
+  each shop), remembered on each device. Each shop shows its aisles in the arranged
+  order. In `aisles.md` a shop is a tag on the aisle heading, `## Peixaria @Mercado`, and
+  the frontmatter lists the shops (`shops: [Supermercado, Mercado]`). Removing a shop
+  sends its aisles to the default shop. "Move to another aisle" also offers the shop: that
+  choice is for this list only, and choosing the aisle's own shop undoes it. With a shop
+  shown, "Remove checked" removes only that shop's checked items.
 - A pantry: `pantry.md` in the data folder lists what the household has, one item per
   line, in the same shape as recipe ingredients. Headings (`## Congelador`) only group
   the lines. Edit it in Obsidian or any text editor, or from the list: "Add to pantry"

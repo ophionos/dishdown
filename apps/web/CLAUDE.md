@@ -84,6 +84,9 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `watchPantry` takes `files`; app-state reloads both stores on any event. `setAisle` is a
   file op like the pantry ops (`list-op.ts`), outside `GroceryStore.apply`, not queued;
   so is `arrangeAisles` (#145). `AisleStore.names()` is the list order the list data carries.
+  Shops (#138): `list()` adds `shops`, `aisleShops` and each item's `shop` (`ListItem`);
+  `setShop` (and an API `add` with `shop`) writes a `grocery_shop` row through `writeShop`,
+  pruned with the check-offs. The list page's filter is `dishdown.list.shop.v1`.
 - **Trash** (`trash-store.ts`, #129): `/api/trash` lists, restores and erases notes in
   `trash/<stamp>/<path>`. An id is `<stamp>/<path>`; one that is not a Dishdown stamp and
   a valid recipe path is `trashEntryGone`. Restore goes through `RecipeStore.create`, so

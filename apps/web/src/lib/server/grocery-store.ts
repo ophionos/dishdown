@@ -27,6 +27,7 @@ import {
 	nameOfKey,
 	parseIngredientLine,
 	expandedContributionLines,
+	foldForCategory,
 	type AisleOverride,
 	type Density,
 	type DensityOverride,
@@ -90,6 +91,10 @@ export interface PantrySource {
 export interface AisleSource {
 	overrides(): readonly AisleOverride[];
 	names(): string[];
+	/** The shops (#138), the default first. */
+	shops(): string[];
+	/** An aisle's shop (#138): its tag, else the default; null without shops. */
+	shopOf(aisle: string): string | null;
 }
 
 /** A request the store refuses, with a message for the client (HTTP 400, 404, 409 or 410). */
@@ -213,6 +218,11 @@ export class GroceryStore {
 		const buyAnyway = new Set(
 			(this.stmt('SELECT key FROM grocery_buy_anyway').all() as unknown as { key: string }[]).map((r) => r.key)
 		);
+		const aisles = this.aisles?.names() ?? categoryTable(this.locale).order;
+		const shops = this.shops();
+		const aisleShops: Record<string, string> = {};
+		if (shops.length > 0) for (const a of aisles) aisleShops[a] = this.aisles!.shopOf(a) ?? shops[0]!;
+		const moved = this.shopMoves(shops);
 		const overrides = this.densityOverrides();
 		const items = applyPantry(
 			consolidateGrocery(contributions, checks, {
@@ -223,7 +233,7 @@ export class GroceryStore {
 			this.pantry?.lines() ?? [],
 			buyAnyway,
 			overrides
-		);
+		).map((i) => ({ ...i, shop: shops.length === 0 ? null : (moved.get(i.key) ?? aisleShops[i.category] ?? this.aisles!.shopOf(i.category) ?? shops[0]!) }));
 		// The density of each item that has one, by item key, for the unit display (#130).
 		const densities: Record<string, Density> = {};
 		for (const item of items) {
@@ -237,9 +247,54 @@ export class GroceryStore {
 			recipes: [...recipes.values()].sort((a, b) => a.title.localeCompare(b.title, this.locale)),
 			plan: this.planSummary(),
 			recipeSlugs,
-			aisles: this.aisles?.names() ?? categoryTable(this.locale).order,
+			aisles,
+			shops,
+			aisleShops,
 			revision: this.revision
 		};
+	}
+
+	/** The household's shops (#138), the default first; empty without shops. */
+	shops(): string[] {
+		return this.aisles?.shops() ?? [];
+	}
+
+	/** The shop among `shops` that `name` names (case and accents folded), or null. */
+	private shopNamed(name: string, shops: readonly string[]): string | null {
+		const key = foldForCategory(name);
+		return shops.find((s) => foldForCategory(s) === key) ?? null;
+	}
+
+	/**
+	 * Moves the item of `key` to `shop` (#138), inside the caller's transaction.
+	 * The shop its aisle maps to removes the move, so a row is only a real
+	 * move. The aisle comes from the derived list, which sees the uncommitted
+	 * rows of the transaction. True when a row changed.
+	 */
+	private writeShop(key: string, shop: string, now: string, userId: string | null): boolean {
+		const item = this.list().items.find((i) => i.key === key);
+		const aisleShop = item ? (this.aisles?.shopOf(item.category) ?? this.shops()[0] ?? null) : null;
+		const r =
+			!item || foldForCategory(shop) === foldForCategory(aisleShop ?? '')
+				? this.stmt('DELETE FROM grocery_shop WHERE key = ?').run(key)
+				: this.stmt(
+						`INSERT INTO grocery_shop (key, shop, set_at, set_by) VALUES (?, ?, ?, ?)
+						 ON CONFLICT (key) DO UPDATE SET shop = excluded.shop, set_at = excluded.set_at, set_by = excluded.set_by
+						 WHERE shop <> excluded.shop`
+					)
+						.run(key, shop, now, userId);
+		return Number(r.changes) > 0;
+	}
+
+	/** Key -> the shop an item was moved to (#138). A row naming a shop the household no longer has is ignored. */
+	private shopMoves(shops: readonly string[]): Map<string, string> {
+		const out = new Map<string, string>();
+		if (shops.length === 0) return out;
+		for (const r of this.stmt('SELECT key, shop FROM grocery_shop').all() as unknown as { key: string; shop: string }[]) {
+			const shop = this.shopNamed(r.shop, shops);
+			if (shop) out.set(r.key, shop);
+		}
+		return out;
 	}
 
 	/**
@@ -274,6 +329,10 @@ export class GroceryStore {
 		let snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } | null = null;
 		let undoId: string | null = null;
 		this.pruneUndos();
+		// A shop (#138) must be one the household has, before anything is written.
+		const wantedShop = op.op === 'setShop' || op.op === 'add' ? op.shop : undefined;
+		const shop = wantedShop === undefined ? null : this.shopNamed(wantedShop, this.shops());
+		if (wantedShop !== undefined && !shop) throw new ListOpError('unknownShop', `There is no shop named "${wantedShop}".`, 400, { shop: wantedShop });
 		transaction(this.db, () => {
 			switch (op.op) {
 				case 'check': {
@@ -297,6 +356,11 @@ export class GroceryStore {
 								.run(op.key, now, userId)
 						: this.stmt('DELETE FROM grocery_buy_anyway WHERE key = ?').run(op.key);
 					changed = Number(r.changes) > 0;
+					return;
+				}
+				case 'setShop': {
+					// Sets a state, as `buyAnyway`. A key that is not on the list (any more) is a no-op.
+					changed = this.writeShop(op.key, shop!, now, userId);
 					return;
 				}
 				case 'checkAll': {
@@ -327,6 +391,7 @@ export class GroceryStore {
 							 ON CONFLICT (key) DO UPDATE SET name = excluded.name, count = count + 1, last_added = excluded.last_added`
 						)
 						.run(ingredientKey(parsed.name, ''), parsed.name, now);
+					if (shop) this.writeShop(ingredientKey(parsed.name, parsed.unit), shop, now, userId);
 					changed = true;
 					return;
 				}
@@ -499,6 +564,7 @@ export class GroceryStore {
 	pruneChecks(): void {
 		this.stmt('DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
 		this.stmt('DELETE FROM grocery_buy_anyway WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
+		this.stmt('DELETE FROM grocery_shop WHERE key NOT IN (SELECT key FROM grocery_contribution)').run();
 	}
 
 	/** Does this plan entry have rows on the list? */

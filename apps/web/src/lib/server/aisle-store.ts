@@ -17,7 +17,9 @@ import {
 	nameOfKey,
 	parseAisles,
 	setItemAisle,
+	shopOfAisle,
 	type AislesNote,
+	type ShopPlan,
 	type AisleOverride,
 	type IngredientParserOptions
 } from '@dishdown/core';
@@ -29,7 +31,7 @@ export const AISLES_FILE = 'aisles.md';
 /** The title of a new aisles.md, by recipe locale. */
 const TITLES: Record<string, string> = { en: 'Aisles', 'pt-PT': 'Corredores' };
 
-const EMPTY: AislesNote = { overrides: [], aisles: [], arranged: false };
+const EMPTY: AislesNote = { overrides: [], aisles: [], arranged: false, shops: [], aisleShops: new Map() };
 
 export class AisleStore {
 	readonly path: string;
@@ -56,6 +58,16 @@ export class AisleStore {
 		return aisleOrder(this.locale, this.note);
 	}
 
+	/** The household's shops (#138), the default first. Empty: the list has no shops. */
+	shops(): string[] {
+		return this.note.shops;
+	}
+
+	/** The shop of an aisle (#138): its tag, else the default shop; null without shops. */
+	shopOf(aisle: string): string | null {
+		return shopOfAisle(this.note, aisle);
+	}
+
 	/** Reads aisles.md again (a missing file has no overrides). True when its text changed. */
 	async reload(): Promise<boolean> {
 		const seq = ++this.reloadSeq;
@@ -79,9 +91,13 @@ export class AisleStore {
 		);
 	}
 
-	/** "Arrange aisles" (#145): the sections of aisles.md in `order`, marked arranged. True when the file changed. Throws PantryWriteError. */
-	arrange(order: readonly string[]): Promise<boolean> {
+	/**
+	 * "Arrange aisles" (#145): the sections of aisles.md in `order`, marked
+	 * arranged; with `shops` (#138), also the shop list and each aisle's shop
+	 * tag. True when the file changed. Throws PantryWriteError.
+	 */
+	arrange(order: readonly string[], shops?: ShopPlan): Promise<boolean> {
 		const title = TITLES[this.locale] ?? TITLES.en!;
-		return writeDataNote(this.locks, this.dataDir, AISLES_FILE, (current) => arrangeAisles(current, order, this.locale, title), () => this.reload());
+		return writeDataNote(this.locks, this.dataDir, AISLES_FILE, (current) => arrangeAisles(current, order, this.locale, title, shops), () => this.reload());
 	}
 }

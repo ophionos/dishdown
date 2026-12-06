@@ -8,6 +8,9 @@
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 
+	/** A list item; `shop` is there on the list page's items (#138, `ListItem`). */
+	type ListItem = GroceryItem & { shop?: string | null };
+
 	/** One aisle (or one recipe) of the shopping list, with its items. */
 	let {
 		name,
@@ -16,13 +19,14 @@
 		locale,
 		recipeSlugs,
 		aisles = [],
+		shops = [],
 		densities,
 		onchecked,
 		run
 	}: {
 		/** The aisle or the recipe title; empty for "Added by hand" when grouped by recipe. */
 		name: string;
-		items: GroceryItem[];
+		items: ListItem[];
 		grouping: ListGrouping;
 		/** The list's language. */
 		locale: string;
@@ -30,6 +34,8 @@
 		recipeSlugs: Record<string, string>;
 		/** The aisles "Move to aisle" offers (#137, `GroceryListData.aisles`). */
 		aisles?: string[];
+		/** The household's shops (#138); the move form offers them when there are two or more. */
+		shops?: string[];
 		/** The density of each item that has one, by item key (#130). */
 		densities: Record<string, Density>;
 		onchecked: (key: string, checked: boolean) => void;
@@ -42,22 +48,26 @@
 	let moving = $state<string | null>(null);
 	let choice = $state('');
 	let newAisle = $state('');
+	let shopChoice = $state('');
 
-	function openMove(item: GroceryItem): void {
+	function openMove(item: ListItem): void {
 		moving = moving === item.key ? null : item.key;
 		choice = item.category;
 		newAisle = '';
+		shopChoice = item.shop ?? '';
 	}
 
-	async function move(event: SubmitEvent, item: GroceryItem): Promise<void> {
+	async function move(event: SubmitEvent, item: ListItem): Promise<void> {
 		event.preventDefault();
 		const aisle = (choice === NEW_AISLE ? newAisle : choice).trim();
 		if (!aisle) return;
 		moving = null;
-		if (aisle !== item.category) await run({ op: 'setAisle', key: item.key, aisle });
+		// The aisle first: the shop is then compared with the new aisle's shop (#138).
+		if (aisle !== item.category && !(await run({ op: 'setAisle', key: item.key, aisle }))) return;
+		if (shops.length > 1 && shopChoice && shopChoice !== item.shop) await run({ op: 'setShop', key: item.key, shop: shopChoice });
 	}
 
-	function itemSourceParts(item: GroceryItem) {
+	function itemSourceParts(item: ListItem) {
 		return sourceParts(item.sources, t().list.addedByHandLower, recipeSlugs);
 	}
 </script>
@@ -178,11 +188,21 @@
 								<input type="text" maxlength={MAX_AISLE_NAME} bind:value={newAisle} lang={locale} autofocus />
 							</label>
 						{/if}
+						{#if shops.length > 1}
+							<label>
+								<span>{t().list.shop}</span>
+								<select bind:value={shopChoice}>
+									{#each shops as shop (shop)}
+										<option value={shop}>{shop}</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
 						<div class="move-actions">
 							<button type="submit" class="btn small primary" disabled={choice === NEW_AISLE && newAisle.trim() === ''}>{t().list.move}</button>
 							<button type="button" class="btn small" onclick={() => (moving = null)}>{t().common.cancel}</button>
 						</div>
-						<p class="hint">{t().list.moveHint}</p>
+						<p class="hint">{t().list.moveHint}{shops.length > 1 ? ` ${t().list.moveShopHint}` : ''}</p>
 					</form>
 				{/if}
 			</li>
