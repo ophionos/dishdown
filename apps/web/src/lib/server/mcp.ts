@@ -14,7 +14,21 @@
  * - The tools call the same functions as the REST routes (`api-v1.ts`), not
  *   the REST API over HTTP. A tool error is a result with `isError: true`.
  */
-import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, apiRecipe, apiRecipes, MAX_PLAN_DAYS, MAX_RECIPE_LIMIT } from './api-v1.ts';
+import {
+	ApiError,
+	apiAddItem,
+	apiAddMeal,
+	apiCheckItem,
+	apiList,
+	apiMoveMeal,
+	apiPlan,
+	apiRecipe,
+	apiRecipes,
+	apiRemoveMeal,
+	MAX_PLAN_DAYS,
+	MAX_RECIPE_LIMIT
+} from './api-v1.ts';
+import { MAX_LABEL } from '#lib/plan-types.ts';
 import { allFeaturesOn, type Feature, type FeatureFlags } from '#lib/feature-types.ts';
 import { READ_ONLY_TOKEN_MESSAGE } from '#lib/access-token-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
@@ -53,7 +67,7 @@ interface Tool {
 	title: string;
 	description: string;
 	inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
-	annotations: { readOnlyHint: boolean; destructiveHint: false; idempotentHint: boolean; openWorldHint: false };
+	annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
 	run: (args: Record<string, unknown>, ctx: McpContext) => unknown;
 }
 
@@ -127,6 +141,63 @@ export const MCP_TOOLS: readonly Tool[] = [
 				ctx.origin,
 				ctx.today
 			)
+	},
+	{
+		name: 'add_meal',
+		feature: 'plan',
+		title: 'Add a meal to the meal plan',
+		description:
+			'Plans one meal on a date: either a recipe ("recipe", the slug from search_recipes) or a custom meal ("label", for example "Pizza fora"), not both. "mealType" is a meal type name from the "mealTypes" of get_meal_plan (case and accents ignored); without it the meal has no meal type. "scale" multiplies the recipe (default 1). "redomPortions" adds extra portions for leftovers (a recipe only). Answers the new meal as get_meal_plan shows it.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				date: { ...DATE, description: 'The day of the meal.' },
+				mealType: { type: 'string', minLength: 1, description: 'A meal type name from "mealTypes" of get_meal_plan. Optional.' },
+				recipe: { type: 'string', minLength: 1, description: 'The recipe slug from search_recipes. Give this or "label".' },
+				label: { type: 'string', minLength: 1, maxLength: MAX_LABEL, description: 'A custom meal without a recipe. Give this or "recipe".' },
+				scale: { type: 'number', description: 'How much of the recipe to make, as a factor (default 1).' },
+				redomPortions: { type: 'number', exclusiveMinimum: 0, maximum: 100, description: 'Extra portions for leftovers (a recipe meal only).' },
+				requestId: { type: 'string', minLength: 16, maxLength: 64, description: 'Optional: a retry with the same id adds the meal once.' }
+			},
+			required: ['date'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+		run: (args, ctx) => apiAddMeal(ctx.plan, args, ctx.userId, ctx.origin)
+	},
+	{
+		name: 'move_meal',
+		feature: 'plan',
+		title: 'Move a planned meal',
+		description:
+			'Moves a meal to a date and meal type. Take "id" from get_meal_plan and the meal type name from its "mealTypes"; without "mealType" the meal has no meal type. A meal with leftovers takes them along. Answers the meal after the move.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				id: { type: 'integer', minimum: 1, description: 'The meal id from get_meal_plan.' },
+				date: { ...DATE, description: 'The new day.' },
+				mealType: { type: 'string', minLength: 1, description: 'A meal type name from "mealTypes" of get_meal_plan. Optional.' }
+			},
+			required: ['id', 'date'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+		run: (args, ctx) => apiMoveMeal(ctx.plan, args, ctx.userId, ctx.origin)
+	},
+	{
+		name: 'remove_meal',
+		feature: 'plan',
+		title: 'Remove a meal from the meal plan',
+		description:
+			'Removes a planned meal. Take "id" from get_meal_plan. Its leftovers and its items on the shopping list are removed too. This cannot be undone.',
+		inputSchema: {
+			type: 'object',
+			properties: { id: { type: 'integer', minimum: 1, description: 'The meal id from get_meal_plan.' } },
+			required: ['id'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+		run: (args, ctx) => apiRemoveMeal(ctx.plan, args, ctx.userId)
 	},
 	{
 		name: 'search_recipes',
@@ -246,7 +317,7 @@ export function handleMcp(text: string, ctx: McpContext): McpAnswer {
 				capabilities: { tools: { listChanged: false } },
 				serverInfo: { name: 'dishdown', title: 'Dishdown', version: __DISHDOWN_VERSION__ },
 				instructions:
-					'Dishdown is a household recipe app. These tools read and change its shopping list, read its meal plan, and search and read its recipes. Write list items in the household language (see "locale" in the answers).'
+					'Dishdown is a household recipe app. These tools read and change its shopping list and its meal plan, and search and read its recipes. Write list items in the household language (see "locale" in the answers).'
 			});
 		}
 		case 'ping':

@@ -8,7 +8,7 @@
  * without a new version.
  *
  * - The list: read (all, or one shop's items, #138), add a manual item, check off, uncheck.
- * - The plan: read a date range.
+ * - The plan: read a date range; add, move and remove a meal (#125).
  * - Recipes: search (title, tag, ingredient) and read one (#125).
  */
 import {
@@ -26,9 +26,11 @@ import {
 	type TimeWindow
 } from '@dishdown/core';
 import type { GroceryOp } from '#lib/grocery-types.ts';
+import { MAX_LABEL, type PlanOp } from '#lib/plan-types.ts';
 import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
+import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
 import { ListOpError, type GroceryStore } from './grocery-store.ts';
-import type { PlanStore } from './plan-store.ts';
+import { PlanOpError, type PlanStore } from './plan-store.ts';
 import type { IndexedRecipe, RecipeIndex } from './recipe-index.ts';
 
 /** The longest plan range one request reads. */
@@ -227,10 +229,22 @@ export function apiPlan(
 	if (to < from) throw new ApiError(400, '"to" must not be before "from".');
 	if (to > addDays(from, MAX_PLAN_DAYS - 1)) throw new ApiError(400, `A range has at most ${MAX_PLAN_DAYS} days.`);
 
-	const { mealTypes, entries, windows } = plan.range(from, to);
+	const data = plan.range(from, to);
+	return {
+		locale: plan.locale,
+		from,
+		to,
+		mealTypes: data.mealTypes.map((t) => ({ id: t.id, name: t.name })),
+		meals: apiMeals(data, origin)
+	};
+}
+
+/** The dated entries of a `PlanStore.range` answer as API meals. */
+function apiMeals(data: ReturnType<PlanStore['range']>, origin: string): ApiMeal[] {
+	const { mealTypes, entries, windows } = data;
 	const typeName = new Map(mealTypes.map((t) => [t.id, t.name]));
 	const windowOf = new Map<string, TimeWindow>(windows.map((w) => [`${w.date}|${w.mealTypeId}`, w.window]));
-	const meals: ApiMeal[] = entries.flatMap((e) => {
+	return entries.flatMap((e) => {
 		if (e.date === null) return [];
 		const window = e.mealTypeId === null ? undefined : windowOf.get(`${e.date}|${e.mealTypeId}`);
 		const recipe = e.recipe
@@ -255,13 +269,116 @@ export function apiPlan(
 			}
 		];
 	});
-	return {
-		locale: plan.locale,
-		from,
-		to,
-		mealTypes: mealTypes.map((t) => ({ id: t.id, name: t.name })),
-		meals
-	};
+}
+
+/** One dated meal, as `GET /api/v1/plan` shows it. */
+function apiMealOf(plan: PlanStore, id: number, date: string, origin: string): ApiMeal {
+	const meal = apiMeals(plan.range(date, date), origin).find((m) => m.id === id);
+	if (!meal) throw new ApiError(404, MEAL_GONE_MESSAGE);
+	return meal;
+}
+
+const MEAL_GONE_MESSAGE = 'No meal in the plan has this id.';
+
+function applyPlan(plan: PlanStore, op: PlanOp, userId: string | null): { entryId: number | null } {
+	try {
+		return plan.apply(op, userId);
+	} catch (e) {
+		if (e instanceof PlanOpError) throw new ApiError(e.status, e.code === 'mealGone' ? MEAL_GONE_MESSAGE : e.message);
+		throw e;
+	}
+}
+
+function planDate(value: unknown): string {
+	if (typeof value !== 'string' || !isPlanDate(value)) throw new ApiError(400, '"date" must be a date, YYYY-MM-DD.');
+	return value;
+}
+
+function mealId(value: unknown): number {
+	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+		throw new ApiError(400, '"id" must be the id of a meal, from the meal plan.');
+	}
+	return value;
+}
+
+/** The id of the meal type a name picks (case and accents ignored); absent is no meal type. */
+function mealTypeIdOf(plan: PlanStore, value: unknown): number | null {
+	if (value === undefined || value === null) return null;
+	const types = plan.mealTypes();
+	const names = types.map((t) => `"${t.name}"`).join(', ');
+	if (typeof value !== 'string' || value.trim() === '') throw new ApiError(400, `"mealType" must be the name of a meal type: ${names}.`);
+	const key = foldForCategory(value);
+	const type = types.find((t) => foldForCategory(t.name) === key);
+	if (!type) throw new ApiError(400, `There is no meal type named "${value.trim()}". The meal types are: ${names}.`);
+	return type.id;
+}
+
+/**
+ * Adds a meal (#125): `{ date, mealType?, recipe? | label?, scale?, redomPortions?, requestId? }`.
+ * Answers the new meal, or `{ meal: null }` when a request id replay added nothing.
+ */
+export function apiAddMeal(plan: PlanStore, input: unknown, userId: string | null, origin: string): { meal: ApiMeal | null } {
+	const o = object(input);
+	const date = planDate(o.date);
+	const mealTypeId = mealTypeIdOf(plan, o.mealType);
+	const hasRecipe = o.recipe !== undefined && o.recipe !== null;
+	const hasLabel = o.label !== undefined && o.label !== null;
+	if (hasRecipe === hasLabel) throw new ApiError(400, 'Give either "recipe" (a slug from search_recipes) or "label" (a custom meal), not both and not neither.');
+	let slug: string | null = null;
+	let label: string | null = null;
+	if (hasRecipe) {
+		if (typeof o.recipe !== 'string' || o.recipe.trim() === '') throw new ApiError(400, '"recipe" must be a recipe slug.');
+		slug = o.recipe.trim();
+	} else {
+		const text = typeof o.label === 'string' ? o.label.trim() : '';
+		if (text === '' || text.length > MAX_LABEL) throw new ApiError(400, `"label" must be 1 to ${MAX_LABEL} characters.`);
+		label = text;
+	}
+	const scale = o.scale ?? 1;
+	if (!isScaleInRange(scale)) throw new ApiError(400, SCALE_RANGE_MESSAGE);
+	let redom: number | null = null;
+	if (o.redomPortions !== undefined && o.redomPortions !== null) {
+		if (slug === null) throw new ApiError(400, '"redomPortions" needs a "recipe".');
+		const p = o.redomPortions;
+		if (typeof p !== 'number' || !Number.isFinite(p) || p <= 0 || p > 100) {
+			throw new ApiError(400, '"redomPortions" must be a number above 0 and at most 100.');
+		}
+		redom = p;
+	}
+	const requestId = parseRequestId(o.requestId);
+	if (requestId === false) throw new ApiError(400, REQUEST_ID_MESSAGE);
+
+	const op: Extract<PlanOp, { op: 'addEntry' }> = { op: 'addEntry', date, mealTypeId, slug, label, scale };
+	if (requestId !== undefined) op.requestId = requestId;
+	const { entryId } = applyPlan(plan, op, userId);
+	// A replay of a request id added nothing.
+	if (entryId === null) return { meal: null };
+	if (redom !== null) applyPlan(plan, { op: 'setRedom', id: entryId, portions: redom }, userId);
+	return { meal: apiMealOf(plan, entryId, date, origin) };
+}
+
+/** Moves a meal to a date and meal type: `{ id, date, mealType? }`. A Redom meal takes its leftovers along. */
+export function apiMoveMeal(plan: PlanStore, input: unknown, userId: string | null, origin: string): { meal: ApiMeal } {
+	const o = object(input);
+	const id = mealId(o.id);
+	const date = planDate(o.date);
+	const mealTypeId = mealTypeIdOf(plan, o.mealType);
+	applyPlan(plan, { op: 'moveEntry', id, date, mealTypeId }, userId);
+	return { meal: apiMealOf(plan, id, date, origin) };
+}
+
+/** Removes a meal, with its leftovers and its rows on the shopping list: `{ id }`. It cannot be undone. */
+export function apiRemoveMeal(
+	plan: PlanStore,
+	input: unknown,
+	userId: string | null
+): { removed: { id: number; title: string; date: string | null } } {
+	const o = object(input);
+	const id = mealId(o.id);
+	const entry = plan.entryView(id);
+	if (!entry) throw new ApiError(404, MEAL_GONE_MESSAGE);
+	applyPlan(plan, { op: 'removeEntry', id }, userId);
+	return { removed: { id, title: entry.recipe?.title ?? entry.label ?? '', date: entry.date } };
 }
 
 export interface ApiRecipeSummary {

@@ -1,7 +1,7 @@
 # Dishdown API
 
 A small API for other programs: a Home Assistant to-do list, a voice assistant, or an AI
-assistant through MCP. It reads and changes the shopping list, reads the meal plan, and searches and reads recipes.
+assistant through MCP. It reads and changes the shopping list and the meal plan, and searches and reads recipes.
 
 - REST: `https://<your-dishdown>/api/v1/...`
 - MCP (Streamable HTTP): `https://<your-dishdown>/mcp`
@@ -43,6 +43,7 @@ An error is JSON with an English message:
 | Status | When |
 | --- | --- |
 | 400 | The body or a parameter is not valid. |
+| 409 | A plan change that the store refuses, for example a meal on the shopping list whose recipe note is missing. |
 | 401 | No valid API token. |
 | 403 | A write with a read-only token. The answer has `"code": "readOnlyToken"`. |
 | 404 | The item is not on the list, or the feature (Shopping list or Meal plan) is turned off on `/settings`. The second case also has `"code": "featureOff"`. |
@@ -170,6 +171,64 @@ included.
   that window is "not at home".
 - `leftovers` is true for Redom leftovers of an earlier meal.
 
+The three endpoints below change the plan, as the Plan page does, so open pages update at
+once. They follow the Meal plan toggle on `/settings` (off: `404` with `"code":
+"featureOff"`) and need a read and write token. Take a meal's `id` and the meal type
+names from `GET /api/v1/plan`. Meal types are matched by name, ignoring case and accents.
+The plan has no undo.
+
+### `POST /api/v1/plan/meals`
+
+Adds a meal on a date. The API cannot put a meal in the queue of meals without a day.
+
+```json
+{
+  "date": "2026-11-29",
+  "mealType": "Almoço",
+  "recipe": "sopa-de-legumes",
+  "scale": 1,
+  "redomPortions": 2,
+  "requestId": "optional-16-to-64-chars"
+}
+```
+
+- `date` is required. `mealType` is optional: without it the meal has no meal type; an
+  unknown name is `400` and the answer lists the names.
+- Give exactly one of `recipe` (a slug, from `GET /api/v1/recipes`) or `label` (a custom
+  meal, 1 to 200 characters). An unknown slug is `404`.
+- `scale` is optional (default 1). `redomPortions` is optional, above 0 and at most 100,
+  and only with `recipe`: the meal gets a leftovers meal, as in the Plan page.
+- Everything is checked before anything is written.
+
+Answers `201` with the new meal as `GET /api/v1/plan` shows it:
+
+```json
+{ "meal": { "id": 8, "date": "2026-11-29", "mealType": "Almoço", "title": "Sopa de legumes", "...": "..." } }
+```
+
+With a `requestId`, a retry of the same add is applied once. The retry answers `200` with
+`{ "meal": null }`.
+
+### `POST /api/v1/plan/move`
+
+```json
+{ "id": 8, "date": "2026-11-30", "mealType": "Jantar" }
+```
+
+`date` is required; without `mealType` the meal has no meal type. A Redom meal takes its
+leftovers along. Answers `200` with `{ "meal": { ... } }` after the move, or `404` when no
+meal has the id.
+
+### `POST /api/v1/plan/remove`
+
+```json
+{ "id": 8 }
+```
+
+Answers `200` with `{ "removed": { "id": 8, "title": "Sopa de legumes", "date": "2026-11-30" } }`,
+or `404` when no meal has the id. The removal also removes the meal's leftovers and its
+items on the shopping list. **It cannot be undone.**
+
 ## Recipes
 
 Recipes are always on (no feature toggle). Both endpoints only read, so a read-only token
@@ -270,13 +329,16 @@ message (no event stream). `GET` and `DELETE` answer `405`.
 | `add_shopping_item` | `{ "text", "shop"? }`, as `POST /api/v1/list/items`. |
 | `check_shopping_item` | `{ "key", "checked" }`, as `POST /api/v1/list/check`. |
 | `get_meal_plan` | `{ "from"?, "to"? }`, as `GET /api/v1/plan`. |
+| `add_meal` | `{ "date", "mealType"?, "recipe"? \| "label"?, "scale"?, "redomPortions"?, "requestId"? }`, as `POST /api/v1/plan/meals`. `recipe` is a slug from `search_recipes`. |
+| `move_meal` | `{ "id", "date", "mealType"? }`, as `POST /api/v1/plan/move`. |
+| `remove_meal` | `{ "id" }`, as `POST /api/v1/plan/remove`. Marked destructive: it cannot be undone. |
 | `search_recipes` | `{ "query"?, "tags"?, "ingredients"?, "limit"? }`, as `GET /api/v1/recipes`. |
 | `get_recipe` | `{ "slug" }`, as `GET /api/v1/recipes/<slug>`. |
 
 Each result has the JSON answer as `structuredContent` and as text. A refused call is a
 result with `isError: true` and the message.
 
-The list tools need the Shopping list, and `get_meal_plan` needs the Meal plan, on
+The list tools need the Shopping list, and the meal plan tools need the Meal plan, on
 `/settings`, "Features". The recipe tools have no toggle. A tool of a feature that is off is not listed, and a call of it
 is answered as an unknown tool.
 

@@ -21,7 +21,8 @@ function apiFailure(status: number, message: string): Response {
 export async function apiRoute(
 	event: RequestEvent,
 	run: (ctx: { body: unknown; userId: string | null }) => unknown | Promise<unknown>,
-	status = 200
+	/** The success status, or a function of the answer (an add answers 201, or 200 when a replay added nothing). */
+	status: number | ((answer: any) => number) = 200
 ): Promise<Response> {
 	if (!event.locals.apiToken) return apiFailure(401, 'This needs an API token: "Authorization: Bearer <token>".');
 	// `handle` refuses a read token's write first (#125); checked again here, as the token is.
@@ -37,7 +38,8 @@ export async function apiRoute(
 		}
 	}
 	try {
-		return apiJson(await run({ body, userId: event.locals.userId }), status);
+		const answer = await run({ body, userId: event.locals.userId });
+		return apiJson(answer, typeof status === 'function' ? status(answer) : status);
 	} catch (e) {
 		if (e instanceof ApiError) return apiFailure(e.status, e.message);
 		throw e;

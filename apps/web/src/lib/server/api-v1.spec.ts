@@ -4,7 +4,19 @@ import { bearerToken, isApiPath } from '#lib/access-token-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
-import { ApiError, apiAddItem, apiCheckItem, apiList, apiPlan, apiRecipe, apiRecipes, MAX_PLAN_DAYS } from './api-v1.ts';
+import {
+	ApiError,
+	apiAddItem,
+	apiAddMeal,
+	apiCheckItem,
+	apiList,
+	apiMoveMeal,
+	apiPlan,
+	apiRecipe,
+	apiRecipes,
+	apiRemoveMeal,
+	MAX_PLAN_DAYS
+} from './api-v1.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
 let app: AppState;
@@ -169,6 +181,119 @@ describe('plan', () => {
 		expect(refusal(() => apiPlan(app.plan, { from: '2026-11-29', to: '2026-11-28' }, ORIGIN)).status).toBe(400);
 		expect(refusal(() => apiPlan(app.plan, { from: '2026-01-01', to: '2026-12-31' }, ORIGIN)).message).toContain(String(MAX_PLAN_DAYS));
 		expect(apiPlan(app.plan, { from: '2026-01-01', to: '2026-04-02' }, ORIGIN).to).toBe('2026-04-02');
+	});
+});
+
+describe('plan writes (#125)', () => {
+	const DAY = '2026-11-30';
+	const NEXT_DAY = '2026-12-01';
+	const day = (from: string, to = from) => apiPlan(app.plan, { from, to }, ORIGIN, from).meals;
+
+	it('adds a recipe meal; the meal type name ignores case and accents', () => {
+		const events: number[] = [];
+		app.plan.subscribe((r) => events.push(r));
+		const { meal } = apiAddMeal(app.plan, { date: DAY, mealType: 'aLmOcO', recipe: SOPA, scale: 2 }, 'Home Assistant', ORIGIN);
+		expect(meal).toEqual({
+			id: expect.any(Number),
+			date: DAY,
+			mealType: 'Almoço',
+			title: 'Sopa de legumes',
+			recipe: { title: 'Sopa de legumes', slug: SOPA, url: `${ORIGIN}/recipes/${SOPA}` },
+			leftovers: false,
+			time: null,
+			away: false,
+			servingsScale: 2,
+			onList: false
+		});
+		expect(day(DAY)).toEqual([meal]);
+		// The same notification as a UI change, which the SSE stream sends.
+		expect(events.length).toBeGreaterThan(0);
+		expect(app.plan.entryView(meal!.id)).toMatchObject({ scale: 2 });
+	});
+
+	it('adds a custom meal without a meal type', () => {
+		const { meal } = apiAddMeal(app.plan, { date: DAY, label: '  Pizza fora ' }, null, ORIGIN);
+		expect(meal).toMatchObject({ title: 'Pizza fora', recipe: null, mealType: null, servingsScale: 1 });
+	});
+
+	it('adds Redom portions, and the leftovers meal appears in the plan', () => {
+		const { meal } = apiAddMeal(app.plan, { date: DAY, mealType: 'Almoço', recipe: SOPA, redomPortions: 2 }, null, ORIGIN);
+		const meals = day(DAY, NEXT_DAY);
+		expect(meals.filter((m) => m.leftovers)).toHaveLength(1);
+		expect(meals.find((m) => m.id === meal!.id)).toMatchObject({ leftovers: false });
+		expect(app.plan.entryView(meal!.id)!.redomPortions).toBe(2);
+	});
+
+	it('refuses a bad add and writes nothing', () => {
+		const add = (body: unknown) => refusal(() => apiAddMeal(app.plan, body, null, ORIGIN));
+		expect(add([]).status).toBe(400);
+		expect(add({ recipe: SOPA }).status).toBe(400);
+		expect(add({ date: '2026-13-01', recipe: SOPA }).status).toBe(400);
+		expect(add({ date: DAY }).status).toBe(400);
+		expect(add({ date: DAY, recipe: SOPA, label: 'x' }).status).toBe(400);
+		expect(add({ date: DAY, label: '  ' }).status).toBe(400);
+		expect(add({ date: DAY, label: 'x'.repeat(201) }).status).toBe(400);
+		expect(add({ date: DAY, label: 'Pizza', redomPortions: 2 }).status).toBe(400);
+		expect(add({ date: DAY, recipe: SOPA, redomPortions: 0 }).status).toBe(400);
+		expect(add({ date: DAY, recipe: SOPA, redomPortions: 101 }).status).toBe(400);
+		expect(add({ date: DAY, recipe: SOPA, scale: 0 }).status).toBe(400);
+		expect(add({ date: DAY, recipe: SOPA, requestId: 'short' }).status).toBe(400);
+		const type = add({ date: DAY, recipe: SOPA, mealType: 'Brunch' });
+		expect(type.status).toBe(400);
+		expect(type.message).toContain('Almoço');
+		expect(type.message).toContain('Jantar');
+		expect(add({ date: DAY, recipe: 'nada' })).toEqual({ status: 404, message: 'Recipe not found.' });
+		expect(app.plan.range('2026-01-01', '2026-12-31').entries).toHaveLength(0);
+	});
+
+	it('adds once per requestId, and answers a replay with no meal', () => {
+		const body = { date: DAY, recipe: SOPA, redomPortions: 2, requestId: 'abcdefghijklmnop' };
+		expect(apiAddMeal(app.plan, body, null, ORIGIN).meal).not.toBeNull();
+		expect(apiAddMeal(app.plan, body, null, ORIGIN)).toEqual({ meal: null });
+		expect(app.plan.range('2026-11-01', '2026-12-31').entries.filter((e) => e.leftoversOf === null)).toHaveLength(1);
+	});
+
+	it('moves a meal to another date and meal type, and its leftovers follow', () => {
+		const { meal } = apiAddMeal(app.plan, { date: DAY, mealType: 'Almoço', recipe: SOPA, redomPortions: 2 }, null, ORIGIN);
+		const leftoversDate = () => day('2026-11-01', '2026-12-31').find((m) => m.leftovers)!.date;
+		expect(leftoversDate()).toBe(DAY);
+
+		const moved = apiMoveMeal(app.plan, { id: meal!.id, date: NEXT_DAY, mealType: 'jantar' }, 'Voice', ORIGIN);
+		expect(moved.meal).toMatchObject({ id: meal!.id, date: NEXT_DAY, mealType: 'Jantar', title: 'Sopa de legumes' });
+		// The leftovers are placed again after the meal: the next day's first free slot.
+		expect(leftoversDate()).toBe('2026-12-02');
+
+		// Without "mealType" the meal has none.
+		expect(apiMoveMeal(app.plan, { id: meal!.id, date: DAY }, null, ORIGIN).meal).toMatchObject({ date: DAY, mealType: null });
+	});
+
+	it('refuses a bad move', () => {
+		expect(refusal(() => apiMoveMeal(app.plan, { id: 999, date: DAY }, null, ORIGIN))).toEqual({
+			status: 404,
+			message: 'No meal in the plan has this id.'
+		});
+		const { meal } = apiAddMeal(app.plan, { date: DAY, label: 'Pizza' }, null, ORIGIN);
+		expect(refusal(() => apiMoveMeal(app.plan, { id: 'x', date: DAY }, null, ORIGIN)).status).toBe(400);
+		expect(refusal(() => apiMoveMeal(app.plan, { id: meal!.id }, null, ORIGIN)).status).toBe(400);
+		expect(refusal(() => apiMoveMeal(app.plan, { id: meal!.id, date: DAY, mealType: 'Brunch' }, null, ORIGIN)).status).toBe(400);
+		expect(day(DAY)).toHaveLength(1);
+	});
+
+	it('removes a meal with its leftovers and its rows on the shopping list', () => {
+		const { meal } = apiAddMeal(app.plan, { date: DAY, mealType: 'Almoço', recipe: SOPA, redomPortions: 2 }, null, ORIGIN);
+		app.plan.apply({ op: 'addToList', from: DAY, to: DAY }, null);
+		expect(app.grocery.list().items.length).toBeGreaterThan(0);
+		expect(day(DAY, NEXT_DAY)).toHaveLength(2);
+
+		const answer = apiRemoveMeal(app.plan, { id: meal!.id }, null);
+		expect(answer).toEqual({ removed: { id: meal!.id, title: 'Sopa de legumes', date: DAY } });
+		expect(day(DAY, NEXT_DAY)).toEqual([]);
+		expect(app.grocery.list().items).toEqual([]);
+	});
+
+	it('refuses to remove an unknown meal', () => {
+		expect(refusal(() => apiRemoveMeal(app.plan, { id: 999 }, null))).toEqual({ status: 404, message: 'No meal in the plan has this id.' });
+		expect(refusal(() => apiRemoveMeal(app.plan, {}, null)).status).toBe(400);
 	});
 });
 

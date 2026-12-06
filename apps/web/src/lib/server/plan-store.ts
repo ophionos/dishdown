@@ -309,6 +309,12 @@ export class PlanStore {
 		return row;
 	}
 
+	/** One entry (dated or in the queue) by id, or null. For the API (#125). */
+	entryView(id: number): PlanEntryView | null {
+		const row = this.stmt('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
+		return row ? this.entryViews([row])[0]! : null;
+	}
+
 	/** True when a meal type with this id exists. */
 	hasMealType(id: number): boolean {
 		return this.stmt('SELECT 1 FROM meal_type WHERE id = ?').get(id) !== undefined;
@@ -420,11 +426,14 @@ export class PlanStore {
 	/**
 	 * Applies one operation. Throws PlanOpError for a request it refuses.
 	 * Returns the meals that `addToList` left out because their note is missing
-	 * (empty for every other operation).
+	 * (empty for every other operation), and the id of the entry that an
+	 * applied `addEntry` inserted (null for every other operation, and for an
+	 * `addEntry` that a request id replay skipped).
 	 */
-	apply(op: PlanOp, userId: string | null): PlanSkippedMeal[] {
+	apply(op: PlanOp, userId: string | null): { skipped: PlanSkippedMeal[]; entryId: number | null } {
 		const now = new Date().toISOString();
 		let listChanged = false;
+		let entryId: number | null = null;
 		const skipped: PlanSkippedMeal[] = [];
 		transaction(this.db, () => {
 			switch (op.op) {
@@ -440,11 +449,12 @@ export class PlanStore {
 						path = recipe.path;
 						title = recipe.title;
 					}
-					this.stmt(
+					const inserted = this.stmt(
 							`INSERT INTO plan_entry (date, meal_type_id, recipe_path, recipe_title, label, scale, position, created_at, created_by)
 							 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 						)
 						.run(op.date, op.mealTypeId, path, title, op.label, op.scale, this.nextPosition(op.date, op.mealTypeId), now, userId);
+					entryId = Number(inserted.lastInsertRowid);
 					break;
 				}
 				case 'moveEntry': {
@@ -600,7 +610,7 @@ export class PlanStore {
 		});
 		this.notifyChanged();
 		if (listChanged) this.grocery.notifyChanged();
-		return skipped;
+		return { skipped, entryId };
 	}
 }
 
