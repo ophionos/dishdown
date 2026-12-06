@@ -198,7 +198,9 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	const display = new DisplaySettings(db);
 	const relinker = new RecipeRelinker(db, index, (moves) => {
 		for (const m of moves) log.info(`Followed a rename outside Dishdown: ${m.from} -> ${m.to}.`);
-		grocery.notifyChanged(); // the plan store listens to the list too
+		// Also after an outside edit of a planned or listed note (#173): titles and slugs
+		// come from the index. The plan store listens to the list too.
+		grocery.notifyChanged();
 	});
 	relinker.run();
 	const stopRelink = index.onSynced((result) => relinker.run(result));

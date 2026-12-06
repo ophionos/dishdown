@@ -23,7 +23,12 @@ export class RecipeRelinker {
 	constructor(
 		private readonly db: DatabaseSync,
 		private readonly index: RecipeIndex,
-		private readonly onRelinked: (moves: Relinked[]) => void
+		/**
+		 * Called after a run that followed a rename, or whose sync added, changed or removed
+		 * a note that is referred to (#173): its title or slug on open pages may be old.
+		 * `moves` is empty when nothing was followed.
+		 */
+		private readonly onReferencesChanged: (moves: Relinked[]) => void
 	) {}
 
 	private referencedPaths(): Set<string> {
@@ -40,8 +45,10 @@ export class RecipeRelinker {
 	/** Saves the hashes, follows the renames it can prove, and answers what moved. */
 	run(sync?: SyncResult): Relinked[] {
 		const moves: Relinked[] = [];
+		let touched = false;
 		transaction(this.db, () => {
 			const referenced = this.referencedPaths();
+			if (sync) touched = [...sync.added, ...sync.changed, ...sync.removed].some((p) => referenced.has(p));
 			const saved = new Map(
 				(this.db.prepare('SELECT path, hash FROM recipe_ref').all() as unknown as { path: string; hash: string }[]).map((r) => [r.path, r.hash])
 			);
@@ -85,7 +92,7 @@ export class RecipeRelinker {
 			// back under a new name in a later sync.
 			for (const path of saved.keys()) if (!referenced.has(path)) remove.run(path);
 		});
-		if (moves.length > 0) this.onRelinked(moves);
+		if (moves.length > 0 || touched) this.onReferencesChanged(moves);
 		return moves;
 	}
 }

@@ -111,7 +111,8 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   first (share and the kind's feature on, else 404). A plan link's recipes come from
   `weekRecipePaths` (this week by the server's date), given to `ShareStore` in app-state.
 - **Relinker** (`recipe-relink.ts`): `recipe_ref` holds (path, SHA-256) for every note the
-  plan, the list or a share refers to. `index.onSynced` runs it after each sync.
+  plan, the list or a share refers to. `index.onSynced` runs it after each sync. It also
+  notifies the list (and so the plan) when a sync touched a referred note (#173).
 - **Cook photos**: a photo file that an edit or delete leaves without an entry is deleted,
   unless another note refers to it. Only names that match `PHOTO_PATH` are deleted.
 - **Uploads**: `POST /api/photos` and `POST /api/images` take the raw body (not a form),
