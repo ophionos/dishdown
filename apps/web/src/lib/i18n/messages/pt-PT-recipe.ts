@@ -114,6 +114,22 @@ const area: typeof en = {
 		address: 'Endereço da ligação de partilha',
 		noLinksAll: 'Não há ligações de partilha ativas.',
 		noLinksRecipe: 'Não há ligações ativas para esta receita.',
+		noLinksList: 'Não há ligações ativas para a lista de compras.',
+		noLinksPlan: 'Não há ligações ativas para o plano de refeições.',
+		listTitle: 'Partilhar a lista de compras',
+		listIntro:
+			'Quem tiver a ligação vê a lista de compras à medida que muda e pode marcar e desmarcar artigos. Não pode adicionar, alterar nem remover artigos. Uma marcação mostra o nome que der à ligação, até a ligação expirar ou ser revogada.',
+		planTitle: 'Partilhar o plano desta semana',
+		planIntro:
+			'Quem tiver a ligação vê as refeições desta semana, de segunda a domingo, e pode abrir as receitas dessas refeições. A ligação acompanha a semana atual até expirar ou ser revogada.',
+		shopField: 'Loja',
+		allShops: 'Todas as lojas',
+		labelField: 'Nome (opcional)',
+		labelHelp: 'Mostrado como quem marcou os artigos',
+		linkList: 'Lista de compras',
+		linkListShop: (shop: string) => `Lista de compras: ${shop}`,
+		linkPlan: 'Plano de refeições: esta semana',
+		linkLabel: (label: string) => `Nome: ${label}`,
 		gone: '(já não está na pasta de receitas)',
 		offline: 'Sem ligação. As ligações de partilha precisam de ligação.',
 		expiryChoices: { '1d': '1 dia', '7d': '7 dias', '30d': '30 dias', never: 'Nunca expira' },
@@ -125,6 +141,24 @@ const area: typeof en = {
 		expiresInHours: (lang: Language, n: number) =>
 			`Expira em ${n} ${plural(lang, n, { one: 'hora', other: 'horas' })}`,
 		expiresInDays: (lang: Language, n: number) => `Expira em ${n} ${plural(lang, n, { one: 'dia', other: 'dias' })}`
+	},
+	/** As páginas públicas das ligações da lista e do plano (#140). */
+	sharedPage: {
+		listTitle: 'Lista de compras',
+		listShopTitle: (shop: string) => `Lista de compras: ${shop}`,
+		listEmpty: 'Não há nada para comprar.',
+		listLeft: (n: number) => `${n} por comprar`,
+		listLive: 'Em direto',
+		listConnecting: 'A ligar…',
+		listOffline: 'Sem ligação',
+		listItems: 'Artigos',
+		planTitle: 'Esta semana',
+		planWeek: (from: string, to: string) => `${from} a ${to}`,
+		planNothing: 'Nada planeado',
+		planOther: 'Outras',
+		planNotAtHome: 'Fora de casa',
+		planLeftovers: 'Sobras',
+		backToWeek: 'Voltar à semana'
 	}
 };
 

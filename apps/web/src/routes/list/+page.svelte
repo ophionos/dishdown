@@ -48,6 +48,7 @@
 	import ListArrange from '#lib/components/ListArrange.svelte';
 	import ListGroup from '#lib/components/ListGroup.svelte';
 	import ListPantry from '#lib/components/ListPantry.svelte';
+	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import ListRecipes from '#lib/components/ListRecipes.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import type { PageProps } from './$types';
@@ -402,6 +403,7 @@
 		</div>
 		{#if list.items.length > 0}
 			<div class="head-actions">
+				{#if data.features.share && can.change}<ShareLinks kind="list" links={data.shares} {shops} />{/if}
 				<button type="button" class="btn" onclick={copyList}>
 					<Icon name={copied ? 'check' : 'copy'} />
 					{copied ? t().list.copied : t().list.copy}

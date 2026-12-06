@@ -4,7 +4,9 @@
 		DEFAULT_SHARE_EXPIRY,
 		SHARE_EXPIRIES,
 		sharePath,
+		MAX_SHARE_LABEL,
 		type ShareExpiry,
+		type ShareKind,
 		type ShareLinkView,
 		type ShareOp
 	} from '#lib/share-types.ts';
@@ -16,9 +18,20 @@
 
 	/**
 	 * `slug` set: the recipe page (a Share button and a dialog with this recipe's
-	 * links). `slug` null: `/settings` (the list of every active link).
+	 * links). `kind` 'list' or 'plan' (#140): the list page or the plan page, a
+	 * dialog with the links of that kind (`shops`: the list's shops). `slug` null
+	 * and no `kind`: `/settings` (the list of every active link).
 	 */
-	let { links, slug }: { links: ShareLinkView[]; slug: string | null } = $props();
+	let {
+		links,
+		slug = null,
+		kind = null,
+		shops = []
+	}: { links: ShareLinkView[]; slug?: string | null; kind?: Exclude<ShareKind, 'recipe'> | null; shops?: string[] } = $props();
+
+	const dialogKind = $derived<ShareKind | null>(kind ?? (slug !== null ? 'recipe' : null));
+	let shop = $state('');
+	let label = $state('');
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let expiry = $state<ShareExpiry>(DEFAULT_SHARE_EXPIRY);
@@ -68,9 +81,14 @@
 	}
 
 	async function create(): Promise<void> {
-		if (slug === null) return;
+		if (dialogKind === null) return;
 		creating = true;
-		await run({ op: 'create', kind: 'recipe', slug, expiry, label: null });
+		const name = label.trim() === '' ? null : label.trim();
+		if (dialogKind === 'recipe') {
+			if (slug !== null) await run({ op: 'create', kind: 'recipe', slug, expiry, label: null });
+		} else if (dialogKind === 'list') {
+			if (await run({ op: 'create', kind: 'list', shop: shop === '' ? null : shop, expiry, label: name })) label = '';
+		} else if (await run({ op: 'create', kind: 'plan', expiry, label: name })) label = '';
 		creating = false;
 	}
 
@@ -108,7 +126,7 @@
 
 	async function shareVia(link: ShareLinkView): Promise<void> {
 		try {
-			await navigator.share({ title: link.recipeTitle ?? link.label ?? undefined, url: shareUrl(location.origin, link.token) });
+			await navigator.share({ title: link.recipeTitle ?? link.label ?? (link.kind === 'plan' ? t().share.linkPlan : t().share.linkList), url: shareUrl(location.origin, link.token) });
 		} catch {
 			// The reader closed the sheet (AbortError), or the browser refused: nothing to show.
 		}
@@ -122,19 +140,37 @@
 
 {#snippet list()}
 	{#if links.length === 0}
-		<p class="empty">{slug === null ? t().share.noLinksAll : t().share.noLinksRecipe}</p>
+		<p class="empty">
+			{dialogKind === null
+				? t().share.noLinksAll
+				: dialogKind === 'list'
+					? t().share.noLinksList
+					: dialogKind === 'plan'
+						? t().share.noLinksPlan
+						: t().share.noLinksRecipe}
+		</p>
 	{:else}
 		<ul class="links">
 			{#each links as link (link.token)}
 				<li class="link">
-					{#if slug === null}
+					{#if dialogKind === null}
 						<p class="recipe">
-							{#if link.recipeSlug}
+							{#if link.kind === 'list'}
+								{link.shop === null ? t().share.linkList : t().share.linkListShop(link.shop)}
+							{:else if link.kind === 'plan'}
+								{t().share.linkPlan}
+							{:else if link.recipeSlug}
 								<a href={`/recipes/${link.recipeSlug}`}>{link.recipeTitle}</a>
 							{:else}
 								{link.recipeTitle}
 								<span class="gone">{t().share.gone}</span>
 							{/if}
+							{#if link.label}<span class="gone">{t().share.linkLabel(link.label)}</span>{/if}
+						</p>
+					{:else if link.label || (link.kind === 'list' && link.shop !== null)}
+						<p class="recipe">
+							{#if link.kind === 'list' && link.shop !== null}{t().share.linkListShop(link.shop)}{/if}
+							{#if link.label}<span class="gone">{t().share.linkLabel(link.label)}</span>{/if}
 						</p>
 					{/if}
 					<div class="row">
@@ -177,7 +213,7 @@
 {/snippet}
 
 <div class="share" lang={currentLanguage()}>
-	{#if slug !== null}
+	{#if dialogKind !== null}
 		<button type="button" class="btn small" onclick={open}>
 			<Icon name="link" /> {t().share.share}
 		</button>
@@ -185,9 +221,11 @@
 		<dialog bind:this={dialog} aria-labelledby="share-title" onclose={() => (errorMessage = '')}>
 			<div class="body">
 				<header>
-					<h2 id="share-title">{t().share.title}</h2>
+					<h2 id="share-title">
+						{dialogKind === 'list' ? t().share.listTitle : dialogKind === 'plan' ? t().share.planTitle : t().share.title}
+					</h2>
 					<p class="sub">
-						{t().share.intro}
+						{dialogKind === 'list' ? t().share.listIntro : dialogKind === 'plan' ? t().share.planIntro : t().share.intro}
 					</p>
 				</header>
 
@@ -198,6 +236,24 @@
 						void create();
 					}}
 				>
+					{#if dialogKind === 'list' && shops.length > 0}
+						<label>
+							<span>{t().share.shopField}</span>
+							<select bind:value={shop} disabled={creating}>
+								<option value="">{t().share.allShops}</option>
+								{#each shops as s (s)}
+									<option value={s}>{s}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+					{#if dialogKind !== 'recipe'}
+						<label>
+							<span>{t().share.labelField}</span>
+							<input type="text" bind:value={label} maxlength={MAX_SHARE_LABEL} disabled={creating} aria-describedby="share-label-help" />
+							<small id="share-label-help" class="help">{t().share.labelHelp}</small>
+						</label>
+					{/if}
 					<label>
 						<span>{t().share.linkWorksFor}</span>
 						<select bind:value={expiry} disabled={creating}>
@@ -278,7 +334,13 @@
 		font-weight: 600;
 	}
 
+	.help {
+		color: var(--text-muted);
+		font-weight: 400;
+	}
+
 	select,
+	.create input,
 	.url {
 		min-height: var(--control-h-s);
 		padding-top: 0.3rem;
