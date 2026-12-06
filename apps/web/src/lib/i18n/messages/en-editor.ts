@@ -66,6 +66,7 @@ const area = {
 		updateLinks: 'Update links to it in other notes',
 		linksChecking: 'Looking for links…',
 		linksNone: 'No other note links to it.',
+		linksNoChange: 'No link will change.',
 		linksFound: (lines: number, notes: number) =>
 			`${lines} ${lines === 1 ? 'line' : 'lines'} in ${notes} ${notes === 1 ? 'note' : 'notes'} will change.`,
 		linksUnresolved: 'These links could also mean another note with the same name, so they stay as they are:',

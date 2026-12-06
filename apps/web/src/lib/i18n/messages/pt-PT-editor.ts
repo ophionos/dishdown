@@ -61,6 +61,7 @@ const area: typeof en = {
 		updateLinks: 'Atualizar as ligações para ela noutras notas',
 		linksChecking: 'A procurar ligações…',
 		linksNone: 'Nenhuma outra nota tem ligações para ela.',
+		linksNoChange: 'Nenhuma ligação vai mudar.',
 		linksFound: (lines: number, notes: number) =>
 			`Vão mudar ${lines} ${lines === 1 ? 'linha' : 'linhas'} em ${notes} ${notes === 1 ? 'nota' : 'notas'}.`,
 		linksUnresolved: 'Estas ligações podem referir-se também a outra nota com o mesmo nome, por isso ficam como estão:',
