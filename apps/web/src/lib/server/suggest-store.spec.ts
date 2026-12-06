@@ -297,6 +297,23 @@ describe('cook from the pantry (#131)', () => {
 		expect(factOf('vazia')).toEqual({ kind: 'pantry', covered: 0, counted: 2 });
 	});
 
+	it('computes the coverage again after the pantry or a recipe changes (#174)', async () => {
+		const factOf = (slug: string) =>
+			notes.app.suggest
+				.suggest(query({ modeId: BUILTIN_MODE_IDS.useWhatIHave }), fixed)
+				.results.find((r) => r.slug === slug)!
+				.facts.find((f) => f.kind === 'pantry');
+		expect(factOf('vazia')).toEqual({ kind: 'pantry', covered: 0, counted: 2 });
+
+		await writeFile(join(notes.dir, 'pantry.md'), '# Despensa\n\n- bacalhau\n');
+		await notes.app.pantry.reload();
+		expect(factOf('vazia')).toEqual({ kind: 'pantry', covered: 1, counted: 2 });
+
+		await writeFile(join(notes.dir, 'recipes', 'Vazia.md'), recipe('Vazia', ['- *300 g* bacalhau']));
+		await notes.app.index.sync();
+		expect(factOf('vazia')).toEqual({ kind: 'pantry', covered: 1, counted: 1 });
+	});
+
 	it('does not compute coverage for a mode without the pantry rule', () => {
 		const data = notes.app.suggest.suggest(query({ modeId: BUILTIN_MODE_IDS.findNew }), fixed);
 		expect(data.results.some((r) => r.facts.some((f) => f.kind === 'pantry'))).toBe(false);

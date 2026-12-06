@@ -4,19 +4,24 @@
  * off never deletes data.
  */
 import type { DatabaseSync } from 'node:sqlite';
+import { StatementCache } from './db.ts';
 import { FEATURES, allFeaturesOn, effectiveFeatures, parseFeaturesOff, type Feature, type FeatureFlags } from '#lib/feature-types.ts';
 
 export const SETTING_FEATURES_OFF = 'features.off';
 
 export class FeatureSettings {
+	private readonly statements: StatementCache;
+
 	constructor(
-		private readonly db: DatabaseSync,
+		db: DatabaseSync,
 		/** Called after `set` changed an effective feature (#171): open pages must reload. */
 		private readonly onEffectiveChanged: () => void = () => {}
-	) {}
+	) {
+		this.statements = new StatementCache(db);
+	}
 
 	private off(): Set<Feature> {
-		const row = this.db.prepare('SELECT value FROM app_setting WHERE key = ?').get(SETTING_FEATURES_OFF) as { value: string } | undefined;
+		const row = this.statements.prepare('SELECT value FROM app_setting WHERE key = ?').get(SETTING_FEATURES_OFF) as { value: string } | undefined;
 		return parseFeaturesOff(row?.value);
 	}
 
@@ -38,7 +43,7 @@ export class FeatureSettings {
 		if (on) off.delete(feature);
 		else off.add(feature);
 		const value = JSON.stringify(FEATURES.filter((f) => off.has(f)));
-		this.db
+		this.statements
 			.prepare('INSERT INTO app_setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
 			.run(SETTING_FEATURES_OFF, value);
 		const after = this.effective();
