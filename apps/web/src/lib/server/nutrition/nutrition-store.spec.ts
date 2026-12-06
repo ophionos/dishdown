@@ -298,6 +298,17 @@ describe('NutritionStore: density overrides (#130)', () => {
 		expect(s.densityOverrides()).toEqual(weights);
 	});
 
+	it('answers whether a reload changed the weights (#166)', async () => {
+		const s = store();
+		expect(await s.loadWeights()).toBe(false); // no file: still empty
+		await mkdir(nutritionDir, { recursive: true });
+		const weights = [{ key: 'farinha', unit: 'ml', grams: 0.5 }];
+		await writeFile(mappingPath(), JSON.stringify({ format: 1, foods: {}, weights }));
+		expect(await s.loadWeights()).toBe(true);
+		expect(s.densityOverrides()).toEqual(weights);
+		expect(await s.loadWeights()).toBe(false);
+	});
+
 	it('refreshes after a weight change and calls onWeightsChanged', async () => {
 		const changed = vi.fn();
 		const s = store({ onWeightsChanged: changed });
