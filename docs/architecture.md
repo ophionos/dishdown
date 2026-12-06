@@ -261,6 +261,14 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   word, any case, plain or URL-encoded) and no other note names (anywhere in its text,
   in `recipes/` or still in the trash). Files beside the notes in `recipes/` are never
   erased. A trash entry runs in the per-note queue under its own key.
+- **"Take from the pantry" rewrites amounts in place** (#132). Core `planPantryUse` pairs
+  the recipe's lines (from the index at the scale cooked, never from the client) with the
+  pantry lines of their name that have an amount and whose amount comes before the name;
+  `takeFromPantry` writes only those lines: the amount again in the line's own unit
+  (marker, emphasis, joiner and name kept), or the whole line removed at zero. The plan is
+  made again inside the write's turn, and a kept row whose line text differs is a
+  conflict. The undo keeps the text before and after in memory (30 s, lost on a restart)
+  and writes the text before only while the file is still the text after.
 - **A rename renames the title heading too** (#93). The page takes the title from the file
   name and hides the `# Title` heading that matches it. In the same turn as the move, the
   rename rewrites that heading's text (core `renameTitleHeading`): the first heading that

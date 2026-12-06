@@ -283,3 +283,82 @@ describe('watchPantry', () => {
 		}
 	});
 });
+
+describe('PantryStore: take from the pantry (#132)', () => {
+	const NOTE = '# Despensa\n\n- *1 kg* arroz\n- *500 g* farinha\n- Azeite\n';
+	const lines = [
+		{ key: ARROZ, name: 'arroz', unit: 'g', quantity: 300 },
+		{ key: ingredientKey('farinha', 'g'), name: 'farinha', unit: 'g', quantity: 500 }
+	];
+	const ARROZ_LINE = { index: 2, text: '- *1 kg* arroz' };
+	const FARINHA_LINE = { index: 3, text: '- *500 g* farinha' };
+	const both = [
+		{ key: ARROZ, line: ARROZ_LINE },
+		{ key: ingredientKey('farinha', 'g'), line: FARINHA_LINE }
+	];
+
+	function clocked(): { s: PantryStore; now: { t: number } } {
+		const now = { t: 1_000_000 };
+		const options = ingredientParserOptions({ ...DEFAULT_SETTINGS, recipeLocale: 'pt-PT' });
+		return { s: new PantryStore(dir, options, 'pt-PT', new NoteLocks(), () => now.t), now };
+	}
+
+	async function listOpCode(run: () => Promise<unknown>): Promise<string> {
+		try {
+			await run();
+		} catch (e) {
+			return (e as { code: string }).code;
+		}
+		throw new Error('not refused');
+	}
+
+	it('plans from the file, takes the kept rows in one write, and undoes it', async () => {
+		await writeFile(file, NOTE);
+		const { s } = clocked();
+		expect((await s.usePlan(lines, [])).map((r) => [r.line.index, r.take, r.left])).toEqual([
+			[2, 0.3, 0.7],
+			[3, 500, 0]
+		]);
+		const id = await s.take(lines, [], both);
+		expect(id).toEqual(expect.any(String));
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\n\n- *0,7 kg* arroz\n- Azeite\n');
+		expect(s.lines().map((l) => l.text)).toEqual(['- *0,7 kg* arroz', '- Azeite']);
+		await s.undoTake(id!);
+		expect(await readFile(file, 'utf8')).toBe(NOTE);
+		expect(await listOpCode(() => s.undoTake(id!))).toBe('undoExpired');
+	});
+
+	it('keeps CRLF line endings', async () => {
+		const crlf = NOTE.replace(/\n/g, '\r\n');
+		await writeFile(file, crlf);
+		const { s } = clocked();
+		await s.take(lines, [], [both[0]!]);
+		expect(await readFile(file, 'utf8')).toBe(crlf.replace('- *1 kg* arroz', '- *0,7 kg* arroz'));
+	});
+
+	it('writes nothing and answers no undo when no row is kept', async () => {
+		await writeFile(file, NOTE);
+		const { s } = clocked();
+		expect(await s.take(lines, [], [])).toBeNull();
+		expect(await readFile(file, 'utf8')).toBe(NOTE);
+	});
+
+	it('refuses a kept row whose line changed, and writes nothing', async () => {
+		await writeFile(file, NOTE.replace('*1 kg* arroz', '*2 kg* arroz'));
+		const { s } = clocked();
+		expect(await refusal(() => s.take(lines, [], both))).toBe('conflict');
+		expect(await readFile(file, 'utf8')).toBe(NOTE.replace('*1 kg* arroz', '*2 kg* arroz'));
+	});
+
+	it('refuses the undo when pantry.md changed since, and after its time', async () => {
+		await writeFile(file, NOTE);
+		const { s, now } = clocked();
+		const first = await s.take(lines, [], [both[0]!]);
+		await writeFile(file, '# Despensa\n\n- *0,7 kg* arroz\n- *500 g* farinha\n- Azeite\n- Sal\n');
+		expect(await listOpCode(() => s.undoTake(first!))).toBe('pantryUndoChanged');
+		const second = await s.take([lines[1]!], [], [{ key: both[1]!.key, line: FARINHA_LINE }]);
+		now.t += 31_000;
+		expect(await listOpCode(() => s.undoTake(second!))).toBe('undoExpired');
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\n\n- *0,7 kg* arroz\n- Azeite\n- Sal\n');
+	});
+});

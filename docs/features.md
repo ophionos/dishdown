@@ -289,6 +289,16 @@ The README has the short list. This page describes each part as it works today.
   - "Buy anyway" puts a covered item back in its aisle until it leaves the list.
   - Copy and the "to buy" count leave out covered items. Checking an item off does not
     change the pantry.
+  - "Mark as cooked" on a recipe page offers "Take from the pantry" (#132): the recipe's
+    ingredients at the scale on the page that match a pantry line with an amount, each
+    with the amount before and after, checked by default. "Take" writes the new amounts
+    in one change; a line that reaches zero is removed (it never becomes a line with no
+    amount, which means "we have it"). When the amount passes what one line holds, the
+    rest comes from the next line of that name. A line whose units do not convert shows
+    "units do not match" and stays as it is; so does a line that gives the amount after
+    the name (`- arroz 1 kg`), which is not offered. "Undo" in the message after it puts
+    the lines back, unless `pantry.md` changed in the meantime. Needs both the Pantry and
+    Cook history.
 - The built-in staples (salt, pepper, water, oil, "q.b." lines) start unselected in the "Add to
   list" dialog, with the badge "Staple". This is separate from the pantry.
 - Check-offs appear on other open devices at once (Server-Sent Events).

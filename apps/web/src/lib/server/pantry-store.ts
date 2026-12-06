@@ -13,7 +13,7 @@
  * exist yet, the temp file is `link`ed instead, so a create never overwrites a
  * pantry.md that appeared meanwhile.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -30,16 +30,27 @@ import {
 	nameOfKey,
 	parsePantry,
 	removePantryLine,
+	planPantryUse,
+	pantryUseEdits,
+	takeFromPantry,
+	type ContributionLine,
+	type DensityOverride,
 	type IngredientParserOptions,
-	type PantryLine
+	type PantryLine,
+	type PantryUseRow
 } from '@dishdown/core';
 import type { PantryChoice } from '#lib/grocery-types.ts';
-import type { PantryPageData, PantryPageOp } from '#lib/pantry-types.ts';
+import type { PantryPageData, PantryPageOp, PantryUsePick } from '#lib/pantry-types.ts';
+import { ListOpError } from './grocery-store.ts';
 import type { NoteLocks } from './note-locks.ts';
 import { readOrNull, writeDataNote } from './data-note.ts';
 import { consoleLogger, type Logger } from './recipe-index.ts';
 
 export const PANTRY_FILE = 'pantry.md';
+
+/** How long a take from the pantry (#132) can be undone. The page shows its button for 10 s; this allows a slow answer. */
+export const PANTRY_UNDO_TTL_MS = 30_000;
+const PANTRY_UNDO_MAX = 20;
 
 /** The title of a new pantry.md, by recipe locale. */
 const TITLES: Record<string, string> = { en: 'Pantry', 'pt-PT': 'Despensa' };
@@ -68,11 +79,16 @@ export class PantryStore {
 	/** Only the newest reload sets the cache: an older read can finish later. */
 	private reloadSeq = 0;
 
+	/** Takes from the pantry that can still be undone (#132), by id. Lost on a restart. */
+	private undos = new Map<string, { before: string; after: string; expiresAt: number }>();
+
 	constructor(
 		readonly dataDir: string,
 		private readonly parserOptions: IngredientParserOptions,
 		private readonly locale: string,
-		private readonly locks: NoteLocks
+		private readonly locks: NoteLocks,
+		/** The clock of the undo expiry, in ms; specs move it. */
+		private readonly clock: () => number = () => Date.now()
 	) {
 		this.path = join(dataDir, PANTRY_FILE);
 	}
@@ -195,6 +211,67 @@ export class PantryStore {
 				}
 			}
 		});
+	}
+
+	/**
+	 * What "Mark as cooked" can take (#132): `lines` are the recipe's lines at
+	 * the scale cooked, planned against the file as it is now (not the cache).
+	 */
+	async usePlan(lines: readonly ContributionLine[], overrides: readonly DensityOverride[]): Promise<PantryUseRow[]> {
+		const text = await readOrNull(this.path);
+		return text === null ? [] : planPantryUse(lines, parsePantry(text, this.parserOptions), overrides);
+	}
+
+	/**
+	 * Takes the rows the user kept (#132) in one write. The plan is made again
+	 * from the file read inside the turn; a kept row that is not in it, or
+	 * whose line text differs, is a conflict and nothing is written. Answers
+	 * the id of an undo, or null when nothing changed.
+	 */
+	async take(lines: readonly ContributionLine[], overrides: readonly DensityOverride[], kept: readonly PantryUsePick[]): Promise<string | null> {
+		let written: { before: string; after: string } | null = null;
+		await this.write((current) => {
+			written = null;
+			const rows = planPantryUse(lines, parsePantry(current, this.parserOptions), overrides);
+			const wanted = new Set<string>();
+			for (const pick of kept) {
+				const row = rows.find((r) => r.key === pick.key && r.line.index === pick.line.index && r.take !== null);
+				if (!row || row.line.text !== pick.line.text) throw new PantryWriteError('conflict', 'pantry.md changed since it was read.');
+				wanted.add(`${row.key}\n${row.line.index}`);
+			}
+			const next = takeFromPantry(current, pantryUseEdits(rows, (r) => wanted.has(`${r.key}\n${r.line.index}`)), this.parserOptions);
+			if (next === current) return null;
+			written = { before: current, after: next };
+			return next;
+		});
+		if (written === null) return null;
+		this.pruneUndos();
+		const id = randomBytes(9).toString('base64url');
+		this.undos.set(id, { ...(written as { before: string; after: string }), expiresAt: this.clock() + PANTRY_UNDO_TTL_MS });
+		while (this.undos.size > PANTRY_UNDO_MAX) this.undos.delete(this.undos.keys().next().value as string);
+		return id;
+	}
+
+	/**
+	 * Undoes a `take` (#132): puts the text before it back, only when pantry.md
+	 * is still the text it wrote. Throws ListOpError `undoExpired` (410) for an
+	 * unknown or old id, `pantryUndoChanged` (409) when the note changed since.
+	 */
+	async undoTake(id: string): Promise<void> {
+		const entry = this.undos.get(id);
+		this.undos.delete(id);
+		if (!entry || entry.expiresAt <= this.clock()) throw new ListOpError('undoExpired', 'It is too late to undo this.', 410);
+		let changed = false;
+		await this.write((current) => {
+			changed = current !== entry.after;
+			return changed ? null : entry.before;
+		});
+		if (changed) throw new ListOpError('pantryUndoChanged', 'pantry.md changed since; nothing was undone.', 409);
+	}
+
+	private pruneUndos(): void {
+		const now = this.clock();
+		for (const [id, e] of this.undos) if (e.expiresAt <= now) this.undos.delete(id);
 	}
 
 	/** Runs `step` on the current text in the per-note queue and writes its answer (`writeDataNote`). The cache is reloaded in every case. */

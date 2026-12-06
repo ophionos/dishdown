@@ -10,8 +10,11 @@
  * before the first such heading, or under a level 1 heading, have no group.
  */
 import { markFencedLines } from "../parser/code-fence";
-import type { IngredientParserOptions } from "../parser/ingredient-parse";
+import { parseIngredientLine, type IngredientParserOptions } from "../parser/ingredient-parse";
+import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
+import { ingredientJoiner, scaledAmountText } from "../recipe-export/rescale-ingredient-line";
 import { parsePantry, PantryWriteError } from "./pantry";
+import type { PantryAmountEdit } from "./pantry-use";
 
 /** A line of the note as the page read it: its 0-based index and its text without the line break. */
 export interface PantryLineRef {
@@ -157,6 +160,66 @@ export function setPantryItem(text: string, ref: PantryLineRef, item: string): s
 	const part = p.parts[ref.index]!;
 	p.parts[ref.index] = `${m[1]}${value}${part.slice(withoutBreak(part).length)}`;
 	return p.parts.join("");
+}
+
+/**
+ * #132: true when the amount of a pantry line can be rewritten in place: an
+ * `*amount*` in emphasis, or an amount before the name ("1 kg arroz"). An
+ * amount after the name ("arroz 1 kg") cannot, and the plan leaves it out.
+ */
+export function canSetPantryAmount(lineText: string, parsedName: string): boolean {
+	const m = LIST_ITEM_RE.exec(lineText);
+	return m !== null && splitItem(m[2]!, parsedName).amount !== null;
+}
+
+/**
+ * #132: takes amounts from pantry lines in one write (`pantryUseEdits`). A
+ * line whose new amount is 0 or less goes, with its line break: zero never
+ * becomes a line with no amount, which means "we have it". Any other line
+ * keeps its marker, name, emphasis and joiner ("2 latas de grão" → "1 lata de
+ * grão"); only the amount is written again, in the line's own unit and the
+ * locale's decimal mark. Every line is checked first (conflict, code block),
+ * so nothing is written when one fails.
+ */
+export function takeFromPantry(text: string, edits: readonly PantryAmountEdit[], options: IngredientParserOptions): string {
+	const p = read(text);
+	const seen = new Set<number>();
+	const next: { index: number; item: string | null }[] = [];
+	for (const e of edits) {
+		checkRef(p, e.line);
+		if (seen.has(e.line.index)) throw new PantryWriteError("invalid", "A pantry line is changed once in one write.");
+		seen.add(e.line.index);
+		const m = LIST_ITEM_RE.exec(e.line.text);
+		const parsed = parseIngredientLine(e.line.text, options);
+		if (!m || e.line.index < p.start || !parsed?.name || parsed.quantity === null || !(parsed.quantity > 0)) {
+			throw new PantryWriteError("invalid", "That line is not a pantry item with an amount.");
+		}
+		if (!(e.left > 0)) {
+			next.push({ index: e.line.index, item: null });
+			continue;
+		}
+		const content = m[2]!;
+		const { amount, name } = splitItem(content, parsed.name);
+		if (amount === null) throw new PantryWriteError("invalid", "The amount of that line cannot be found.");
+		const written = localiseDecimals(
+			scaledAmountText(parsed, e.left / parsed.quantity, { locale: options.locale }),
+			decimalSeparatorFor(options.locale),
+		);
+		if (EMPHASIS_AMOUNT_RE.test(content)) {
+			next.push({ index: e.line.index, item: `${m[1]}*${written}* ${name}` });
+			continue;
+		}
+		// Without emphasis the amount runs up to the name, so it holds the joiner ("2 latas de").
+		const joiner = ingredientJoiner(e.line.text, parsed, options);
+		const keepJoiner = joiner !== "" && amount.toLowerCase().endsWith(` ${joiner.toLowerCase()}`);
+		next.push({ index: e.line.index, item: `${m[1]}${written}${keepJoiner ? ` ${joiner}` : ""} ${name}` });
+	}
+	const parts = [...p.parts];
+	for (const { index, item } of next) {
+		const part = parts[index]!;
+		parts[index] = item === null ? "" : `${item}${part.slice(withoutBreak(part).length)}`;
+	}
+	return parts.join("");
 }
 
 /** Inserts the full line `line` after line `after` (-1: at the start of the body), keeping the line endings. */

@@ -87,6 +87,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   Shops (#138): `list()` adds `shops`, `aisleShops` and each item's `shop` (`ListItem`);
   `setShop` (and an API `add` with `shop`) writes a `grocery_shop` row through `writeShop`,
   pruned with the check-offs. The list page's filter is `dishdown.list.shop.v1`.
+  "Take from the pantry" (#132): `GET`/`POST /api/pantry/use` (`lib/server/pantry-use.ts`,
+  `PantryUseOp`), needs Pantry (path gate) and Cook history (route check).
+  `PantryStore.take` plans again inside the write's turn; `undoTake` keeps its own
+  in-memory undos (30 s) and refuses with `pantryUndoChanged` when the file changed.
 - **Trash** (`trash-store.ts`, #129): `/api/trash` lists, restores and erases notes in
   `trash/<stamp>/<path>`. An id is `<stamp>/<path>`; one that is not a Dishdown stamp and
   a valid recipe path is `trashEntryGone`. Restore goes through `RecipeStore.create`, so

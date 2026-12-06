@@ -1,0 +1,129 @@
+// Dishdown (#132): what "Mark as cooked" takes from pantry.md, and the write.
+import { describe, it, expect } from "vitest";
+import { planPantryUse, pantryUseEdits, type PantryUseRow } from "../../src/grocery/pantry-use";
+import { takeFromPantry } from "../../src/grocery/pantry-edit";
+import { parsePantry, PantryWriteError } from "../../src/grocery/pantry";
+import type { ContributionLine } from "../../src/grocery/grocery-list";
+import { ingredientKey } from "../../src/parser/ingredient-clean";
+import type { IngredientParserOptions } from "../../src/parser/ingredient-parse";
+
+const PT: IngredientParserOptions = { locale: "pt-PT" };
+const EN: IngredientParserOptions = { locale: "en" };
+
+const NOTE = [
+	"# Despensa",
+	"",
+	"## Armário",
+	"- Azeite",
+	"- *1 kg* arroz",
+	"- 2 latas de grão",
+	"- *500 g* farinha",
+	"- *1 kg* farinha",
+	"- açúcar 1 kg",
+	"",
+	"```",
+	"- *1 kg* sal",
+	"```",
+	"",
+].join("\n");
+
+function line(name: string, quantity: number | null, unit: string): ContributionLine {
+	return { key: ingredientKey(name, unit), name, unit, quantity };
+}
+
+function plan(text: string, lines: ContributionLine[], options = PT): PantryUseRow[] {
+	return planPantryUse(lines, parsePantry(text, options), []);
+}
+
+function take(text: string, lines: ContributionLine[], options = PT, kept: (r: PantryUseRow) => boolean = (r) => r.take !== null): string {
+	return takeFromPantry(text, pantryUseEdits(plan(text, lines, options), kept), options);
+}
+
+describe("planPantryUse", () => {
+	it("pairs an ingredient with the pantry line of its name that has an amount", () => {
+		const rows = plan(NOTE, [line("arroz", 300, "g"), line("azeite", 2, "c. sopa"), line("sal", 10, "g"), line("ovos", 2, "")]);
+		expect(rows).toEqual([
+			{
+				key: "arroz|g",
+				name: "arroz",
+				need: { quantity: 300, unit: "g" },
+				line: { index: 4, text: "- *1 kg* arroz" },
+				have: { quantity: 1, unit: "kg" },
+				take: 0.3,
+				left: 0.7,
+			},
+		]);
+	});
+
+	it("passes the rest to the next line of the name, in note order", () => {
+		const rows = plan(NOTE, [line("farinha", 700, "g")]);
+		expect(rows.map((r) => [r.line.index, r.take, r.left])).toEqual([
+			[6, 500, 0],
+			[7, 0.2, 0.8],
+		]);
+	});
+
+	it("does not take more than a line holds", () => {
+		const rows = plan(NOTE, [line("arroz", 1.5, "kg")]);
+		expect(rows.map((r) => [r.take, r.left])).toEqual([[1, 0]]);
+	});
+
+	it("marks units that do not convert, and takes nothing there", () => {
+		const rows = plan(NOTE, [line("grão", 400, "g")]);
+		expect(rows).toEqual([expect.objectContaining({ line: { index: 5, text: "- 2 latas de grão" }, take: null, left: null })]);
+	});
+
+	it("leaves out a line whose amount comes after the name, and a line in a code block", () => {
+		expect(plan(NOTE, [line("açúcar", 100, "g"), line("sal", 5, "g")])).toEqual([]);
+	});
+
+	it("takes two ingredients of one name from one line in turn", () => {
+		const rows = plan(NOTE, [line("arroz", 300, "g"), line("arroz", 0.5, "kg")]);
+		expect(rows.map((r) => r.left)).toEqual([0.7, 0.2]);
+		expect(pantryUseEdits(rows, () => true)).toEqual([{ line: { index: 4, text: "- *1 kg* arroz" }, left: 0.2 }]);
+		expect(pantryUseEdits(rows, (r) => r.need.unit === "kg")).toEqual([{ line: { index: 4, text: "- *1 kg* arroz" }, left: 0.5 }]);
+	});
+
+	it("converts a volume to a weight with the food's density", () => {
+		const rows = plan("- *1 kg* flour\n", [line("flour", 1, "cup")], EN);
+		expect(rows[0]!.take).toBeGreaterThan(0.1);
+		expect(rows[0]!.take).toBeLessThan(0.15);
+	});
+});
+
+describe("takeFromPantry", () => {
+	it("writes the new amount in the line's unit and decimal mark, and keeps everything else", () => {
+		const out = take(NOTE, [line("arroz", 300, "g")]);
+		expect(out).toBe(NOTE.replace("- *1 kg* arroz", "- *0,7 kg* arroz"));
+	});
+
+	it("removes a line that reaches zero, with its line break", () => {
+		const out = take(NOTE, [line("farinha", 700, "g")]);
+		expect(out).toBe(NOTE.replace("- *500 g* farinha\n", "").replace("- *1 kg* farinha", "- *0,8 kg* farinha"));
+	});
+
+	it("keeps the joiner and the unit's number of a line without emphasis", () => {
+		const out = take(NOTE, [line("grão", 1, "lata")]);
+		expect(out).toBe(NOTE.replace("- 2 latas de grão", "- 1 lata de grão"));
+	});
+
+	it("keeps CRLF line endings", () => {
+		const crlf = NOTE.replace(/\n/g, "\r\n");
+		const out = take(crlf, [line("farinha", 700, "g"), line("arroz", 300, "g")]);
+		expect(out).toBe(crlf.replace("- *500 g* farinha\r\n", "").replace("- *1 kg* farinha", "- *0,8 kg* farinha").replace("- *1 kg* arroz", "- *0,7 kg* arroz"));
+	});
+
+	it("writes nothing for unchecked rows", () => {
+		expect(take(NOTE, [line("arroz", 300, "g")], PT, () => false)).toBe(NOTE);
+	});
+
+	it("refuses a line that changed since it was read, and writes nothing", () => {
+		const rows = plan(NOTE, [line("arroz", 300, "g"), line("farinha", 100, "g")]);
+		const changed = NOTE.replace("- *500 g* farinha", "- *400 g* farinha");
+		expect(() => takeFromPantry(changed, pantryUseEdits(rows, () => true), PT)).toThrow(PantryWriteError);
+	});
+
+	it("writes a US amount as a scaled recipe line does, with a fraction", () => {
+		expect(take("- *2 lb* flour\n- 3 cups milk\n", [line("flour", 0.5, "lb"), line("milk", 1, "cup")], EN)).toBe("- *1 1/2 lb* flour\n- 2 cups milk\n");
+	});
+});
