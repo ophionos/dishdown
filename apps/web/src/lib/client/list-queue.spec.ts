@@ -8,6 +8,7 @@ import {
 	V2_QUEUE_STORAGE_KEY,
 	V3_QUEUE_STORAGE_KEY,
 	applyPending,
+	currentQueue,
 	enqueueAdd,
 	enqueueCheck,
 	enqueuePlanRange,
@@ -29,6 +30,7 @@ import {
 	type PendingRecipe,
 	type QueueStorage
 } from './list-queue.ts';
+import { enqueuePlanOp } from './plan-queue.ts';
 
 function item(key: string, checked = false): ListItem {
 	return { key, name: key, unit: '', quantity: 1, category: 'Outros', sources: [], checked, checkedBy: checked ? 'ana' : null, shop: null };
@@ -45,6 +47,37 @@ function memoryStorage(): QueueStorage & { data: Map<string, string> } {
 		removeItem: (k) => void data.delete(k)
 	};
 }
+
+describe('currentQueue (#186)', () => {
+	const range: PendingPlanRange = { kind: 'plan', id: 'a'.repeat(32), from: '2026-12-06', to: '2026-12-06' };
+
+	it('keeps a range stored since the page read the queue, when a plan change is queued', () => {
+		const storage = memoryStorage();
+		// The page read the queue at mount: empty.
+		const pageCopy: PendingOp[] = readQueue(storage);
+		// "Add to list" offline stores the range; the page's copy does not have it.
+		writeQueue(storage, enqueuePlanRange(readQueue(storage), range));
+		const op = { op: 'addEntry', date: '2026-12-06', mealTypeId: 2, slug: 'salada', label: null, scale: 1, requestId: 'b'.repeat(32) } as const;
+		// Before #186 the page queued from its copy and the range was gone.
+		expect(enqueuePlanOp(pageCopy, op)!.some((p) => 'kind' in p && p.kind === 'plan')).toBe(false);
+		writeQueue(storage, enqueuePlanOp(currentQueue(storage, pageCopy), op)!);
+		expect(readQueue(storage).map((p) => ('kind' in p ? p.kind : 'check'))).toEqual(['plan', 'planOp']);
+	});
+
+	it("answers the page's copy when there is no storage or it cannot be read", () => {
+		const copy: PendingOp[] = [range];
+		expect(currentQueue(null, copy)).toEqual(copy);
+		const broken: QueueStorage = {
+			getItem: () => {
+				throw new Error('blocked');
+			},
+			setItem: () => undefined,
+			removeItem: () => undefined
+		};
+		expect(currentQueue(broken, copy)).toEqual(copy);
+		expect(readQueue(broken)).toEqual([]);
+	});
+});
 
 describe('list-queue', () => {
 	it('keeps only the last check per key, in the order of the last change', () => {

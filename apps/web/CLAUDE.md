@@ -253,7 +253,9 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   pages send the queue and report what the server refused; the layout sends it on other
   pages (not `/s/`) on mount, on `online` and after each navigation. Every send runs in
   `exclusive()` (module chain plus Web Locks) and reads the queue from storage first, so
-  two senders never send one op twice (a resent removal would be refused as gone). While
+  two senders never send one op twice (a resent removal would be refused as gone).
+  A page changes the queue from `currentQueue(storage, pending)`, never from its own copy:
+  a write from an old copy dropped a queued range (#186). While
   the shopping list is off, its ops stay stored (`sendableOps`); plan and pantry ops are
   always sent and a `featureOff` 404 refuses them. Trap: `isCheck` and `isAdd` look at
   `kind` first, because new kinds also have `key` or `requestId` fields.
