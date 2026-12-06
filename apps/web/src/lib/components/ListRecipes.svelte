@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import type { ListOp, ListPlanSummary, ListRecipe } from '#lib/grocery-types.ts';
 	import { formatScaleLabel } from '#lib/client/scale.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 
 	/** Where the list's rows come from: the planned meals and the recipes added from a recipe page. */
@@ -39,7 +40,7 @@
 						)}{/if}</span
 				>
 			{/if}
-			<button type="button" class="link-btn" onclick={() => run({ op: 'removePlan' })}>{t().list.remove}</button>
+			{#if can.change}<button type="button" class="link-btn" onclick={() => run({ op: 'removePlan' })}>{t().list.remove}</button>{/if}
 		</p>
 	</section>
 {/if}
@@ -63,14 +64,16 @@
 					{/if}
 					{#if r.scale !== 1}<span class="muted">{formatScaleLabel(r.scale, currentLanguage())}</span>{/if}
 					<span class="muted">· {t().list.items(r.keys.length)}</span>
-					<button
-						type="button"
-						class="link-btn"
-						aria-label={t().list.removeRecipe(r.title)}
-						onclick={() => run({ op: 'removeRecipe', path: r.path })}
-					>
-						{t().list.remove}
-					</button>
+					{#if can.change}
+						<button
+							type="button"
+							class="link-btn"
+							aria-label={t().list.removeRecipe(r.title)}
+							onclick={() => run({ op: 'removeRecipe', path: r.path })}
+						>
+							{t().list.remove}
+						</button>
+					{/if}
 				</li>
 			{/each}
 		</ul>

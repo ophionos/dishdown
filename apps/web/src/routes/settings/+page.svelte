@@ -6,6 +6,7 @@
 	import { fieldType } from '#lib/client/mode-draft.ts';
 	import { modeName } from '#lib/client/mode-name.ts';
 	import ModeEditor from '#lib/components/ModeEditor.svelte';
+	import { can } from '#lib/client/role.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import FeedTokens from '#lib/components/FeedTokens.svelte';
@@ -177,6 +178,7 @@
 				</label>
 			{/each}
 		</fieldset>
+		{#if can.change}
 		<fieldset class="themes">
 			<legend>{t().settings.clock}</legend>
 			<p class="intro">{t().settings.clockIntro}</p>
@@ -188,8 +190,12 @@
 			{/each}
 			{#if clockErrorMessage}<p class="error" role="alert">{clockErrorMessage}</p>{/if}
 		</fieldset>
+		{/if}
 	</section>
 
+	{#if !can.change}
+		<p class="intro" role="status">{t().settings.readOnlyNote}</p>
+	{:else}
 	<section aria-labelledby="features-title">
 		<h2 id="features-title">{t().settings.features}</h2>
 		<p class="intro">{t().settings.featuresIntro}</p>
@@ -347,6 +353,7 @@
 		<p class="intro">{t().trash.intro}</p>
 		<TrashList entries={data.trash} />
 	</section>
+	{/if}
 </div>
 
 <style>

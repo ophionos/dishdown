@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { cardTime } from '#lib/client/card-time.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import {
@@ -122,7 +123,7 @@
 				{/if}
 			</p>
 		{/if}
-		<a class="btn new-link" href="/new"><Icon name="plus" /> {t().recipes.newRecipe}</a>
+		{#if can.change}<a class="btn new-link" href="/new"><Icon name="plus" /> {t().recipes.newRecipe}</a>{/if}
 	</div>
 
 	{#if data.recipes.length === 0}

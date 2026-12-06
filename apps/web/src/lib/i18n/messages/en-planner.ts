@@ -236,6 +236,7 @@ const area = {
 		addedByHandLower: 'added by hand',
 		removeItem: (name: string) => `Remove ${name}`,
 		removeFromList: 'Remove from the list',
+		emptyReadOnly: 'The list is empty.',
 		emptyHelpHtml: 'Add items above, or open a recipe and choose <strong>Add to list</strong>.',
 		browse: 'Browse recipes',
 		fromPlan: 'From the meal plan',

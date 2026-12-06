@@ -44,6 +44,7 @@
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import { UNDO_VISIBLE_MS, isRemoval, removedWhat, type Removed } from '#lib/client/list-undo.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import ListAddField from '#lib/components/ListAddField.svelte';
 	import ListAddedOffline from '#lib/components/ListAddedOffline.svelte';
@@ -438,7 +439,7 @@
 		{/if}
 	</header>
 
-	<ListAddField frequent={data.frequent ?? []} locale={list.locale} onadd={addItem} />
+	{#if can.change}<ListAddField frequent={data.frequent ?? []} locale={list.locale} onadd={addItem} />{/if}
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
@@ -481,19 +482,21 @@
 				</button>
 			</div>
 			<div class="bulk">
-				{#if checkedCount > 0}
-					<button type="button" class="link-btn" onclick={removeChecked}>{t().list.removeChecked}</button>
-					{#if data.features.pantry && checkedNotInPantry}
-						<button type="button" class="link-btn" onclick={addCheckedToPantry}>{t().list.addCheckedToPantry}</button>
+				{#if can.change}
+					{#if checkedCount > 0}
+						<button type="button" class="link-btn" onclick={removeChecked}>{t().list.removeChecked}</button>
+						{#if data.features.pantry && checkedNotInPantry}
+							<button type="button" class="link-btn" onclick={addCheckedToPantry}>{t().list.addCheckedToPantry}</button>
+						{/if}
+						<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>{t().list.uncheckAll}</button>
 					{/if}
-					<button type="button" class="link-btn" onclick={() => run({ op: 'checkAll', checked: false })}>{t().list.uncheckAll}</button>
+					{#if grouping === 'category' && !arranging}
+						<button type="button" class="link-btn" onclick={() => (arranging = true)}>{t().list.arrangeAisles}</button>
+					{/if}
+					<button type="button" class="link-btn danger" onclick={clearAll} onblur={() => (confirmClear = false)}>
+						{confirmClear ? t().list.clearConfirm : t().list.clear}
+					</button>
 				{/if}
-				{#if grouping === 'category' && !arranging}
-					<button type="button" class="link-btn" onclick={() => (arranging = true)}>{t().list.arrangeAisles}</button>
-				{/if}
-				<button type="button" class="link-btn danger" onclick={clearAll} onblur={() => (confirmClear = false)}>
-					{confirmClear ? t().list.clearConfirm : t().list.clear}
-				</button>
 			</div>
 		</div>
 
@@ -542,7 +545,7 @@
 	{:else}
 		<div class="empty">
 			<Icon name="cart" />
-			<p>{@html t().list.emptyHelpHtml}</p>
+			{#if can.change}<p>{@html t().list.emptyHelpHtml}</p>{:else}<p>{t().list.emptyReadOnly}</p>{/if}
 			<a class="btn" href="/">{t().list.browse}</a>
 		</div>
 	{/if}

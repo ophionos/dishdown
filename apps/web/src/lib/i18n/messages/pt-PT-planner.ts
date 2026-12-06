@@ -226,6 +226,7 @@ const area: typeof en = {
 		addedByHandLower: 'adicionado à mão',
 		removeItem: (name: string) => `Remover ${name}`,
 		removeFromList: 'Remover da lista',
+		emptyReadOnly: 'A lista está vazia.',
 		emptyHelpHtml: 'Adicione artigos acima, ou abra uma receita e escolha <strong>Adicionar à lista</strong>.',
 		browse: 'Ver receitas',
 		fromPlan: 'Do plano de refeições',

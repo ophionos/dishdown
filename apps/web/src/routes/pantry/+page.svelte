@@ -31,6 +31,7 @@
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import type { PantryPageData, PantryPageOp } from '#lib/pantry-types.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
 	import type { PageProps } from './$types';
@@ -324,19 +325,21 @@
 				</span>
 			</p>
 		</div>
+		{#if can.change}
 		<div class="head-actions">
 			<button type="button" class="btn" aria-pressed={mdOpen} onclick={() => (mdOpen ? (mdOpen = false) : openMarkdown())}>
 				<Icon name="pencil" />
 				{mdOpen ? t().pantry.closeMarkdown : t().pantry.editMarkdown}
 			</button>
 		</div>
+		{/if}
 	</header>
 
 	{#if errorMessage}
 		<p class="error" role="alert">{errorMessage}</p>
 	{/if}
 
-	{#if mdOpen}
+	{#if mdOpen && can.change}
 		<section class="markdown">
 			{#if mdError}
 				<p class="error" role="alert">{mdError}</p>
@@ -371,7 +374,7 @@
 						</form>
 					{:else}
 						<h2>{titleOf(g)}</h2>
-						{#if g.heading && !filtering}
+						{#if g.heading && !filtering && can.change}
 							<button type="button" class="icon-btn small" aria-label={t().pantry.renameGroup(g.heading.title)} onclick={() => startRename(g)}>
 								<Icon name="pencil" />
 							</button>
@@ -407,6 +410,7 @@
 							{:else}
 								<span class="amount-text">{item.amount ?? ''}</span>
 								<span class="name">{item.name}</span>
+								{#if can.change}
 								<span class="actions">
 									<button type="button" class="icon-btn small" aria-label={t().pantry.editAmount(item.name)} onclick={() => startEdit(item)}>
 										<Icon name="pencil" />
@@ -433,12 +437,13 @@
 										<Icon name="trash" />
 									</button>
 								</span>
+								{/if}
 							{/if}
 						</li>
 					{/each}
 				</ul>
 
-				{#if !filtering}
+				{#if !filtering && can.change}
 					<form class="row add" onsubmit={(e) => addItem(g, gi, e)} aria-label={t().pantry.addTo(titleOf(g))}>
 						<input class="small amount" aria-label={t().pantry.amount} placeholder={t().pantry.amount} bind:value={addAmount[gi]} />
 						<input class="small grow" aria-label={t().pantry.name} placeholder={t().pantry.name} bind:value={addName[gi]} />
@@ -455,6 +460,7 @@
 			<p class="none">{t().pantry.noMatches}</p>
 		{/if}
 
+		{#if can.change}
 		<form class="row new-group" onsubmit={addGroup}>
 			<input class="small grow" aria-label={t().pantry.newGroup} placeholder={t().pantry.newGroup} bind:value={newGroup} />
 			<button type="submit" class="btn small" disabled={busy || !newGroup.trim()}>
@@ -462,6 +468,7 @@
 				{t().pantry.addGroup}
 			</button>
 		</form>
+		{/if}
 	{/if}
 </div>
 

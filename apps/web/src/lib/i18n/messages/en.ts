@@ -141,6 +141,7 @@ const en = {
 			`Timer done: ${timers.map((t) => `${t.recipeTitle}, ${t.label}`).join('; ')}`
 	},
 	settings: {
+		readOnlyNote: 'You are signed in as read-only. The household settings are hidden; the choices above are saved on this device only.',
 		title: 'Settings',
 		appearance: 'Appearance',
 		theme: 'Theme',

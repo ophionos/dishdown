@@ -4,6 +4,7 @@
 	import { formatNumber, formatScaleLabel } from '#lib/client/scale.ts';
 	import { entryTitle, formatMealMinutes, recipeHref } from '#lib/client/plan-view.ts';
 	import type { PlanDragAttach } from '#lib/client/plan-drag-dom.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import { isScaleInRange, MAX_SCALE, MIN_SCALE } from '#lib/scale-range.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -105,7 +106,7 @@
 </script>
 
 <!-- Getters, so a new entry object or busy value does not remake the attachment mid-drag. -->
-<li class="entry" class:leftovers={e.leftoversOf !== null} {@attach drag(() => e, () => busy)}>
+<li class="entry" class:leftovers={e.leftoversOf !== null} {@attach can.change ? drag(() => e, () => busy) : undefined}>
 	<div class="entry-main">
 		<span class="entry-title" lang={locale}>
 			{#if href}<a {href}>{entryTitle(e)}</a>{:else}{entryTitle(e)}{/if}
@@ -136,6 +137,7 @@
 				</span>
 			{/if}
 		</span>
+		{#if can.change}
 		<button
 			type="button"
 			class="icon-btn quick-remove"
@@ -157,6 +159,7 @@
 		>
 			{#if editing}<span class="arrow up"><Icon name="back" /></span>{:else}<Icon name="pencil" />{/if}
 		</button>
+		{/if}
 	</div>
 	{#if fit === 'too-long' && window?.kind === 'home'}
 		<p class="warn">
@@ -166,7 +169,7 @@
 		<p class="warn">{t().plan.nobodyHome}</p>
 	{/if}
 
-	{#if editing}
+	{#if editing && can.change}
 		<div class="editor" data-plan-editor>
 			{#if e.recipe && e.leftoversOf === null}
 				<div class="field-row">

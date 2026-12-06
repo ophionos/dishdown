@@ -7,6 +7,7 @@
 	import { checkedKey, readIdSet, writeIdSet } from '#lib/client/session-store.ts';
 	import { scaledLineParts } from '#lib/client/scale.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
+	import { can } from '#lib/client/role.svelte.ts';
 	import AddToList from './AddToList.svelte';
 
 	/** The ingredients of a recipe page, with their checkboxes (sessionStorage). */
@@ -59,7 +60,7 @@
 			<button type="button" class="link-btn" lang={currentLanguage()} onclick={clearChecks}>{t().recipe.uncheckAll}</button>
 		{/if}
 	</div>
-	{#if !shared && page.data.features.list}
+	{#if !shared && page.data.features.list && can.change}
 		<div class="list-action" lang={currentLanguage()}>
 			<AddToList {recipe} {scale} {onList} {densities} />
 		</div>
