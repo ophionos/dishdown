@@ -13,7 +13,7 @@ import { markFencedLines } from "../parser/code-fence";
 import { parseIngredientLine, type IngredientParserOptions } from "../parser/ingredient-parse";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
 import { ingredientJoiner, scaledAmountText } from "../recipe-export/rescale-ingredient-line";
-import { parsePantry, PantryWriteError } from "./pantry";
+import { findPantryLine, parsePantry, PantryWriteError } from "./pantry";
 import type { PantryAmountEdit } from "./pantry-use";
 
 /** A line of the note as the page read it: its 0-based index and its text without the line break. */
@@ -271,6 +271,20 @@ export function insertPantryItem(text: string, group: PantryLineRef | null, item
 	const p = read(text);
 	const { after, blankAfter } = placeIn(p, group);
 	return insertLine(p, after, `- ${value}`, eolOf(text), blankAfter);
+}
+
+/**
+ * The group heading `group` where it is now (#136): the same text at its
+ * index, else the nearest unfenced line with that text (`findPantryLine`), or
+ * null when no line has that text any more. A queued add then still lands in
+ * its group after an outside editor moved the heading; with the heading gone,
+ * it goes to the items without a group rather than being lost.
+ */
+export function findPantryGroup(text: string, group: PantryLineRef): PantryLineRef | null {
+	const at = findPantryLine(text, group.index, group.text);
+	if (at === -1) return null;
+	const p = read(text);
+	return isGroupHeading(p, at) ? { index: at, text: group.text } : null;
 }
 
 /** Moves list line `ref`, as written, to the end of another group (null: no group). */

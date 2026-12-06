@@ -4,7 +4,7 @@
 	import { browser } from '$app/env';
 	import { afterNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { flushQueue, readQueue, removeSent, sendPendingOp, singleFlight, writeQueue } from '#lib/client/list-queue.ts';
+	import { exclusive, flushQueue, readQueue, removeSent, sendPendingOp, sendableOps, singleFlight, writeQueue } from '#lib/client/list-queue.ts';
 	import { noteUser } from '#lib/client/user-change.ts';
 	import TimerTray from '#lib/components/TimerTray.svelte';
 	import { timerStore } from '#lib/client/timers.svelte.ts';
@@ -50,25 +50,28 @@
 	// The public page of a share link has no way into the app.
 	const shared = $derived(isSharePath(page.url.pathname));
 
-	// Offline adds from a recipe page or the plan page wait in the list queue
-	// (#135). The list page sends the queue itself; on every other page the
-	// layout sends it, so the adds reach the server without a visit to the list.
-	// noteUser above has already removed another user's queue. A refused entry
-	// is dropped here without a message (the list page shows one).
-	const flushStoredQueue = singleFlight(async () => {
-		const path = location.pathname;
-		// The queue stays stored while the shopping list is turned off (#124).
-		if (path === '/list' || isSharePath(path) || !data.features.list) return;
-		const store = safeLocalStorage();
-		const queue = readQueue(store);
-		if (queue.length === 0) return;
-		const result = await flushQueue(queue, (op) => sendPendingOp(op));
-		if (result.done.length === 0) return;
-		// Read again: a page may have queued more during the flush.
-		writeQueue(store, removeSent(readQueue(store), result.done));
-		// A recipe page shows "On the list" from the list data.
-		void invalidate('dishdown:list');
-	});
+	// Offline changes wait in the device's queue: adds from a recipe page or the
+	// plan page (#135), plan changes and pantry lines (#136). The list, plan and
+	// pantry pages send the queue themselves (and say what was refused); on every
+	// other page the layout sends it, so the changes reach the server without a
+	// visit there. noteUser above has already removed another user's queue. A
+	// refused entry is dropped here without a message.
+	const flushStoredQueue = singleFlight(() =>
+		exclusive(async () => {
+			const path = location.pathname;
+			if (path === '/list' || path === '/plan' || path === '/pantry' || isSharePath(path)) return;
+			const store = safeLocalStorage();
+			// The list's ops stay stored while the shopping list is turned off (#124).
+			const queue = sendableOps(readQueue(store), data.features);
+			if (queue.length === 0) return;
+			const result = await flushQueue(queue, (op) => sendPendingOp(op));
+			if (result.done.length === 0) return;
+			// Read again: a page may have queued more during the flush.
+			writeQueue(store, removeSent(readQueue(store), result.done));
+			// A recipe page shows "On the list" from the list data.
+			void invalidate('dishdown:list');
+		})
+	);
 
 	// After mount (stored state never loads during render), and when the connection returns.
 	$effect(() => {

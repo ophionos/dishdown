@@ -500,17 +500,64 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   or of each planned meal, so a resend adds nothing twice (#135). A late send uses the
   state of that moment: a range sends the meals planned at send time. The list page
   sends the queue; the layout also sends it on every other page (not `/s/`) on mount,
-  after each navigation and when the connection returns. No other change is queued: removals and pantry
-  changes need a connection. The queue is `dishdown.list.queue.v3`; v2 (check-offs and
-  typed items), else v1 (check-offs only), is read once and both are removed on write,
-  because a page of an older version would drop the kinds it does not know when it
-  writes the queue back. The editor pages are never cached.
+  after each navigation and when the connection returns. Plan changes and pantry lines are
+  queued too (#136, see "Offline"); list removals need a connection. The queue's storage
+  key changes with each new kind (see "Offline"): a page of an older version would drop
+  the kinds it does not know when it writes the queue back. The editor pages are never
+  cached.
 - **A service worker update waits.** The worker does not call `skipWaiting()` in
   `install`. The layout shows "A new version is ready" with a Reload button when a
   worker is waiting and the page has a controller. The button posts
   `{ type: 'skip-waiting' }`, and the page reloads on `controllerchange`. There is no
   silent update, so an edit or cook mode is not cut off (#98).
 - **Live updates use Server-Sent Events**, not WebSockets.
+
+## Offline
+
+Issue #136. What the device queues while it has no connection, and how a late send stays
+safe. The list's own kinds are in "Efficiency and offline".
+
+- **One queue, sent in order.** Check-offs, typed items, recipe adds, planned ranges,
+  plan changes and pantry lines are one queue, `dishdown.list.queue.v4`, sent in the
+  order they were made, so "Add days to list" sends the meals added offline before it.
+  v3, else v2, else v1, is read once when v4 is absent, and every older key is removed on
+  write. A change of user or role removes every version.
+- **Recipe edits stay online.** The edit form, "Edit as Markdown", New recipe, rename,
+  delete and cook history need a connection: a recipe is large, and Obsidian or a sync
+  tool can change it meanwhile. If a later issue queues them: on a conflict the server
+  keeps its version and saves the queued text as a copy (`Name (conflict <date>).md`);
+  nothing is lost and the user merges by hand.
+- **Plan changes that are queued:** a meal's add (`addEntry`, with its request id),
+  move, scale, removal and leftovers portions (`moveEntry`, `setScale`, `removeEntry`,
+  `setRedom`), a day's windows (`setWindow`, `setWindows`) and `copyWeek` (request id).
+  Each is a set or carries a request id, so a resend changes nothing twice. A change of a
+  meal added offline changes its queued add, and its removal drops the queued add; a
+  later change of the same meal and field replaces the earlier one. A meal that is gone
+  when the change arrives (`mealGone`) is refused and reported. Meal type changes
+  (add, rename, order, remove, default window, leftovers) stay online: the order moves
+  by one place, which a resend would repeat.
+- **Pantry changes are line-based**, because Obsidian can edit `pantry.md` meanwhile. The
+  pantry page's add appends its line and keeps a request id; the server claims it inside
+  the note's turn and skips an id it applied before (as typed items do, #112), and frees
+  it when the write fails. Its group heading is found by its text where it is now (core
+  `findPantryGroup`); when no heading has that text, the line goes to the items without a
+  group, so the add is never lost. A remove deletes the line only if the same text is
+  still in the file: at its index, else the nearest line with that text, never inside a
+  code block (core `removePantryLineByText`); otherwise it is a conflict, skipped and
+  reported. Online removes follow the same rule. Each write still follows "Writes to
+  notes": note lock, file read inside the turn, temp file and rename. The list's "Add to
+  pantry" is queued too (it skips a name that has a staple); amount changes, moves, groups,
+  the Markdown editor and the list's "Remove from pantry" need a connection.
+- **A refusal is reported, never retried.** An op the server read and refused (400, 404,
+  409, 422, and a 403 with the code `readOnlyUser`, #139) is dropped from the queue and the
+  page says which changes were not saved. A feature that is off (#124) answers a JSON 404
+  (`featureOff`), so its queued ops are refused that way. Any other failure (no answer, a
+  login page, 5xx) keeps the op for the next send.
+- **What the page shows meanwhile.** The plan and the pantry page show the server's data
+  (or the saved copy) with the queued changes applied on top, and mark what is not sent
+  yet, as the list does for its adds. The worker saves `/pantry` with the list and the
+  plan.
+- **Share pages queue nothing.** The layout skips `/s/` (#140).
 
 ## Deployment
 

@@ -24,10 +24,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	const body = await readJson(request);
 	const op = parsePantryPageOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
-	const { pantry, grocery } = await getApp();
+	const { pantry, grocery, requests } = await getApp();
 	let changed: boolean;
 	try {
-		changed = await pantry.applyPage(op);
+		changed = await pantry.applyPage(op, requests);
 	} catch (e) {
 		if (e instanceof PantryWriteError) {
 			const refusal =

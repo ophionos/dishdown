@@ -21,6 +21,7 @@
 		applyPending,
 		enqueueAdd,
 		enqueueCheck,
+		exclusive,
 		flushQueue,
 		isCheck,
 		isPlanRange,
@@ -36,6 +37,8 @@
 		writeQueue,
 		type PendingOp
 	} from '#lib/client/list-queue.ts';
+	import { enqueuePantryAdd, isPantryOpEntry, pendingPantryAdds, removePantryEntry } from '#lib/client/pantry-queue.ts';
+	import { isPlanOpEntry } from '#lib/client/plan-queue.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { newestOf } from '#lib/client/newest.ts';
 	import { retryKey, type RetryKey } from '#lib/client/retry-key.ts';
@@ -68,6 +71,7 @@
 	const queuedAdds = $derived(pendingAdds(pending));
 	const queuedRecipes = $derived(pendingRecipes(pending));
 	const queuedRanges = $derived(pendingPlanRanges(pending));
+	const queuedPantry = $derived(pendingPantryAdds(pending));
 	const queuedChecks = $derived(pendingChecks(pending).length);
 
 	let grouping = $state<ListGrouping>('category');
@@ -133,19 +137,31 @@
 
 	// Sends the queue. One flush at a time; a second call waits for the running
 	// one. Ops queued during a flush go in the next round.
-	const flush = singleFlight(async () => {
+	const flush = singleFlight(() =>
+		exclusive(async () => {
 		flushing = true;
 		try {
-			while (pending.length > 0) {
+			while (true) {
+				// Another page or tab may have sent some already.
+				const store = storage();
+				if (store) pending = readQueue(store);
+				if (pending.length === 0) break;
 				const seq = ++requestSeq;
 				const result = await flushQueue(pending, (p) => sendPendingOp(p));
 				if (result.list && seq === requestSeq) posted = result.list;
 				setPending(removeSent(pending, result.done));
-				// A planned range answers no list: load the list again.
-				if (result.done.some(isPlanRange)) void invalidate('dishdown:list');
-				const refusedAdds = result.refused.filter((p) => !isCheck(p)).length;
-				if (refusedAdds > 0) errorMessage = t().list.refusedAdd(refusedAdds);
-				else if (result.refused.length > 0) errorMessage = t().list.refusedCheck;
+				// A planned range or a plan change answers no list: load the list again.
+				if (result.done.some((p) => isPlanRange(p) || isPlanOpEntry(p) || isPantryOpEntry(p))) void invalidate('dishdown:list');
+				const refusedPlan = result.refused.filter(isPlanOpEntry).length;
+				const refusedPantry = result.refused.filter(isPantryOpEntry).length;
+				const refusedAdds = result.refused.filter((p) => !isCheck(p) && !isPlanOpEntry(p) && !isPantryOpEntry(p)).length;
+				const messages = [
+					refusedAdds > 0 ? t().list.refusedAdd(refusedAdds) : '',
+					refusedPlan > 0 ? t().plan.refusedChanges(refusedPlan) : '',
+					refusedPantry > 0 ? t().pantry.refusedChanges(refusedPantry) : '',
+					refusedAdds + refusedPlan + refusedPantry === 0 && result.refused.length > 0 ? t().list.refusedCheck : ''
+				].filter(Boolean);
+				if (messages.length > 0) errorMessage = messages.join(' ');
 				if (result.offline) {
 					reachable = false;
 					break;
@@ -156,7 +172,8 @@
 		} finally {
 			flushing = false;
 		}
-	});
+		})
+	);
 
 	// One request id per manual add, kept for its retries (#lib/request-id.ts).
 	const addKey = retryKey();
@@ -226,6 +243,8 @@
 		await flush();
 		// What a removal takes away, read before the answer replaces the list.
 		const removed = isRemoval(op) ? removedWhat(op, list) : null;
+		// "Add to pantry" waits on the device when the server does not answer (#136).
+		if (op.op === 'pantryAdd' && !reachable && queuePantryAdd(op.key)) return null;
 		const seq = ++requestSeq;
 		try {
 			const next = await postListOp(op);
@@ -238,6 +257,7 @@
 			if (e instanceof ListRequestError && e.status === 0) {
 				// No answer: the server may have applied it. A retry keeps the id.
 				reachable = false;
+				if (op.op === 'pantryAdd' && queuePantryAdd(op.key)) return null;
 				errorMessage = t().list.offlineAction;
 				return null;
 			}
@@ -246,6 +266,15 @@
 			await invalidate('dishdown:list');
 			return null;
 		}
+	}
+
+	/** Queues the list's "Add to pantry" of an item (#136); false when the item is not on the page. */
+	function queuePantryAdd(key: string): boolean {
+		const item = list.items.find((i) => i.key === key);
+		if (!item) return false;
+		setPending(enqueuePantryAdd(pending, key, item.name));
+		void flush();
+		return true;
 	}
 
 	/** "Remove from pantry". Several matching pantry.md lines: the answer lists them and the page asks. */
@@ -283,7 +312,7 @@
 
 	/** Remove in "Added offline": the id of a typed item, a recipe or a planned range. */
 	function cancelPending(id: string): void {
-		setPending(removePending(pending, id));
+		setPending(removePantryEntry(removePending(pending, id), id));
 	}
 
 	async function clearAll(): Promise<void> {
@@ -424,9 +453,10 @@
 		<p class="pending" role="status">{t().list.pending(queuedChecks)}</p>
 	{/if}
 
-	{#if queuedAdds.length > 0 || queuedRecipes.length > 0 || queuedRanges.length > 0}
+	{#if queuedAdds.length > 0 || queuedRecipes.length > 0 || queuedRanges.length > 0 || queuedPantry.length > 0}
 		<ListAddedOffline
 			adds={queuedAdds}
+			pantry={queuedPantry}
 			recipes={queuedRecipes}
 			ranges={queuedRanges}
 			locale={list.locale}

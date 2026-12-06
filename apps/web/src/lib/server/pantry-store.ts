@@ -29,7 +29,8 @@ import {
 	ingredientKey,
 	nameOfKey,
 	parsePantry,
-	removePantryLine,
+	findPantryGroup,
+	removePantryLineByText,
 	planPantryUse,
 	pantryUseEdits,
 	takeFromPantry,
@@ -44,6 +45,7 @@ import type { PantryPageData, PantryPageOp, PantryUsePick } from '#lib/pantry-ty
 import { ListOpError } from './grocery-store.ts';
 import type { NoteLocks } from './note-locks.ts';
 import { readOrNull, writeDataNote } from './data-note.ts';
+import type { RequestClaims } from './op-request.ts';
 import { consoleLogger, type Logger } from './recipe-index.ts';
 
 export const PANTRY_FILE = 'pantry.md';
@@ -151,20 +153,21 @@ export class PantryStore {
 	/**
 	 * Removes the line of the key's name. With several such lines and no
 	 * `line`, writes nothing and answers them as choices. `line` names one by
-	 * its index and its text as read; a different text there is a conflict.
+	 * its index and its text as read: the line with that text is removed, at
+	 * its index or the nearest one (#136); none with that text is a conflict.
 	 */
 	async remove(key: string, line?: PantryChoice): Promise<PantryRemoveResult> {
 		const name = nameOfKey(key);
 		let choices: PantryChoice[] | null = null;
 		const changed = await this.write((current) => {
-			if (line) return removePantryLine(current, line.index, line.text);
+			if (line) return removePantryLineByText(current, line.index, line.text);
 			const matches = parsePantry(current, this.parserOptions).filter((l) => nameOfLine(l) === name);
 			if (matches.length === 0) return null;
 			if (matches.length > 1) {
 				choices = matches.map((m) => ({ index: m.index, text: m.text }));
 				return null;
 			}
-			return removePantryLine(current, matches[0]!.index, matches[0]!.text);
+			return removePantryLineByText(current, matches[0]!.index, matches[0]!.text);
 		});
 		return { changed, choices };
 	}
@@ -185,32 +188,50 @@ export class PantryStore {
 	 * file read inside the turn. Throws PantryWriteError ("conflict" when the
 	 * named line, heading or whole-file version is not the one the page read).
 	 * True when the file changed.
+	 *
+	 * An add and a remove find their line by its text (#136), so a change
+	 * queued offline still applies after an outside edit moved lines. An add
+	 * with a `requestId` that was applied before changes nothing; the id is
+	 * claimed inside the note's turn and freed again when the write fails.
 	 */
-	applyPage(op: PantryPageOp): Promise<boolean> {
+	async applyPage(op: PantryPageOp, requests?: RequestClaims): Promise<boolean> {
 		const title = TITLES[this.locale] ?? TITLES.en!;
-		return this.write((current) => {
-			switch (op.op) {
-				case 'add':
-					return insertPantryItem(current, op.group, op.item, title);
-				case 'remove':
-					if (!LIST_ITEM_RE.test(op.line.text)) throw new PantryWriteError('invalid', 'That line is not a pantry item.');
-					return removePantryLine(current, op.line.index, op.line.text);
-				case 'set':
-					return setPantryItem(current, op.line, op.item);
-				case 'move':
-					return movePantryItem(current, op.line, op.group);
-				case 'addGroup':
-					return addPantryGroup(current, op.name, title);
-				case 'renameGroup':
-					return renamePantryGroup(current, op.group, op.name);
-				case 'markdown': {
-					if (sha256(current) !== op.base) throw new PantryWriteError('conflict', 'pantry.md changed since the page opened.');
-					// The editor works in LF; a CRLF note stays CRLF.
-					const lf = op.text.replace(/\r\n/g, '\n');
-					return current.includes('\r\n') ? lf.replace(/\n/g, '\r\n') : lf;
+		const id = op.op === 'add' && requests ? op.requestId : undefined;
+		let claimed = false;
+		try {
+			return await this.write((current) => {
+				switch (op.op) {
+					case 'add': {
+						if (id !== undefined) {
+							if (!requests!.claim(id)) return null;
+							claimed = true;
+						}
+						const group = op.group && findPantryGroup(current, op.group);
+						return insertPantryItem(current, group ?? null, op.item, title);
+					}
+					case 'remove':
+						if (!LIST_ITEM_RE.test(op.line.text)) throw new PantryWriteError('invalid', 'That line is not a pantry item.');
+						return removePantryLineByText(current, op.line.index, op.line.text);
+					case 'set':
+						return setPantryItem(current, op.line, op.item);
+					case 'move':
+						return movePantryItem(current, op.line, op.group);
+					case 'addGroup':
+						return addPantryGroup(current, op.name, title);
+					case 'renameGroup':
+						return renamePantryGroup(current, op.group, op.name);
+					case 'markdown': {
+						if (sha256(current) !== op.base) throw new PantryWriteError('conflict', 'pantry.md changed since the page opened.');
+						// The editor works in LF; a CRLF note stays CRLF.
+						const lf = op.text.replace(/\r\n/g, '\n');
+						return current.includes('\r\n') ? lf.replace(/\n/g, '\r\n') : lf;
+					}
 				}
-			}
-		});
+			});
+		} catch (e) {
+			if (claimed && id !== undefined) requests!.release(id);
+			throw e;
+		}
 	}
 
 	/**
