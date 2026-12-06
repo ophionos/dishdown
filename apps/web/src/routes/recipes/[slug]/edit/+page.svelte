@@ -243,7 +243,7 @@
 					{#if !preview}
 						{t().editor.linksChecking}
 					{:else if preview.lines === 0}
-						{t().editor.linksNone}
+						{preview.unresolved.length > 0 ? t().editor.linksNoChange : t().editor.linksNone}
 					{:else}
 						{t().editor.linksFound(preview.lines, preview.notes)}
 					{/if}
