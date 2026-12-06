@@ -33,6 +33,8 @@ export interface GalleryItemInput {
 	path: string;
 	title: string;
 	tags: string[];
+	/** Ingredient names for the search (#131). Absent means none. */
+	ingredients?: string[];
 	frontmatter: Record<string, unknown>;
 	/** File modification time, epoch ms. */
 	modified: number;
@@ -61,6 +63,7 @@ export function buildGalleryItem(
 		title: input.title,
 		folder: slash > 0 ? input.path.slice(0, slash) : "",
 		tags: input.tags,
+		ingredients: input.ingredients ?? [],
 		frontmatter: input.frontmatter,
 		meta: readRecipeMeta(input.frontmatter, settings),
 		rating: readRating(input.frontmatter, itemSettings.ratingProperty),

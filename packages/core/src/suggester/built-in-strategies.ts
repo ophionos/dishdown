@@ -6,12 +6,18 @@
  * in settings, they can edit the rule to match.
  */
 import type { SuggesterMode } from "./strategy-types";
+import { PANTRY_COVERAGE_FIELD } from "./pantry-coverage";
 
 export const BUILTIN_MODE_IDS = {
 	rediscover: "builtin-rediscover",
 	goTo: "builtin-go-to",
 	findNew: "builtin-find-new",
+	/** Dishdown (#131). Hidden when the Pantry feature is off. */
+	useWhatIHave: "builtin-use-what-i-have",
 };
+
+/** Built-in modes that need the Pantry feature (#131, #124). */
+export const PANTRY_MODE_IDS: readonly string[] = [BUILTIN_MODE_IDS.useWhatIHave];
 
 export const BUILTIN_MODES: SuggesterMode[] = [
 	{
@@ -55,6 +61,20 @@ export const BUILTIN_MODES: SuggesterMode[] = [
 			{ field: "favorite", direction: "favor-low" },
 			// Third: lowest cook count as a proxy for "recently added to the vault."
 			{ field: "cookedCount", direction: "favor-none" },
+		],
+	},
+	{
+		// Dishdown (#131): cook from what the pantry has.
+		id: BUILTIN_MODE_IDS.useWhatIHave,
+		name: "Use what I have",
+		isBuiltin: true,
+		isDefault: false,
+		filters: [],
+		rules: [
+			// First (highest weight): the share of the ingredients the pantry has.
+			{ field: PANTRY_COVERAGE_FIELD, direction: "favor-high" },
+			// Second: among equal coverage, the recipe not made for the longest time.
+			{ field: "lastMade", direction: "favor-low" },
 		],
 	},
 ];

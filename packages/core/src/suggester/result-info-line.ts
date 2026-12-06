@@ -12,6 +12,7 @@ import { daysSince } from "../utils/date-distance";
 import { formatMinutes } from "../parser/recipe-meta-read";
 import { findValue } from "../parser/frontmatter-lookup";
 import { getRecipeMetaAliases } from "../parser/recipe-meta-aliases";
+import { PANTRY_COVERAGE_FIELD, type PantryCoverage } from "./pantry-coverage";
 
 const MAX_RULE_TOKENS = 3;
 
@@ -27,6 +28,8 @@ export type InfoFact =
 	/** 0 when the count is missing or zero ("never cooked"). */
 	| { kind: "cookedCount"; count: number }
 	| { kind: "field"; field: string; value: string }
+	/** Dishdown (#131): pantry coverage, only when some line is counted. */
+	| { kind: "pantry"; covered: number; counted: number }
 	| { kind: "prepTime"; minutes: number }
 	| { kind: "cookTime"; minutes: number };
 
@@ -36,7 +39,12 @@ function ruleFact(
 	fm: Record<string, unknown>,
 	settings: RecipeBoxSettings,
 	now: Date,
+	pantry: PantryCoverage | null,
 ): InfoFact | null {
+	if (field === PANTRY_COVERAGE_FIELD) {
+		return pantry && pantry.counted > 0 ? { kind: "pantry", covered: pantry.covered, counted: pantry.counted } : null;
+	}
+
 	const lastMadeKey = settings.lastMadeProperty;
 	const aliases = getRecipeMetaAliases(settings);
 
@@ -73,10 +81,12 @@ export function buildInfoFacts(
 	mode: SuggesterMode,
 	settings: RecipeBoxSettings,
 	now: Date = new Date(),
+	/** The recipe's pantry coverage (#131), for a rule on PANTRY_COVERAGE_FIELD. */
+	pantry: PantryCoverage | null = null,
 ): InfoFact[] {
 	const facts: InfoFact[] = [];
 	for (const rule of mode.rules.slice(0, MAX_RULE_TOKENS)) {
-		const f = ruleFact(rule.field, fm, settings, now);
+		const f = ruleFact(rule.field, fm, settings, now, pantry);
 		if (f !== null) facts.push(f);
 	}
 	const aliases = getRecipeMetaAliases(settings);
@@ -101,6 +111,8 @@ export function englishInfoToken(fact: InfoFact): string {
 			return fact.count === 0 ? "Never cooked" : `Made ${fact.count}x`;
 		case "field":
 			return `${fact.field}: ${fact.value}`;
+		case "pantry":
+			return `${fact.covered}/${fact.counted} in the pantry`;
 		case "prepTime":
 			return `Prep ${formatMinutes(fact.minutes)}`;
 		case "cookTime":

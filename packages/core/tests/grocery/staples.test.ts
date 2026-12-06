@@ -32,7 +32,7 @@ describe("isStapleLine", () => {
 	});
 
 	it("leaves shopping alone in pt-PT", () => {
-		for (const text of ["1 cebola (picada)", "2 c. sopa de azeite", "Salsa", "1 l de água com gás", "Salsicha", "250 g de arroz carolino"]) {
+		for (const text of ["1 cebola (picada)", "Salsa", "1 l de água com gás", "Salsicha", "250 g de arroz carolino", "Azeitonas pretas"]) {
 			expect(isStapleLine(ptLine(text), "pt-PT"), text).toBe(false);
 		}
 	});
@@ -41,8 +41,17 @@ describe("isStapleLine", () => {
 		for (const text of ["Salt, to taste", "1 tsp salt", "Black pepper", "2 cups water", "Olive oil, as needed"]) {
 			expect(isStapleLine(enLine(text), "en"), text).toBe(true);
 		}
-		for (const text of ["2 onions", "1 tbsp olive oil", "Sparkling water"]) {
+		for (const text of ["2 onions", "Sparkling water", "Sesame oil"]) {
 			expect(isStapleLine(enLine(text), "en"), text).toBe(false);
+		}
+	});
+
+	it("finds oil with an amount (#131)", () => {
+		for (const text of ["2 c. sopa de azeite", "1 fio de azeite", "100 ml de óleo", "Azeite virgem extra"]) {
+			expect(isStapleLine(ptLine(text), "pt-PT"), text).toBe(true);
+		}
+		for (const text of ["1 tbsp olive oil", "2 tbsp vegetable oil", "Oil"]) {
+			expect(isStapleLine(enLine(text), "en"), text).toBe(true);
 		}
 	});
 

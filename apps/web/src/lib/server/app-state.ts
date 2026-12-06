@@ -171,7 +171,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		trashDir: recipeStore.trashRoot,
 		imagesDir: config.imagesDir
 	});
-	const suggest = new SuggestStore(db, settings, index, plan);
+	const suggest = new SuggestStore(db, settings, index, plan, pantry, config.locale, () => features.effective().pantry);
 	const shares = new ShareStore(db, index, config.locale, options.now);
 	const tokens = new AccessTokenStore(db, options.now);
 	const nutrition = new NutritionStore({

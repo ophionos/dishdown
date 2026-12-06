@@ -276,7 +276,8 @@ const area: typeof en = {
 			favorite: 'Favorita',
 			madeTimes: (n: number) => `Feita ${n} ${plural('pt-PT', n, { one: 'vez', other: 'vezes' })}`,
 			prep: (time: string) => `Preparação ${time}`,
-			cook: (time: string) => `Cozedura ${time}`
+			cook: (time: string) => `Cozedura ${time}`,
+			pantry: (covered: number, counted: number) => `${covered}/${counted} na despensa`
 		}
 	}
 };

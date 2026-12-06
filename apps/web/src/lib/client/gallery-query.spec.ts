@@ -11,6 +11,7 @@ function item(title: string, extra: Partial<GalleryItem> = {}): GalleryItem {
 		title,
 		folder: '',
 		tags: [],
+		ingredients: [],
 		frontmatter: {},
 		meta: { diet: [], allergens: [], times: { prep: null, cook: null, total: null }, favorite: false, cookedCount: 0, lastMade: null },
 		rating: 0,

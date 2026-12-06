@@ -10,6 +10,10 @@ The README has the short list. This page describes each part as it works today.
   placeholder. A list row shows the same data without the image: the favourite mark,
   the title, the time, the servings, the rating and up to three tags. The tags show
   only on wide screens; a phone shows only the title, the time and the servings.
+- The search finds titles, tags, folders and ingredient names, without case or accents.
+  Each word must match somewhere; `"..."` keeps words together. `ing:` limits a word to
+  the ingredients (`ing:grão`, `ing:"leite de coco"`). Recipes whose title has every
+  plain word come first.
 - A recipe page with ingredient groups, steps, notes, a servings scaler (`?scale=2`) and
   ingredient checkboxes. The scaler changes every amount in a line ("6 ovos + 2 gemas"
   becomes "12 ovos + 4 gemas" at ×2). On the shopping list such a line stays one item,
@@ -201,8 +205,13 @@ The README has the short list. This page describes each part as it works today.
   <title>"; "not at home" meals do not. A recipe meal links to its page. The address
   works without a login, in every auth mode, until it is revoked.
 - "Suggest" in a meal's add form ranks recipes with a suggester mode ("Find new
-  recipes", "Rediscover favorite recipes", "My Go-to recipes"), from the cook history and
-  the `favorite` field. Recipes longer than that meal's time window are left out.
+  recipes", "Rediscover favorite recipes", "My Go-to recipes", "Use what I have"), from
+  the cook history, the `favorite` field and the pantry. Recipes longer than that meal's
+  time window are left out.
+- "Pantry coverage" is a scoring rule for any mode: the share of a recipe's ingredient
+  lines that `pantry.md` has, by name, whatever the amount. Staples (salt, pepper, water,
+  oil) and "q.b." lines do not count. "Use what I have" ranks by it first, then by the
+  longest time since the recipe was made. A suggestion shows "3/4 in the pantry".
 - A meal's add field suggests recipe titles as you type, and matching ignores accents and
   case. While the text starts the first suggestion's title, that suggestion is
   highlighted and Enter takes it. The arrow keys move the highlight. Escape closes the
@@ -280,7 +289,7 @@ The README has the short list. This page describes each part as it works today.
   - "Buy anyway" puts a covered item back in its aisle until it leaves the list.
   - Copy and the "to buy" count leave out covered items. Checking an item off does not
     change the pantry.
-- The built-in staples (salt, pepper, water, "q.b." lines) start unselected in the "Add to
+- The built-in staples (salt, pepper, water, oil, "q.b." lines) start unselected in the "Add to
   list" dialog, with the badge "Staple". This is separate from the pantry.
 - Check-offs appear on other open devices at once (Server-Sent Events).
 - "Copy" puts the list on the clipboard as text.
@@ -348,7 +357,9 @@ The README has the short list. This page describes each part as it works today.
   is deleted: turn it on again and its data is back.
   - The Pantry needs the Shopping list, and Suggestions need the Meal plan. With the List
     off, the Pantry is off too; its checkbox is greyed out with the reason.
-  - With the Pantry off, the shopping list does not subtract what `pantry.md` holds.
+  - With the Pantry off, the shopping list does not subtract what `pantry.md` holds, and
+    Suggest hides "Use what I have" and the "Pantry coverage" rule. The ingredient
+    search stays.
   - With the Meal plan off, items already added from the plan stay on the list.
 
 ## Sign-in (optional)

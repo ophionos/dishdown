@@ -372,7 +372,9 @@ always on.
   its own setting and all its needs are on. Each own setting is kept, so turning the List
   on again restores the Pantry's.
 - **Off has no effect, not only no UI.** With the Pantry off, the list is not adjusted by
-  `pantry.md`. Rows already on the list from the plan stay when the Plan is off.
+  `pantry.md`, and Suggest (#131) scores without the pantry-coverage rule and leaves out
+  the modes in core's `PANTRY_MODE_IDS`; the editor does not see those rules, and a save
+  keeps them in the stored mode. Rows already on the list from the plan stay when the Plan is off.
 - **Off never deletes data.** `pantry.md`, the plan, the list, shares and tokens stay, and
   come back when the feature is on again.
 - **The worker drops a page that answers 404.** A saved copy of a page of a feature that is

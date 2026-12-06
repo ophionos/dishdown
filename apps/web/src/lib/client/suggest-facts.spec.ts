@@ -40,6 +40,12 @@ describe('factsLine', () => {
 		expect(factsLine(facts, en.suggest.facts, min)).toBe('Made yesterday');
 	});
 
+	it('phrases the pantry fact', () => {
+		const facts: InfoFact[] = [{ kind: 'pantry', covered: 3, counted: 5 }];
+		expect(factsLine(facts, pt.suggest.facts, min)).toBe('3/5 na despensa');
+		expect(factsLine(facts, en.suggest.facts, min)).toBe('3/5 in the pantry');
+	});
+
 	it('reads today and a future date as today, and keeps a generic field as written', () => {
 		expect(factsLine([{ kind: 'lastMade', days: 0 }], en.suggest.facts, min)).toBe('Made today');
 		expect(factsLine([{ kind: 'lastMade', days: -3 }], en.suggest.facts, min)).toBe('Made today');

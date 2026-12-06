@@ -289,7 +289,8 @@ const area = {
 			favorite: 'Favorite',
 			madeTimes: (n: number) => `Made ${n} ${plural('en', n, { one: 'time', other: 'times' })}`,
 			prep: (time: string) => `Prep ${time}`,
-			cook: (time: string) => `Cook ${time}`
+			cook: (time: string) => `Cook ${time}`,
+			pantry: (covered: number, counted: number) => `${covered}/${counted} in the pantry`
 		}
 	}
 };

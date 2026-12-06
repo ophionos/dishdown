@@ -54,8 +54,8 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
   the keys in "Outros" by name, with a ratchet. A low count is not correctness: review the
   per-category list when you change the table.
 - `staples.ts` (`isStapleLine`, `stapleKeys`): a built-in per-locale table (salt, pepper,
-  water, "q.b."); it throws for an unknown locale. Only the "Add to list" dialog uses it.
-  It is not the pantry.
+  water, oil, "q.b."); it throws for an unknown locale. The "Add to list" dialog and the
+  suggester's pantry coverage (#131) use it. It is not the pantry.
 - `pantry.ts` (#33): reads the household's `pantry.md` (`parsePantry`), matches it against
   list items (`applyPantry`, by the name part of the key; units convert with
   `convertQuantity`, and its required 4th argument is the household's gram weights),
@@ -143,6 +143,14 @@ Dates are `YYYY-MM-DD` strings with UTC arithmetic. Valid plan dates are years 1
   the plugin. The info tokens resolve aliases; the scores do not.
 - `buildInfoFacts` sends data (`InfoFact`); the web client phrases it. `buildInfoTokens`
   stays as the English text.
+- `pantry-coverage.ts` (#131): the pseudo-field `PANTRY_COVERAGE_FIELD` (`@pantry`)
+  scores `CandidateMeta.pantry` as covered / counted lines (staples left out, amounts
+  ignored, names matched as `applyPantry` does), as it is, never pool-normalised. A recipe
+  with nothing counted scores as missing. `withoutPantryRules` and `PANTRY_MODE_IDS` are
+  for the Pantry toggle.
+- `gallery/gallery-search.ts` (#131): the search terms (`ing:` prefix, quoted phrases),
+  `matchesSearch` (title, tags, folder, ingredients) and `rankBySearch` (title matches
+  first, stable).
 
 ## Importer
 
