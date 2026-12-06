@@ -1,12 +1,12 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BUILTIN_MODE_IDS } from '@dishdown/core';
+import { BUILTIN_MODES, BUILTIN_MODE_IDS, PANTRY_COVERAGE_FIELD } from '@dishdown/core';
 import { parseModeOp, parseSuggestQuery, type ModeOp, type SuggestQuery } from '#lib/suggest-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { SuggestError } from './suggest-store.ts';
-import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
+import { capturingLogger, EXAMPLES_DATA_DIR, startNotesApp } from './test-helpers.ts';
 
 let app: AppState;
 
@@ -36,9 +36,14 @@ function query(q: Partial<SuggestQuery> = {}): SuggestQuery {
 }
 
 describe('SuggestStore', () => {
-	it('seeds the three built-in modes, with Find new as the default', () => {
+	it('seeds the four built-in modes, with Find new as the default', () => {
 		const modes = app.suggest.modes();
-		expect(modes.map((m) => m.id)).toEqual([BUILTIN_MODE_IDS.rediscover, BUILTIN_MODE_IDS.goTo, BUILTIN_MODE_IDS.findNew]);
+		expect(modes.map((m) => m.id)).toEqual([
+			BUILTIN_MODE_IDS.rediscover,
+			BUILTIN_MODE_IDS.goTo,
+			BUILTIN_MODE_IDS.findNew,
+			BUILTIN_MODE_IDS.useWhatIHave
+		]);
 		expect(modes.filter((m) => m.isDefault).map((m) => m.id)).toEqual([BUILTIN_MODE_IDS.findNew]);
 		expect(modes.every((m) => m.rules.length > 0)).toBe(true);
 	});
@@ -69,7 +74,7 @@ describe('SuggestStore', () => {
 		expect(data.window).toBeNull();
 		expect(data.hiddenByWindow).toBe(0);
 		expect(data.results).toHaveLength(app.index.size);
-		expect(data.modes).toHaveLength(3);
+		expect(data.modes).toHaveLength(4);
 		// The example recipes have no history yet.
 		expect(data.results.every((r) => r.facts.some((f) => f.kind === 'lastMade' && f.days === null))).toBe(true);
 		const arroz = data.results.find((r) => r.slug === 'arroz-de-tomate-com-ovo')!;
@@ -181,7 +186,7 @@ describe('mode editor', () => {
 		// The new default is used when no mode is named.
 		expect(app.suggest.suggest(query(), fixed).modeId).toBe(id);
 		apply({ op: 'moveMode', id, offset: -1 });
-		expect(ids().indexOf(id)).toBe(2);
+		expect(ids().indexOf(id)).toBe(3);
 		apply({ op: 'moveMode', id: ids()[0]!, offset: -1 }); // already first: no change
 		apply({ op: 'deleteMode', id });
 		expect(ids()).not.toContain(id);
@@ -209,8 +214,9 @@ describe('mode editor', () => {
 		expect(field('favorite')?.type).toBe('boolean');
 		expect(field('cookedCount')?.type).toBe('number');
 		expect(field('totalTime')).toMatchObject({ type: 'number' });
+		expect(field(PANTRY_COVERAGE_FIELD)).toMatchObject({ type: 'number' });
 		expect(data.tags).toContain('Food');
-		expect(data.modes).toHaveLength(3);
+		expect(data.modes).toHaveLength(4);
 	});
 });
 
@@ -250,5 +256,188 @@ describe('parseModeOp', () => {
 		expect(parseModeOp({ op: 'createMode', name: '  ' })).toBeTypeOf('string');
 		expect(parseModeOp({ op: 'moveMode', id: 'm', offset: 2 })).toBeTypeOf('string');
 		expect(parseModeOp({ op: 'nope' })).toBeTypeOf('string');
+	});
+});
+
+describe('cook from the pantry (#131)', () => {
+	const recipe = (title: string, lines: string[]) =>
+		`---\ntags: [Food]\n---\n# ${title}\n\n---\n\n${lines.join('\n')}\n\n---\n\n1. Coza.\n`;
+	const NOTES = {
+		'Cheia.md': recipe('Cheia', ['- *200 g* grão-de-bico', '- *2* cebolas', '- sal']),
+		'Vazia.md': recipe('Vazia', ['- *300 g* bacalhau', '- *1* couve']),
+		'Metade.md': recipe('Metade', ['- *200 g* grão-de-bico', '- *1* couve'])
+	};
+	const PANTRY = '# Despensa\r\n\r\n- grão-de-bico\r\n- cebolas\r\n';
+	let notes: Awaited<ReturnType<typeof startNotesApp>>;
+
+	beforeEach(async () => {
+		notes = await startNotesApp(NOTES);
+		await writeFile(join(notes.dir, 'pantry.md'), PANTRY);
+		await notes.app.pantry.reload();
+	});
+	afterEach(() => notes.cleanup());
+
+	const status = (fn: () => unknown) => {
+		try {
+			fn();
+			return 0;
+		} catch (e) {
+			return e instanceof SuggestError ? e.status : -1;
+		}
+	};
+
+	it('ranks a recipe that the pantry covers above one it does not, and gives the pantry fact', () => {
+		const data = notes.app.suggest.suggest(query({ modeId: BUILTIN_MODE_IDS.useWhatIHave }), fixed);
+		const slugs = data.results.map((r) => r.slug);
+		expect(slugs.indexOf('cheia')).toBeLessThan(slugs.indexOf('metade'));
+		expect(slugs.indexOf('metade')).toBeLessThan(slugs.indexOf('vazia'));
+		const factOf = (slug: string) => data.results.find((r) => r.slug === slug)!.facts.find((f) => f.kind === 'pantry');
+		expect(factOf('cheia')).toEqual({ kind: 'pantry', covered: 2, counted: 2 });
+		expect(factOf('metade')).toEqual({ kind: 'pantry', covered: 1, counted: 2 });
+		expect(factOf('vazia')).toEqual({ kind: 'pantry', covered: 0, counted: 2 });
+	});
+
+	it('does not compute coverage for a mode without the pantry rule', () => {
+		const data = notes.app.suggest.suggest(query({ modeId: BUILTIN_MODE_IDS.findNew }), fixed);
+		expect(data.results.some((r) => r.facts.some((f) => f.kind === 'pantry'))).toBe(false);
+	});
+
+	describe('with the Pantry off', () => {
+		beforeEach(() => notes.app.features.set('pantry', false));
+
+		it('hides the pantry mode and answers modeUnknown for it', () => {
+			const data = notes.app.suggest.suggest(query(), fixed);
+			expect(data.modes.map((m) => m.id)).not.toContain(BUILTIN_MODE_IDS.useWhatIHave);
+			try {
+				notes.app.suggest.suggest(query({ modeId: BUILTIN_MODE_IDS.useWhatIHave }));
+				expect.unreachable();
+			} catch (e) {
+				expect(e).toBeInstanceOf(SuggestError);
+				expect((e as SuggestError).status).toBe(404);
+				expect((e as SuggestError).code).toBe('modeUnknown');
+			}
+		});
+
+		it('scores a user mode without its pantry rule and shows no pantry fact', () => {
+			const store = notes.app.suggest;
+			store.applyMode({ op: 'createMode', name: 'Mix' });
+			const id = store.modes().at(-1)!.id;
+			store.applyMode({
+				op: 'updateMode',
+				id,
+				name: 'Mix',
+				isDefault: false,
+				filters: [],
+				rules: [
+					{ field: PANTRY_COVERAGE_FIELD, direction: 'favor-high' },
+					{ field: 'lastMade', direction: 'favor-low' }
+				]
+			});
+			const off = store.suggest(query({ modeId: id }), fixed);
+			expect(off.results.some((r) => r.facts.some((f) => f.kind === 'pantry'))).toBe(false);
+			const only = store.suggest(query({ modeId: BUILTIN_MODE_IDS.rediscover }), fixed);
+			expect(only.results.length).toBe(off.results.length);
+			notes.app.features.set('pantry', true);
+			const on = store.suggest(query({ modeId: id }), fixed);
+			expect(on.results.every((r) => r.facts.some((f) => f.kind === 'pantry'))).toBe(true);
+		});
+
+		it('leaves out the pantry field, the pantry mode and the pantry rules from the editor data', () => {
+			const store = notes.app.suggest;
+			expect(store.modesData().fields.some((f) => f.key === PANTRY_COVERAGE_FIELD)).toBe(false);
+			expect(store.modesData().modes.map((m) => m.id)).not.toContain(BUILTIN_MODE_IDS.useWhatIHave);
+			store.applyMode({ op: 'createMode', name: 'Mix' });
+			const id = store.modes().at(-1)!.id;
+			store.applyMode({ op: 'updateMode', id, name: 'Mix', isDefault: false, filters: [], rules: [{ field: PANTRY_COVERAGE_FIELD, direction: 'favor-high' }] });
+			expect(store.modesData().modes.find((m) => m.id === id)!.rules).toEqual([]);
+			notes.app.features.set('pantry', true);
+			expect(store.modesData().fields.some((f) => f.key === PANTRY_COVERAGE_FIELD)).toBe(true);
+			expect(store.modesData().modes.find((m) => m.id === id)!.rules).toHaveLength(1);
+		});
+
+		it('keeps the stored pantry rule at its index when a mode is updated', () => {
+			const store = notes.app.suggest;
+			store.applyMode({ op: 'createMode', name: 'Mix' });
+			const id = store.modes().at(-1)!.id;
+			const pantryRule = { field: PANTRY_COVERAGE_FIELD, direction: 'favor-high' } as const;
+			notes.app.features.set('pantry', true);
+			store.applyMode({
+				op: 'updateMode',
+				id,
+				name: 'Mix',
+				isDefault: false,
+				filters: [],
+				rules: [{ field: 'lastMade', direction: 'favor-low' }, pantryRule, { field: 'cookedCount', direction: 'favor-low' }]
+			});
+			notes.app.features.set('pantry', false);
+			// The editor shows [lastMade, cookedCount]; the reader reverses them.
+			store.applyMode({
+				op: 'updateMode',
+				id,
+				name: 'Mix 2',
+				isDefault: false,
+				filters: [],
+				rules: [{ field: 'cookedCount', direction: 'favor-low' }, { field: 'lastMade', direction: 'favor-low' }]
+			});
+			const stored = store.modes().find((m) => m.id === id)!;
+			expect(stored.name).toBe('Mix 2');
+			expect(stored.rules.map((r) => r.field)).toEqual(['cookedCount', PANTRY_COVERAGE_FIELD, 'lastMade']);
+		});
+
+		it('answers modeUnknown for an edit of a hidden mode', () => {
+			const id = BUILTIN_MODE_IDS.useWhatIHave;
+			const store = notes.app.suggest;
+			expect(status(() => store.applyMode({ op: 'updateMode', id, name: 'x', isDefault: false, filters: [], rules: [] }))).toBe(404);
+			expect(status(() => store.applyMode({ op: 'moveMode', id, offset: -1 }))).toBe(404);
+			expect(status(() => store.applyMode({ op: 'resetMode', id }))).toBe(404);
+			expect(status(() => store.applyMode({ op: 'deleteMode', id }))).toBe(404);
+		});
+
+		it('moves a mode within the visible order and keeps the hidden mode in its place', () => {
+			const store = notes.app.suggest;
+			store.applyMode({ op: 'createMode', name: 'Mix' });
+			const mix = store.modes().at(-1)!.id;
+			// Full order: rediscover, go-to, find-new, use-what-i-have, mix. Visible: without use-what-i-have.
+			store.applyMode({ op: 'moveMode', id: mix, offset: -1 });
+			expect(store.modes().map((m) => m.id)).toEqual([
+				BUILTIN_MODE_IDS.rediscover,
+				BUILTIN_MODE_IDS.goTo,
+				mix,
+				BUILTIN_MODE_IDS.useWhatIHave,
+				BUILTIN_MODE_IDS.findNew
+			]);
+		});
+	});
+});
+
+describe('seeding of the built-in modes', () => {
+	it('adds a mode that ships later at the end, keeps a changed name, and adds nothing twice', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'dishdown-seed-'));
+		const file = join(dir, 'dishdown.db');
+		try {
+			app.close();
+			app = await start(file);
+			app.close();
+			// Make the database look as the first version left it.
+			const { DatabaseSync } = await import('node:sqlite');
+			const db = new DatabaseSync(file);
+			db.prepare('DELETE FROM suggester_mode WHERE id = ?').run(BUILTIN_MODE_IDS.useWhatIHave);
+			db.prepare("DELETE FROM app_setting WHERE key LIKE 'suggester.seeded.%'").run();
+			db.prepare("INSERT OR REPLACE INTO app_setting (key, value) VALUES ('suggester.modesSeeded', '1')").run();
+			db.prepare('UPDATE suggester_mode SET name = ? WHERE id = ?').run('Favoritas', BUILTIN_MODE_IDS.goTo);
+			db.close();
+			app = await start(file);
+			const ids = app.suggest.modes().map((m) => m.id);
+			expect(ids).toEqual(BUILTIN_MODES.map((m) => m.id));
+			expect(app.suggest.modes().find((m) => m.id === BUILTIN_MODE_IDS.goTo)!.name).toBe('Favoritas');
+			expect(app.suggest.modes().filter((m) => m.isDefault).map((m) => m.id)).toEqual([BUILTIN_MODE_IDS.findNew]);
+			app.close();
+			app = await start(file);
+			expect(app.suggest.modes().map((m) => m.id)).toEqual(ids);
+		} finally {
+			app.close();
+			app = await start();
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });

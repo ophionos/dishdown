@@ -1,7 +1,12 @@
 /**
  * The meal suggester. The modes are in SQLite
- * (`suggester_mode`, migration 3), seeded once with the plugin's built-in
- * modes. A suggestion runs core's suggestRecipes over the in-memory index.
+ * (`suggester_mode`, migration 3), seeded with the plugin's built-in modes
+ * (each mode once: a mode that ships later is added to an existing database).
+ * A suggestion runs core's suggestRecipes over the in-memory index.
+ *
+ * Pantry coverage (#131) is scored only for a mode with the `@pantry` rule.
+ * With the Pantry off (#124), the pantry modes are hidden and the rule is
+ * not scored; a save from the editor keeps the stored rule.
  *
  * For a plan slot, recipes whose total time is longer than the slot's window
  * are left out, and an "away" slot gets no suggestions. A recipe without a
@@ -11,8 +16,15 @@ import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import {
 	BUILTIN_MODES,
+	BUILTIN_MODE_IDS,
 	buildInfoFacts,
 	discoverFieldTypes,
+	PANTRY_COVERAGE_FIELD,
+	PANTRY_MODE_IDS,
+	pantryCoverage,
+	pantryNames,
+	usesPantry,
+	withoutPantryRules,
 	inferFieldType,
 	fitTimeWindow,
 	resolveActiveMode,
@@ -20,6 +32,7 @@ import {
 	SCORING_DIRECTIONS,
 	type FieldFilter,
 	type FieldType,
+	type PantryCoverage,
 	type RecipeBoxSettings,
 	type ScoringRule,
 	type SuggesterMode
@@ -28,9 +41,14 @@ import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type { ModeField, ModeOp, ModesData, SuggestData, SuggestQuery } from '#lib/suggest-types.ts';
 import type { RecipeIndex } from './recipe-index.ts';
 import type { PlanStore } from './plan-store.ts';
+import type { PantryStore } from './pantry-store.ts';
 import { transaction } from './db.ts';
 
-const SETTING_SEEDED = 'suggester.modesSeeded';
+/** The first seeding flag, which covered the three modes of the first version. Each mode now has its own flag. */
+const SETTING_SEEDED_ALL = 'suggester.modesSeeded';
+/** The modes that the all-modes flag covered. */
+const LEGACY_SEEDED = [BUILTIN_MODE_IDS.rediscover, BUILTIN_MODE_IDS.goTo, BUILTIN_MODE_IDS.findNew];
+const seededKey = (id: string) => `suggester.seeded.${id}`;
 
 interface ModeRow {
 	id: string;
@@ -60,7 +78,11 @@ export class SuggestStore {
 		private readonly db: DatabaseSync,
 		private readonly settings: RecipeBoxSettings,
 		private readonly index: RecipeIndex,
-		private readonly plan: PlanStore
+		private readonly plan: PlanStore,
+		private readonly pantry: PantryStore,
+		private readonly locale: string,
+		/** Pantry feature on (#124). Off hides the pantry modes and the pantry rule. */
+		private readonly pantryOn: () => boolean
 	) {
 		this.seedModes();
 	}
@@ -71,8 +93,15 @@ export class SuggestStore {
 		return rows.map(toMode);
 	}
 
+	/** The modes the reader sees: without the pantry modes while the Pantry is off. Rules are untouched. */
+	private visibleModes(): SuggesterMode[] {
+		const modes = this.modes();
+		return this.pantryOn() ? modes : modes.filter((m) => !PANTRY_MODE_IDS.includes(m.id));
+	}
+
 	/** The modes, and the fields and tags the editor offers (/settings). */
 	modesData(): ModesData {
+		const pantryOn = this.pantryOn();
 		const recipes = this.index.all();
 		const values = new Map<string, Set<unknown>>();
 		const tags = new Set<string>();
@@ -96,12 +125,13 @@ export class SuggestStore {
 		];
 		const fields = new Map<string, ModeField>();
 		for (const [key, type] of builtins) fields.set(key, { key, type, values: [] });
+		if (pantryOn) fields.set(PANTRY_COVERAGE_FIELD, { key: PANTRY_COVERAGE_FIELD, type: 'number', values: [] });
 		for (const [key, set] of values) {
 			const sorted = [...set].map(String).sort(byName);
 			fields.set(key, { key, type: fields.get(key)?.type ?? inferFieldType(set), values: sorted.slice(0, 100) });
 		}
 		return {
-			modes: this.modes(),
+			modes: pantryOn ? this.modes() : this.visibleModes().map(withoutPantryRules),
 			fields: [...fields.values()].sort((a, b) => byName(a.key, b.key)),
 			tags: [...tags].sort(byName)
 		};
@@ -111,9 +141,10 @@ export class SuggestStore {
 	applyMode(op: ModeOp): void {
 		transaction(this.db, () => {
 			const now = new Date().toISOString();
+			const pantryOn = this.pantryOn();
 			const row = (id: string) => {
 				const r = this.db.prepare('SELECT * FROM suggester_mode WHERE id = ?').get(id) as ModeRow | undefined;
-				if (!r) throw new SuggestError('modeUnknown', 'Unknown suggester mode.', 404);
+				if (!r || (!pantryOn && PANTRY_MODE_IDS.includes(id))) throw new SuggestError('modeUnknown', 'Unknown suggester mode.', 404);
 				return r;
 			};
 			switch (op.op) {
@@ -125,20 +156,36 @@ export class SuggestStore {
 						.run(id, op.name, pos, now);
 					break;
 				}
-				case 'updateMode':
-					row(op.id);
+				case 'updateMode': {
+					const stored = row(op.id);
+					let rules = op.rules;
+					if (!pantryOn) {
+						// The editor never saw the pantry rules: keep them at their index (off never deletes data).
+						rules = [...op.rules];
+						toMode(stored).rules.forEach((rule, i) => {
+							if (rule.field === PANTRY_COVERAGE_FIELD) rules.splice(Math.min(i, rules.length), 0, rule);
+						});
+					}
 					if (op.isDefault) this.db.prepare('UPDATE suggester_mode SET is_default = 0 WHERE id <> ?').run(op.id);
 					this.db
 						.prepare('UPDATE suggester_mode SET name = ?, is_default = ?, filters = ?, rules = ?, updated_at = ? WHERE id = ?')
-						.run(op.name, op.isDefault ? 1 : 0, JSON.stringify(op.filters), JSON.stringify(op.rules), now, op.id);
+						.run(op.name, op.isDefault ? 1 : 0, JSON.stringify(op.filters), JSON.stringify(rules), now, op.id);
 					break;
+				}
 				case 'moveMode': {
 					row(op.id);
+					// The swap is computed on the visible modes; a hidden mode keeps its place in the full order.
 					const ids = this.modes().map((m) => m.id);
-					const from = ids.indexOf(op.id);
+					const isHidden = (id: string) => !pantryOn && PANTRY_MODE_IDS.includes(id);
+					const visible = ids.filter((id) => !isHidden(id));
+					const from = visible.indexOf(op.id);
 					const to = from + op.offset;
-					if (to < 0 || to >= ids.length) break;
-					[ids[from], ids[to]] = [ids[to]!, ids[from]!];
+					if (to < 0 || to >= visible.length) break;
+					[visible[from], visible[to]] = [visible[to]!, visible[from]!];
+					let next = 0;
+					ids.forEach((id, i) => {
+						if (!isHidden(id)) ids[i] = visible[next++]!;
+					});
 					const set = this.db.prepare('UPDATE suggester_mode SET position = ? WHERE id = ?');
 					ids.forEach((id, i) => set.run(i, id));
 					break;
@@ -163,9 +210,11 @@ export class SuggestStore {
 
 	/** Ranks the recipes with one mode, for a plan slot or for no slot. */
 	suggest(query: SuggestQuery, random: () => number = Math.random): SuggestData {
-		const modes = this.modes();
-		const mode =
+		const pantryOn = this.pantryOn();
+		const modes = this.visibleModes();
+		const found =
 			query.modeId === null ? resolveActiveMode(modes) : (modes.find((m) => m.id === query.modeId) ?? null);
+		const mode = found !== null && !pantryOn ? withoutPantryRules(found) : found;
 		if (query.modeId !== null && mode === null) throw new SuggestError('modeUnknown', 'Unknown suggester mode.', 404);
 
 		let window = null;
@@ -184,13 +233,26 @@ export class SuggestStore {
 		if (mode === null || window?.kind === 'away') return data;
 
 		const recipes = this.index.all();
+		// Coverage is computed only for a mode that scores by it (#131).
+		const names = pantryOn && usesPantry(mode) ? pantryNames(this.pantry.lines()) : null;
+		const pantryOf = new Map<string, PantryCoverage>();
 		const candidates = [];
 		for (const r of recipes) {
 			if (fitTimeWindow(r.meta.times.total ?? null, window) === 'too-long') {
 				data.hiddenByWindow++;
 				continue;
 			}
-			candidates.push({ item: r, meta: { frontmatter: r.frontmatter, tags: r.tags } });
+			const meta: { frontmatter: Record<string, unknown>; tags: string[]; pantry?: PantryCoverage } = {
+				frontmatter: r.frontmatter,
+				tags: r.tags
+			};
+			if (names !== null) {
+				const parsed = r.ingredientGroups.flatMap((group) => group.lines.map((line) => line.parsed));
+				const coverage = pantryCoverage(parsed, names, this.locale);
+				meta.pantry = coverage;
+				pantryOf.set(r.slug, coverage);
+			}
+			candidates.push({ item: r, meta });
 		}
 		const fieldTypes = discoverFieldTypes(recipes.map((r) => r.frontmatter));
 		const now = new Date();
@@ -198,23 +260,39 @@ export class SuggestStore {
 			slug: r.slug,
 			title: r.title,
 			totalTime: r.meta.times.total ?? null,
-			facts: buildInfoFacts(r.frontmatter, mode, this.settings, now)
+			facts: buildInfoFacts(r.frontmatter, mode, this.settings, now, pantryOf.get(r.slug) ?? null)
 		}));
 		return data;
 	}
 
-	/** Creates the built-in modes once. A deleted or changed mode is not brought back. */
+	/**
+	 * Creates each built-in mode once, behind its own flag. A mode that ships in
+	 * a later version is added at the end; a deleted or changed mode is not
+	 * brought back. The old all-modes flag stays in the database, unread.
+	 */
 	private seedModes(): void {
-		if (this.db.prepare('SELECT 1 FROM app_setting WHERE key = ?').get(SETTING_SEEDED)) return;
+		const seeded = this.db.prepare('SELECT 1 FROM app_setting WHERE key = ?');
+		if (BUILTIN_MODES.every((m) => seeded.get(seededKey(m.id)))) return;
 		transaction(this.db, () => {
 			const insert = this.db.prepare(
 				'INSERT OR IGNORE INTO suggester_mode (id, name, position, is_builtin, is_default, filters, rules, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
 			);
+			const flag = this.db.prepare('INSERT OR IGNORE INTO app_setting (key, value) VALUES (?, ?)');
 			const now = new Date().toISOString();
-			BUILTIN_MODES.forEach((m, i) =>
-				insert.run(m.id, m.name, i, m.isBuiltin ? 1 : 0, m.isDefault ? 1 : 0, JSON.stringify(m.filters), JSON.stringify(m.rules), now)
-			);
-			this.db.prepare('INSERT INTO app_setting (key, value) VALUES (?, ?)').run(SETTING_SEEDED, '1');
+			const legacy = this.db.prepare('SELECT 1 FROM app_setting WHERE key = ?').get(SETTING_SEEDED_ALL) !== undefined;
+			for (const m of BUILTIN_MODES) {
+				if (seeded.get(seededKey(m.id))) continue;
+				if (legacy && LEGACY_SEEDED.includes(m.id)) {
+					// Seeded by the first version: a deleted mode stays deleted.
+					flag.run(seededKey(m.id), '1');
+					continue;
+				}
+				const pos = (this.db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM suggester_mode').get() as { p: number }).p;
+				const hasDefault = this.db.prepare('SELECT 1 FROM suggester_mode WHERE is_default = 1').get() !== undefined;
+				// A fresh database gets the shipped order and default; a mode added later never takes the default.
+				insert.run(m.id, m.name, pos, m.isBuiltin ? 1 : 0, m.isDefault && !hasDefault ? 1 : 0, JSON.stringify(m.filters), JSON.stringify(m.rules), now);
+				flag.run(seededKey(m.id), '1');
+			}
 		});
 	}
 }

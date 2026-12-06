@@ -36,3 +36,24 @@ describe('the warnings of parseRecipeText', () => {
 		expect(errorText('en', w)).toBe(w.message);
 	});
 });
+
+describe('the ingredient names of the gallery item', () => {
+	const TEXT = '# Y\n\n---\n\n- *2* ovos\n- *200 g* grão-de-bico\n- sal a gosto\n\n---\n\n1. Coza.\n';
+	for (const [name, text] of [
+		['LF', TEXT],
+		['CRLF', TEXT.replace(/\n/g, '\r\n')]
+	] as const) {
+		it(`carries the name of every ingredient line (${name})`, () => {
+			const parsed = parseRecipeText('Y.md', text, settings, 1);
+			const names = parsed.gallery.ingredients;
+			expect(names).toHaveLength(3);
+			expect(names[0]).toBe('ovos');
+			expect(names[1]).toBe('grão-de-bico');
+			expect(names.every((n) => n === n.trim() && !n.includes('\r'))).toBe(true);
+		});
+	}
+
+	it('is empty for a note without ingredients', () => {
+		expect(parseRecipeText('Y.md', '# Y\n', settings, 1).gallery.ingredients).toEqual([]);
+	});
+});

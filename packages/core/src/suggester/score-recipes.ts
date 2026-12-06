@@ -17,10 +17,13 @@
 import type { ScoringRule } from "./strategy-types";
 import type { FieldType } from "../discovery/filter-types";
 import { stripWikilink } from "../utils/wikilink-strip";
+import { coverageRatio, PANTRY_COVERAGE_FIELD, type PantryCoverage } from "./pantry-coverage";
 
 export interface CandidateMeta {
 	frontmatter: Record<string, unknown>;
 	tags: string[];
+	/** Pantry coverage (#131), for a rule on PANTRY_COVERAGE_FIELD. Absent or null scores as missing. */
+	pantry?: PantryCoverage | null;
 }
 
 /** Per-field min/max range for normalization across the candidate pool. */
@@ -35,6 +38,9 @@ export interface FieldRange {
  * Arrays use the first usable element; wikilink syntax is stripped from strings.
  */
 function numericValue(candidate: CandidateMeta, field: string, type: FieldType): number | null {
+	// Dishdown (#131): the pantry pseudo-field is already 0-1 and is never pool-normalised.
+	if (field === PANTRY_COVERAGE_FIELD) return coverageRatio(candidate.pantry);
+
 	let raw: unknown = candidate.frontmatter[field];
 	if (raw === null || raw === undefined) return null;
 
@@ -70,6 +76,7 @@ export function computePoolRanges(
 
 	for (const rule of rules) {
 		if (ranges[rule.field]) continue; // already computed for this field
+		if (rule.field === PANTRY_COVERAGE_FIELD) continue; // scored as it is
 		const type = fieldTypes[rule.field] ?? "string";
 		if (type !== "number" && type !== "date") continue;
 
@@ -127,7 +134,7 @@ export function scoreCandidate(
 		if (val === null) {
 			// Missing: neutral so absence doesn't actively hurt or help
 			normalized = 0.5;
-		} else if (type === "boolean" || type === "string") {
+		} else if (rule.field === PANTRY_COVERAGE_FIELD || type === "boolean" || type === "string") {
 			normalized = val; // already 0 or 1
 		} else {
 			const range = poolRanges[rule.field];

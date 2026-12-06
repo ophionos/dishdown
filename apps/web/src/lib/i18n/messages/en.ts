@@ -92,6 +92,7 @@ const en = {
 			'The default data directory is <code>./data</code> next to where the server starts, so the default folder is <code>./data/recipes/</code>. Subfolders are fine. Images go in <code>$DISHDOWN_DATA_DIR/images/</code> or next to the notes. Restart the server once after you create the folder. After that, new and changed files show up when you reload the page.',
 		filter: 'Filter recipes',
 		search: 'Search recipes',
+		searchHint: 'Titles, tags, folders and ingredients. ing:chickpeas searches only the ingredients.',
 		sort: 'Sort',
 		sorts: {
 			title: 'Title A–Z',
@@ -298,6 +299,8 @@ const en = {
 		property: 'Property',
 		chooseProperty: 'Choose a property',
 		prefer: 'Prefer',
+		/** The label of the pantry scoring rule (the field `@pantry`). */
+		pantryCoverage: 'Pantry coverage',
 		removeRule: 'Remove this rule',
 		addRule: '+ Add a rule',
 		/** `detail` is the check's own (English) message; a language can show it or its own text. */
@@ -306,7 +309,8 @@ const en = {
 		builtinNames: {
 			'builtin-rediscover': 'Rediscover favorite recipes',
 			'builtin-go-to': 'My go-to recipes',
-			'builtin-find-new': 'Find new recipes'
+			'builtin-find-new': 'Find new recipes',
+			'builtin-use-what-i-have': 'Use what I have'
 		} as Record<string, string>,
 		/**
 		 * The "Prefer" label of a rule direction, as the plugin's editor phrases it.
@@ -316,7 +320,8 @@ const en = {
 			const known: Record<string, Record<ScoringDirection, string>> = {
 				lastMade: { 'favor-low': 'Made longest ago', 'favor-high': 'Made most recently', 'favor-none': 'Never made' },
 				favorite: { 'favor-high': 'Favorite', 'favor-low': 'Not a favorite', 'favor-none': 'No favorite mark' },
-				cookedCount: { 'favor-high': 'Made most often', 'favor-low': 'Made least often', 'favor-none': 'No cook count' }
+				cookedCount: { 'favor-high': 'Made most often', 'favor-low': 'Made least often', 'favor-none': 'No cook count' },
+				'@pantry': { 'favor-high': 'Most ingredients in the pantry', 'favor-low': 'Fewest ingredients in the pantry', 'favor-none': 'No pantry coverage' }
 			};
 			const phrase = known[field]?.[direction];
 			if (phrase) return phrase;

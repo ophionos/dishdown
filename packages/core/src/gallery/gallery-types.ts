@@ -29,6 +29,11 @@ export interface GalleryItem {
 	folder: string;
 	/** Frontmatter tags without a leading "#" (see frontmatterTags). */
 	tags: string[];
+	/**
+	 * The ingredient names, for the search (#131): each line's parsed name, or
+	 * its text when it does not parse. Empty for a note without ingredients.
+	 */
+	ingredients: string[];
 	frontmatter: Record<string, unknown>;
 	meta: RecipeMeta;
 	/** 0-5, from readRating. */

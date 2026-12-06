@@ -138,7 +138,10 @@ export function parseRecipeText(
 	}));
 
 	const servings = toNumber(findValue(frontmatter, getRecipeMetaAliases(settings).servings));
-	const gallery = buildGalleryItem({ path, title, tags, frontmatter, modified }, settings);
+	const ingredientNames = ingredientGroups
+		.flatMap((group) => group.lines.map((line) => (line.parsed?.name ?? line.text).trim()))
+		.filter((name) => name !== '');
+	const gallery = buildGalleryItem({ path, title, tags, frontmatter, modified, ingredients: ingredientNames }, settings);
 
 	return {
 		path,

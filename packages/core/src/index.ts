@@ -86,6 +86,7 @@ export * from './gallery/gallery-types.ts';
 export * from './gallery/gallery-item.ts';
 export * from './gallery/gallery-sort.ts';
 export * from './gallery/gallery-filters.ts';
+export * from './gallery/gallery-search.ts';
 
 // Timers: duration phrases in step text, timer input, display format.
 export * from './timer/duration-detect.ts';
@@ -125,6 +126,7 @@ export * from './suggester/built-in-strategies.ts';
 export * from './suggester/score-recipes.ts';
 export * from './suggester/suggest-recipes.ts';
 export * from './suggester/result-info-line.ts';
+export * from './suggester/pantry-coverage.ts';
 
 // The note template and its inputs (from the plugin's src/importer; the "New
 // recipe" form, and import).

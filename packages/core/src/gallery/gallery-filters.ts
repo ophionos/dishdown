@@ -7,10 +7,12 @@
  *
  * Dishdown: works on GalleryItem instead of TFile + CachedMetadata, and the
  * search ignores accents as well as case ("bras" finds "Bacalhau à Brás").
+ * #131: the search also matches tags, folders and ingredients (gallery-search.ts).
  */
 import { matchingAllergens } from "../parser/recipe-meta-read";
 import { matchesFilters } from "../discovery/filter-evaluate";
 import type { GalleryFilterState, GalleryItem } from "./gallery-types";
+import { matchesSearch, parseSearch } from "./gallery-search";
 
 export interface GalleryFilterOptions {
 	/** The household's allergens, for the excludeAllergens facet. */
@@ -33,8 +35,8 @@ export function matchesGalleryFilters(
 	state: GalleryFilterState,
 	options: GalleryFilterOptions,
 ): boolean {
-	const search = state.search.trim();
-	if (search && !foldForSearch(item.title).includes(foldForSearch(search))) return false;
+	// Dishdown (#131): titles, tags, folders and ingredients; see gallery-search.ts.
+	if (!matchesSearch(item, parseSearch(state.search))) return false;
 
 	if (state.folder && !inFolder(item, state.folder)) return false;
 

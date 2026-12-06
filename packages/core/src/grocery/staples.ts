@@ -5,7 +5,7 @@
  * household's own `pantry.md` (`pantry.ts`), and it covers lines on the list.
  *
  * A line is a staple when its name is one of the locale's staples (salt,
- * pepper, water), or when its note holds the locale's "to taste" qualifier
+ * pepper, water, oil), or when its note holds the locale's "to taste" qualifier
  * ("q.b.", "to taste"). The parser moves those qualifiers into the note.
  */
 import type { ParsedIngredient } from "../types";
@@ -28,6 +28,9 @@ const TABLES: Record<string, StapleTable> = {
 				"salt", "sea salt", "table salt", "coarse salt",
 				"pepper", "black pepper", "ground black pepper", "ground pepper", "salt and pepper",
 				"water", "cold water", "hot water", "boiling water", "warm water", "lukewarm water",
+				// #131: oil is a staple too.
+				"oil", "olive oil", "extra virgin olive oil", "extra-virgin olive oil", "vegetable oil",
+				"sunflower oil", "canola oil", "rapeseed oil",
 			]),
 		),
 		toTaste: fold(["to taste", "as needed"]),
@@ -38,6 +41,8 @@ const TABLES: Record<string, StapleTable> = {
 				"sal", "sal fino", "sal grosso", "sal marinho",
 				"pimenta", "pimenta preta", "pimenta preta moida", "pimenta moida", "sal e pimenta",
 				"agua", "agua fria", "agua quente", "agua a ferver", "agua morna",
+				// #131: oil is a staple too.
+				"azeite", "azeite virgem", "azeite virgem extra", "oleo", "oleo vegetal", "oleo de girassol",
 			]),
 		),
 		toTaste: fold(["q.b.", "qb", "a gosto"]),

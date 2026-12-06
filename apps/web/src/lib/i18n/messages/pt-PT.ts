@@ -70,6 +70,7 @@ const messages: Messages = {
 			'A pasta de dados predefinida é <code>./data</code>, junto ao local onde o servidor arranca, por isso a pasta predefinida é <code>./data/recipes/</code>. Pode ter subpastas. As imagens ficam em <code>$DISHDOWN_DATA_DIR/images/</code> ou junto às notas. Depois de criar a pasta, é preciso reiniciar o servidor uma vez. A partir daí, os ficheiros novos e alterados aparecem ao recarregar a página.',
 		filter: 'Filtrar receitas',
 		search: 'Pesquisar receitas',
+		searchHint: 'Títulos, etiquetas, pastas e ingredientes. ing:grão procura só nos ingredientes.',
 		sort: 'Ordenar',
 		sorts: {
 			title: 'Título A–Z',
@@ -279,6 +280,7 @@ const messages: Messages = {
 		property: 'Propriedade',
 		chooseProperty: 'Escolher uma propriedade',
 		prefer: 'Preferir',
+		pantryCoverage: 'Cobertura da despensa',
 		removeRule: 'Remover esta regra',
 		addRule: '+ Adicionar regra',
 		// The check's detail is English server text: show a sentence of our own.
@@ -286,13 +288,15 @@ const messages: Messages = {
 		builtinNames: {
 			'builtin-rediscover': 'Redescobrir as favoritas',
 			'builtin-go-to': 'As receitas de sempre',
-			'builtin-find-new': 'Descobrir receitas novas'
+			'builtin-find-new': 'Descobrir receitas novas',
+			'builtin-use-what-i-have': 'Usar o que tenho'
 		},
 		direction: (field, type, direction) => {
 			const known: Record<string, Record<typeof direction, string>> = {
 				lastMade: { 'favor-low': 'Feita há mais tempo', 'favor-high': 'Feita há menos tempo', 'favor-none': 'Nunca feita' },
 				favorite: { 'favor-high': 'Favorita', 'favor-low': 'Não favorita', 'favor-none': 'Sem marca de favorita' },
-				cookedCount: { 'favor-high': 'Feita mais vezes', 'favor-low': 'Feita menos vezes', 'favor-none': 'Sem contagem de confeções' }
+				cookedCount: { 'favor-high': 'Feita mais vezes', 'favor-low': 'Feita menos vezes', 'favor-none': 'Sem contagem de confeções' },
+				'@pantry': { 'favor-high': 'Mais ingredientes na despensa', 'favor-low': 'Menos ingredientes na despensa', 'favor-none': 'Sem cobertura da despensa' }
 			};
 			const phrase = known[field]?.[direction];
 			if (phrase) return phrase;

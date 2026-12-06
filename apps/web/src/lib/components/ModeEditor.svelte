@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SCORING_DIRECTIONS, type FieldFilter, type FilterableType, type ScoringRule } from '@dishdown/core';
+	import { PANTRY_COVERAGE_FIELD, SCORING_DIRECTIONS, type FieldFilter, type FilterableType, type ScoringRule } from '@dishdown/core';
 	import { MAX_FILTERS, MAX_MODE_NAME, MAX_RULES, type ModeField, type ModeView } from '#lib/suggest-types.ts';
 	import { t } from '#lib/i18n/use.svelte.ts';
 	import {
@@ -164,7 +164,7 @@
 				<span class="rank">{i + 1}.</span>
 				<select aria-label={t().modes.property} value={r.field} onchange={(e) => (rules[i] = { ...r, field: e.currentTarget.value })}>
 					<option value="" disabled>{t().modes.chooseProperty}</option>
-					{#each propertyKeys as key (key)}<option value={key}>{key}</option>{/each}
+					{#each propertyKeys as key (key)}<option value={key}>{key === PANTRY_COVERAGE_FIELD ? t().modes.pantryCoverage : key}</option>{/each}
 				</select>
 				<label class="prefer">
 					<span>{t().modes.prefer}</span>

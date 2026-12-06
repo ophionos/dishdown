@@ -13,6 +13,7 @@ export interface FactTexts {
 	madeTimes: (n: number) => string;
 	prep: (time: string) => string;
 	cook: (time: string) => string;
+	pantry: (covered: number, counted: number) => string;
 }
 
 function factText(fact: InfoFact, texts: FactTexts, minutes: (n: number) => string): string {
@@ -34,6 +35,8 @@ function factText(fact: InfoFact, texts: FactTexts, minutes: (n: number) => stri
 			return texts.prep(minutes(fact.minutes));
 		case 'cookTime':
 			return texts.cook(minutes(fact.minutes));
+		case 'pantry':
+			return texts.pantry(fact.covered, fact.counted);
 	}
 }
 

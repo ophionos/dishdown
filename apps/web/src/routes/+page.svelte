@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { filterGalleryItems, formatMinutes, sortGalleryItems } from '@dishdown/core';
+	import { filterGalleryItems, formatMinutes, rankBySearch, sortGalleryItems } from '@dishdown/core';
 	import {
 		browserStorage,
 		readViewMode,
@@ -41,11 +41,14 @@
 
 	const filterState = $derived(toFilterState(query));
 	const results = $derived(
-		sortGalleryItems(
-			filterGalleryItems(data.recipes, filterState, { myAllergens: [] }),
-			filterState.sortField,
-			filterState.sortDirection,
-			{ cookHistoryEnabled: false }
+		rankBySearch(
+			sortGalleryItems(
+				filterGalleryItems(data.recipes, filterState, { myAllergens: [] }),
+				filterState.sortField,
+				filterState.sortDirection,
+				{ cookHistoryEnabled: false }
+			),
+			filterState.search
 		)
 	);
 	/** Rating sort only when a recipe has a rating. */
@@ -142,6 +145,7 @@
 					id="recipe-search"
 					type="search"
 					placeholder={t().recipes.search}
+					title={t().recipes.searchHint}
 					autocomplete="off"
 					spellcheck="false"
 					bind:value={query.search}
