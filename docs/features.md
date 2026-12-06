@@ -345,6 +345,25 @@ The README has the short list. This page describes each part as it works today.
 - The shared page has the recipe with scaling and timers. It has no cook history, no
   way into the rest of the app, and it serves only that recipe's images.
 - Anyone who has the address can read the recipe, so treat it like a password.
+- "Share" on the shopping list page makes a link to the list. The visitor sees the items
+  by aisle, with amounts in their own unit setting, and the list changes on their screen
+  as the household checks items off. They can check items off and on, and nothing else:
+  no adding, changing or removing, and no sources or names of the household. The dialog
+  offers "All shops" or one shop (when the list has shops), how long the link works (1, 7,
+  30 days or never) and a name. A check-off made through the link shows the name as who
+  checked the item ("share" when the link has no name). A visitor needs a connection:
+  a check-off made offline is not saved.
+- "Share" on the meal plan page makes a link to this week (Monday to Sunday by the
+  server's date, so the same link stays useful week after week). The visitor sees each
+  day's meals by meal type, the time window of a meal type ("Not at home" for an away
+  window) and leftovers marked. A meal with a recipe opens that recipe, read-only, with
+  "Back to the week"; a custom meal is plain text. Only the recipes of this week's meals
+  open. The link has an expiry and an optional name like the list link.
+- List and plan links follow the Share links setting and the Shopping list or Meal plan
+  setting: while either is off, the link answers "not found". `/settings` lists every
+  active link with what it shares (recipe, shopping list with its shop, or "Meal plan:
+  this week") and its name, and revokes any of them. A signed-in read-only user sees no
+  share controls and no link addresses.
 
 ## API and MCP
 

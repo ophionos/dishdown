@@ -97,6 +97,12 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   it never overwrites. Lock keys start with `:trash/` (no recipe path has a colon).
 - **Tables with `recipe_path`** (`plan_entry`, `grocery_contribution`, `share_link`): a new
   one must be added to the rename in `recipe-edit-store.ts` and to `recipe-relink.ts`.
+  `share_link.recipe_path` is null for a list or plan link (#140): a query of it says
+  `IS NOT NULL`.
+- **Share links** (`share-store.ts`, `shared-pages.ts`, #140): `link(token)` answers an
+  active link of any kind; the public routes call `requireShare(app, token, kinds)`
+  first (share and the kind's feature on, else 404). A plan link's recipes come from
+  `weekRecipePaths` (this week by the server's date), given to `ShareStore` in app-state.
 - **Relinker** (`recipe-relink.ts`): `recipe_ref` holds (path, SHA-256) for every note the
   plan, the list or a share refers to. `index.onSynced` runs it after each sync.
 - **Cook photos**: a photo file that an edit or delete leaves without an entry is deleted,

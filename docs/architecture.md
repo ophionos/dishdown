@@ -414,8 +414,28 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   can send those.
 - **No lockout in `basic` mode.** Behind a proxy every client has the proxy's address, so
   a lockout would lock out the household. A wrong password answers after 1 s.
-- **Share links and `/health` need no login.** A share link exposes one recipe and only
-  the images it refers to. It leaves out the cook history, ratings and the note's path.
+- **Share links and `/health` need no login.** A share link has a kind (#140, migration
+  15): a recipe, the shopping list or this week's plan. Every kind leaves out the cook
+  history, ratings, the notes' paths and slugs, and the household's user names, and opens
+  no way into the rest of the app (`shared-pages.ts`).
+  - A **recipe** link exposes one recipe and only the images it refers to.
+  - A **list** link exposes the list as the household buys it: items the pantry covers
+    are left out, a partly covered item shows the rest, and a link made for one shop
+    (#138) shows only that shop's items. It is the first write without a login: the
+    visitor checks items off and on (`POST /s/<token>/list`, a state, never a toggle),
+    only items the link shows, and the check-off records the link's label, else
+    "share", as the user. Live through `/s/<token>/list/events`. No adds, edits or
+    removals.
+  - A **plan** link exposes a rolling "this week", Monday to Sunday by the server's date.
+    A meal with a recipe opens it read-only under the same token, `/s/<token>/r/<id>`,
+    where the id is a hash of the token and the path (`planRecipeId`), so the path stays
+    private. The link grants only the recipes (and their images) of this week's meals:
+    a meal moved out of the week takes its recipe out of the link. No recipe link is
+    made for them.
+  - Expiry (1, 7, 30 days or never) and revoke on `/settings` are the same for every
+    kind. A list link also needs the Shopping list on, a plan link the Meal plan (#124);
+    off, every route of the link answers 404 until the feature is on again. A share page
+    queues nothing offline: the layout and the worker skip `/s/`.
 - **Access tokens** (`access_token`, one table with a scope per token) work in all three
   modes, also in `header` mode without a trusted proxy: the token is the credential. The
   check is in the one `handle`. A token opens only its own scope: `plan:feed` opens only

@@ -19,6 +19,7 @@
 	import PlanDayCard from '#lib/components/PlanDayCard.svelte';
 	import PlanEntry from '#lib/components/PlanEntry.svelte';
 	import PlanMealTypes from '#lib/components/PlanMealTypes.svelte';
+	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import { findByTitle } from '#lib/client/recipe-match.ts';
 	import { page } from '$app/state';
 	import type { PageProps } from './$types';
@@ -371,17 +372,20 @@
 				</p>
 			{/if}
 		</div>
-		<nav class="week-nav" aria-label={t().plan.weeks}>
-			<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label={t().plan.previousWeek}>
-				<Icon name="back" />
-			</a>
-			{#if !isThisWeek}
-				<a class="btn small" href="/plan">{t().plan.thisWeek}</a>
-			{/if}
-			<a class="btn small next" href={`/plan?week=${addDays(plan.from, 7)}`} aria-label={t().plan.nextWeek}>
-				<Icon name="back" />
-			</a>
-		</nav>
+		<div class="head-side">
+			{#if data.features.share && can.change}<ShareLinks kind="plan" links={data.shares} />{/if}
+			<nav class="week-nav" aria-label={t().plan.weeks}>
+				<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label={t().plan.previousWeek}>
+					<Icon name="back" />
+				</a>
+				{#if !isThisWeek}
+					<a class="btn small" href="/plan">{t().plan.thisWeek}</a>
+				{/if}
+				<a class="btn small next" href={`/plan?week=${addDays(plan.from, 7)}`} aria-label={t().plan.nextWeek}>
+					<Icon name="back" />
+				</a>
+			</nav>
+		</div>
 	</header>
 
 	{#if can.change}
@@ -525,6 +529,14 @@
 	.live[data-state='offline'] {
 		background: var(--warn-soft);
 		color: var(--warn);
+	}
+
+	.head-side {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.4rem 0.6rem;
 	}
 
 	.week-nav {
