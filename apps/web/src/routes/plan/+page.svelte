@@ -10,9 +10,11 @@
 	import { slotKey } from '#lib/client/plan-view.ts';
 	import {
 		QUEUE_STORAGE_KEYS,
+		currentQueue,
 		enqueuePlanRange,
 		exclusive,
 		flushQueue,
+		isPlanRange,
 		readQueue,
 		removeSent,
 		sendPendingOp,
@@ -143,14 +145,17 @@
 
 	/** Puts a plan change in the device's queue (#136). False, with the reason shown, when it cannot be queued. */
 	function queueOp(op: PlanOp, key?: RetryKey): boolean {
-		if (flushing && refsPendingMeal(pending, op)) {
+		// From storage, not from `pending`: a range saved since (or the layout's send)
+		// is not in the copy, and writing the copy back would drop it (#186).
+		const queue = currentQueue(storage(), pending);
+		if (flushing && refsPendingMeal(queue, op)) {
 			// The queued add may be on its way: a change now could be lost.
 			errorMessage = t().plan.sendingWait;
 			return false;
 		}
-		const next = enqueuePlanOp(pending, op);
+		const next = enqueuePlanOp(queue, op);
 		if (next === null) {
-			errorMessage = refsPendingMeal(pending, op) ? t().plan.redomAfterSend : t().plan.offlineAction;
+			errorMessage = refsPendingMeal(queue, op) ? t().plan.redomAfterSend : t().plan.offlineAction;
 			return false;
 		}
 		setPending(next);
@@ -229,7 +234,13 @@
 						if (result.done.some((p) => !isPlanOpEntry(p))) void invalidate('dishdown:list');
 					}
 					const refused = result.refused.filter(isPlanOpEntry).length;
-					if (refused > 0) errorMessage = t().plan.refusedChanges(refused);
+					// A refused range is dropped too; say so, as the list page does (#186).
+					const refusedRanges = result.refused.filter(isPlanRange).length;
+					const refusedText = [
+						refused > 0 ? t().plan.refusedChanges(refused) : '',
+						refusedRanges > 0 ? t().list.refusedAdd(refusedRanges) : ''
+					].filter(Boolean);
+					if (refusedText.length > 0) errorMessage = refusedText.join(' ');
 					if (result.offline) {
 						reachable = false;
 						break;
@@ -245,7 +256,7 @@
 
 	/** Remove in "Not sent yet": takes the change out of the queue. */
 	function cancelQueued(id: string): void {
-		setPending(removePlanOp(pending, id));
+		setPending(removePlanOp(currentQueue(storage(), pending), id));
 	}
 
 	// Drag and drop of meals (#134): the same moveEntry op as the editor's move
@@ -326,13 +337,13 @@
 
 	/** Writes the range into the device's list queue (#135). False when storage is blocked. */
 	function saveRangeOnDevice(from: string, to: string): boolean {
-		let storage: Storage | null = null;
-		try {
-			storage = localStorage;
-		} catch {
-			return false;
-		}
-		return writeQueue(storage, enqueuePlanRange(readQueue(storage), { kind: 'plan', id: newRequestId(), from, to }));
+		const store = storage();
+		if (!store) return false;
+		const next = enqueuePlanRange(currentQueue(store, pending), { kind: 'plan', id: newRequestId(), from, to });
+		if (!writeQueue(store, next)) return false;
+		// The page's copy too, so the page and a later queued change see the range (#186).
+		pending = next;
+		return true;
 	}
 
 	async function addDaysToList(event: SubmitEvent): Promise<void> {

@@ -268,8 +268,19 @@ export interface QueueStorage {
 }
 
 export function readQueue(storage: QueueStorage | null): PendingOp[] {
+	return currentQueue(storage, []);
+}
+
+/**
+ * The queue as it is stored now; `fallback` (a page's copy) when there is no storage or
+ * it cannot be read. A page changes the queue from this, never from its copy: another
+ * writer in the same tab (the plan page's range form, the layout's send) does not update
+ * the copy, and the `storage` event fires only in other tabs. A queued change written
+ * from an old copy dropped a queued range (#186).
+ */
+export function currentQueue(storage: QueueStorage | null, fallback: readonly PendingOp[]): PendingOp[] {
 	try {
-		if (!storage) return [];
+		if (!storage) return [...fallback];
 		const raw =
 			storage.getItem(QUEUE_STORAGE_KEY) ??
 			storage.getItem(V3_QUEUE_STORAGE_KEY) ??
@@ -277,7 +288,7 @@ export function readQueue(storage: QueueStorage | null): PendingOp[] {
 			storage.getItem(LEGACY_QUEUE_STORAGE_KEY);
 		return parseQueue(raw);
 	} catch {
-		return [];
+		return [...fallback];
 	}
 }
 
