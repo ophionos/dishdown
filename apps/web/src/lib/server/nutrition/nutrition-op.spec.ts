@@ -99,7 +99,7 @@ describe('POST /api/nutrition: estimate', () => {
 		expect(a.lines.map((l) => [l.key, l.status, l.source, l.food?.id ?? null, l.grams])).toEqual([
 			['cebola', 'counted', 'test-b', 'b-onion', 150], // only test-b has it: the next source
 			['alho', 'noMatch', null, null, 10],
-			['azeite', 'noMatch', null, null, 27.6],
+			['azeite', 'noMatch', null, null, 27.4], // 30 ml at 216 g per 236.588 ml cup (USDA SR Legacy)
 			['tomate pelado', 'counted', 'test-a', 'a-tomate', 400], // test-a comes first
 			['arroz carolino', 'counted', 'test-a', 'a-arroz', 250],
 			['água a ferver', 'noGrams', 'test-b', 'b-agua', null],

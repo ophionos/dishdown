@@ -91,6 +91,8 @@ export interface NutritionStoreOptions {
 	shipped?: Readonly<Record<string, string>>;
 	/** How long tables stay in memory after the last use. Default 10 minutes. */
 	idleMs?: number | undefined;
+	/** Called after `weight()` changed the household's gram weights (#130): the list shows densities. */
+	onWeightsChanged?: (() => void) | undefined;
 }
 
 interface Candidate {
@@ -197,6 +199,8 @@ export class NutritionStore {
 	/** One read per file at a time. */
 	private readonly reading = new Map<string, Promise<Checked>>();
 	private timer: ReturnType<typeof setTimeout> | null = null;
+	/** The weights of mapping.json, kept in memory for the unit display (#130). */
+	private overrides: readonly GramWeight[] = [];
 
 	constructor(private readonly options: NutritionStoreOptions) {
 		this.dir = join(options.dataDir, NUTRITION_DIR);
@@ -207,6 +211,21 @@ export class NutritionStore {
 	/** The ids of the tables in memory now (for specs and checks). */
 	loadedIds(): string[] {
 		return [...this.tables.keys()].sort();
+	}
+
+	/**
+	 * The household's gram weights from mapping.json, from memory (the unit
+	 * display reads them on every request). Empty until `loadWeights()` has run,
+	 * and when the file does not validate. Only the unit "ml" counts there.
+	 */
+	densityOverrides(): readonly GramWeight[] {
+		return this.overrides;
+	}
+
+	/** Reads mapping.json into memory. Called at startup; `change()` refreshes it. */
+	async loadWeights(): Promise<void> {
+		const { mapping, invalid } = await this.readMapping();
+		this.overrides = invalid ? [] : mapping.weights;
 	}
 
 	/** Drops the tables and stops the timer. */
@@ -514,6 +533,7 @@ export class NutritionStore {
 			m.weights = m.weights.filter((w) => !(nutritionKey(w.key) === k && w.unit.toLowerCase() === u));
 			if (grams !== null) m.weights.push({ key: k, unit: u, grams });
 		});
+		this.options.onWeightsChanged?.();
 	}
 
 	/** One change of mapping.json, in the queue, on the file as it is now. */
@@ -533,6 +553,7 @@ export class NutritionStore {
 				await rm(temp, { force: true });
 				throw e;
 			}
+			this.overrides = mapping.weights;
 		});
 	}
 }

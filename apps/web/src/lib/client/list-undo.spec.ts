@@ -15,6 +15,7 @@ const list: GroceryListData = {
 	aisles: [],
 	shops: [],
 	aisleShops: {},
+	densities: {},
 	revision: 1
 };
 

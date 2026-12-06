@@ -1,15 +1,17 @@
 import { error } from '@sveltejs/kit';
 import { getApp } from '#lib/server/app-state.ts';
+import { recipeDensities } from '#lib/server/unit-densities.ts';
 import type { RecipeView } from '#lib/recipe-types.ts';
+import type { Density } from '@dishdown/core';
 import type { PageServerLoad } from './$types';
 
 /**
  * The public page of a share link. An unknown, revoked
  * or expired token and a recipe that is gone all give the same 404.
  */
-export const load: PageServerLoad = async ({ params }): Promise<{ recipe: RecipeView }> => {
-	const { shares } = await getApp();
+export const load: PageServerLoad = async ({ params }): Promise<{ recipe: RecipeView; densities: Record<string, Density> }> => {
+	const { shares, nutrition } = await getApp();
 	const recipe = shares.sharedView(params.token);
 	if (!recipe) error(404, 'This share link does not exist or is no longer active.', { code: 'shareGone' });
-	return { recipe };
+	return { recipe, densities: recipeDensities(recipe, nutrition.densityOverrides()) };
 };

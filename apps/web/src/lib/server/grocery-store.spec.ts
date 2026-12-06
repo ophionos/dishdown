@@ -164,6 +164,40 @@ describe('GroceryStore: manual items and checks', () => {
 	});
 });
 
+describe('GroceryStore: densities (#130)', () => {
+	function storeWith(overrides: { key: string; unit: string; grams: number }[]): GroceryStore {
+		return new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, undefined, () => overrides);
+	}
+
+	it('gives an item with a known food its density, by item key, and none for an unknown one', () => {
+		const store = storeWith([]);
+		for (const text of ['2 chávenas farinha', 'batatas']) store.apply({ op: 'add', text }, null);
+		const list = store.list();
+		const flour = list.items.find((i) => i.name === 'farinha')!;
+		const potatoes = list.items.find((i) => i.name === 'batatas')!;
+		expect(list.densities[flour.key]).toEqual({ gPerMl: expect.closeTo(125 / 236.588, 5), weighed: true });
+		expect(list.densities[potatoes.key]).toBeUndefined();
+		expect(Object.keys(list.densities)).toEqual([flour.key]);
+	});
+
+	it('lets a household ml weight override the built-in density, read when the list is', () => {
+		const overrides: { key: string; unit: string; grams: number }[] = [];
+		const store = new GroceryStore(openDatabase(':memory:'), app.settings, app.index, undefined, undefined, () => overrides);
+		store.apply({ op: 'add', text: '2 chávenas farinha' }, null);
+		store.apply({ op: 'add', text: '1 chávena pimenta' }, null);
+		overrides.push({ key: 'farinha', unit: 'ml', grams: 0.5 }, { key: 'pimenta', unit: 'ml', grams: 0.4 });
+		const list = store.list();
+		const flour = list.items.find((i) => i.name === 'farinha')!;
+		const pepper = list.items.find((i) => i.name === 'pimenta')!;
+		expect(list.densities[flour.key]).toEqual({ gPerMl: 0.5, weighed: true });
+		expect(list.densities[pepper.key]).toEqual({ gPerMl: 0.4, weighed: false });
+	});
+
+	it('has no densities by default for an empty list', () => {
+		expect(storeWith([]).list().densities).toEqual({});
+	});
+});
+
 describe('the database file', () => {
 	let dir: string;
 	beforeEach(async () => {

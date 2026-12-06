@@ -87,6 +87,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   Shops (#138): `list()` adds `shops`, `aisleShops` and each item's `shop` (`ListItem`);
   `setShop` (and an API `add` with `shop`) writes a `grocery_shop` row through `writeShop`,
   pruned with the check-offs. The list page's filter is `dishdown.list.shop.v1`.
+- **Trash** (`trash-store.ts`, #129): `/api/trash` lists, restores and erases notes in
+  `trash/<stamp>/<path>`. An id is `<stamp>/<path>`; one that is not a Dishdown stamp and
+  a valid recipe path is `trashEntryGone`. Restore goes through `RecipeStore.create`, so
+  it never overwrites. Lock keys start with `:trash/` (no recipe path has a colon).
 - **Tables with `recipe_path`** (`plan_entry`, `grocery_contribution`, `share_link`): a new
   one must be added to the rename in `recipe-edit-store.ts` and to `recipe-relink.ts`.
 - **Relinker** (`recipe-relink.ts`): `recipe_ref` holds (path, SHA-256) for every note the
@@ -180,7 +184,12 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 - The client keeps one request id per action until the server answers
   (`lib/client/retry-key.ts`). Status 0 (no answer, also a timeout) keeps it for the retry.
 - localStorage keys are `dishdown.<area>.v1`. Cookies: `dishdown-theme`,
-  `dishdown-language`.
+  `dishdown-language`, `dishdown-units` (#130, `lib/units.ts`,
+  `lib/client/units.svelte.ts`). The layout reads the language and unit cookies again
+  after mount and when the back/forward cache restores a page (`pageshow`).
+- Unit display (#130): densities come per request in the page data (`densities`, by
+  ingredient name; the list by item key), never in the cached `RecipeView`, because the
+  household's gram weights change at run time.
 
 ## Service worker
 

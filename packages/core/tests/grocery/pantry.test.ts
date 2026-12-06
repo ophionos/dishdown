@@ -1,4 +1,5 @@
 // Dishdown (#33): the household's pantry.md, matched against the shopping list.
+import { densityOf } from "../../src/units/densities";
 import { describe, it, expect } from "vitest";
 import {
 	appendPantryLine,
@@ -66,7 +67,7 @@ describe("parsePantry", () => {
 
 describe("applyPantry", () => {
 	const pantry = parsePantry(NOTE, PT);
-	const apply = (items: GroceryItem[], buyAnyway: string[] = []) => applyPantry(items, pantry, new Set(buyAnyway));
+	const apply = (items: GroceryItem[], buyAnyway: string[] = []) => applyPantry(items, pantry, new Set(buyAnyway), []);
 
 	it("covers a line when the pantry has it with no amount, in any unit", () => {
 		const [a] = apply([item("azeite", "c. sopa", 3)]);
@@ -87,9 +88,28 @@ describe("applyPantry", () => {
 	it("converts within volume too", () => {
 		const text = "- *1 l* leite\n- *2 dl* natas\n";
 		const lines = parsePantry(text, PT);
-		const [a, b] = applyPantry([item("leite", "ml", 1500), item("natas", "ml", 200)], lines, new Set());
+		const [a, b] = applyPantry([item("leite", "ml", 1500), item("natas", "ml", 200)], lines, new Set(), []);
 		expect(a!.pantry).toMatchObject({ state: "partial", toBuy: 500 });
 		expect(b!.pantry).toMatchObject({ state: "covered" });
+	});
+
+	it("converts spoons and US units with the one conversion (#130)", () => {
+		const lines = parsePantry("- *1 l* leite\n- *1 lb* manteiga\n", PT);
+		const [a, b] = applyPantry([item("leite", "c. sopa", 10), item("manteiga", "g", 500)], lines, new Set(), []);
+		expect(a!.pantry).toMatchObject({ state: "covered", unitWarning: false });
+		expect(b!.pantry).toMatchObject({ state: "partial", toBuy: 46.408, unitWarning: false });
+	});
+
+	it("crosses volume and mass with the food's density, the household's first (#130)", () => {
+		const lines = parsePantry("- *1 kg* farinha\r\n- *100 g* polvilho\r\n", PT);
+		const items = [item("farinha", "chávena", 10), item("polvilho", "chávena", 1)];
+		const [a, b] = applyPantry(items, lines, new Set(), []);
+		// 10 chávenas of flour are 1268 g with the table's density: 268 g short, in chávenas.
+		expect(a!.pantry!.state).toBe("partial");
+		expect(a!.pantry!.toBuy).toBeCloseTo(10 - 1000 / (240 * densityOf("farinha")!.gPerMl), 3);
+		expect(b!.pantry).toMatchObject({ state: "covered", unitWarning: true });
+		const [, c] = applyPantry(items, lines, new Set(), [{ key: "polvilho", unit: "ml", grams: 0.5 }]);
+		expect(c!.pantry).toMatchObject({ state: "partial", toBuy: 0.167, unitWarning: false });
 	});
 
 	it("covers with a warning when the units do not convert", () => {
@@ -104,13 +124,13 @@ describe("applyPantry", () => {
 
 	it("adds up several pantry lines with one name", () => {
 		const lines = parsePantry("## Armário\n- *1 kg* arroz\n## Cave\n- *500 g* arroz\n", PT);
-		const [a] = applyPantry([item("arroz", "g", 2000)], lines, new Set());
+		const [a] = applyPantry([item("arroz", "g", 2000)], lines, new Set(), []);
 		expect(a!.pantry).toMatchObject({ state: "partial", toBuy: 500, lines: [1, 3] });
 	});
 
 	it("matches by the name part of the key, so a qualifier the parser moves to the note does not matter", () => {
 		const lines = parsePantry("- Cebola (picada)\n", PT);
-		const [a] = applyPantry([item("cebola", "", 1)], lines, new Set());
+		const [a] = applyPantry([item("cebola", "", 1)], lines, new Set(), []);
 		expect(a!.pantry).toMatchObject({ state: "covered", lines: [0] });
 	});
 
@@ -128,7 +148,7 @@ describe("applyPantry", () => {
 
 	it("works on lines from a CRLF pantry", () => {
 		const lines: PantryLine[] = parsePantry(NOTE.replace(/\n/g, "\r\n"), PT);
-		const [a] = applyPantry([item("arroz", "g", 1500)], lines, new Set());
+		const [a] = applyPantry([item("arroz", "g", 1500)], lines, new Set(), []);
 		expect(a!.pantry).toMatchObject({ state: "partial", toBuy: 500 });
 	});
 });
