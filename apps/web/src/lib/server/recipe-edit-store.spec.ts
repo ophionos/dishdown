@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,9 @@ import { minutesFromText, parseCreateRequest, parseEditOp, TIME_ERRORS, UPLOAD_P
 import { startApp, type AppState } from './app-state.ts';
 import { EditError, textHash } from './recipe-edit-store.ts';
 import { recipePageView } from './recipe-view.ts';
-import { checkRecipePath } from './recipe-store.ts';
+import { checkRecipePath, FsRecipeStore } from './recipe-store.ts';
+import { applyLinkUpdate, planLinkUpdate } from './link-update.ts';
+import { NoteLocks } from './note-locks.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 
 // Writes go to a temp copy of examples/pt-PT, never to examples/ itself.
@@ -173,6 +175,86 @@ describe('RecipeEditStore: rename', () => {
 		const data = await app.editor.load(SOPA);
 		await app.editor.apply(SOPA, { op: 'save', sections: [], fields: {}, renameTo: 'Sopa da avó' });
 		expect(await readFile(file('Sopa da avó.md'), 'utf8')).toBe(data.markdown.replace(/\n/g, '\r\n'));
+	});
+});
+
+describe('RecipeEditStore: rename updates links (#127)', () => {
+	const ARROZ = 'arroz-de-tomate-com-ovo';
+	const DOCE = join('Sobremesas', 'Arroz doce rápido.md');
+	const rename = (updateLinks: boolean) =>
+		app.editor.apply(ARROZ, { op: 'save', sections: [], fields: {}, renameTo: 'Arroz de tomate', updateLinks });
+
+	it('rewrites the links in other recipes, pantry.md, a note in another folder and the note itself; not in trash/', async () => {
+		const doce = await readFile(file(DOCE), 'utf8');
+		const lemon = await readFile(file('Lemon Yogurt Cake.md'), 'utf8');
+		// A CRLF note with a link in a fenced block (kept) and a Markdown link (rewritten, still encoded).
+		const menu = '# Menu\r\n\r\n- [[arroz de tomate com ovo|o arroz]]\r\n```\r\n[[Arroz de tomate com ovo]]\r\n```\r\n[a](Arroz%20de%20tomate%20com%20ovo.md)';
+		await writeFile(file('Menu.md'), menu);
+		await writeFile(join(dir, 'pantry.md'), '# Despensa\n\n- 1 kg arroz [[Arroz de tomate com ovo]]\n');
+		await mkdir(join(dir, 'notas'), { recursive: true });
+		await writeFile(join(dir, 'notas', 'Semana.md'), 'Segunda: [[Arroz de tomate com ovo]]\r\n');
+		await mkdir(join(dir, 'trash', 'x'), { recursive: true });
+		await writeFile(join(dir, 'trash', 'x', 'Velho.md'), '[[Arroz de tomate com ovo]]\n');
+		await app.index.sync();
+		const own = await readFile(file('Arroz de tomate com ovo.md'), 'utf8');
+		await writeFile(file('Arroz de tomate com ovo.md'), own + 'Ver [[Arroz de tomate com ovo#Notas]].\n');
+		await app.index.sync();
+
+		const preview = await app.editor.previewLinks(ARROZ, 'Arroz de tomate');
+		expect(preview).toEqual({ notes: 5, lines: 6, skipped: [], unresolved: [] });
+
+		const result = await rename(true);
+		expect(result).toEqual({ slug: 'arroz-de-tomate', links: { notes: 5, lines: 6, skipped: [], unresolved: [] } });
+		expect(await readFile(file(DOCE), 'utf8')).toBe(doce.replace('[[Arroz de tomate com ovo]]', '[[Arroz de tomate]]'));
+		expect(await readFile(file('Lemon Yogurt Cake.md'), 'utf8')).toBe(lemon.replace('[[Arroz de tomate com ovo]]', '[[Arroz de tomate]]'));
+		expect(await readFile(file('Menu.md'), 'utf8')).toBe(
+			'# Menu\r\n\r\n- [[Arroz de tomate|o arroz]]\r\n```\r\n[[Arroz de tomate com ovo]]\r\n```\r\n[a](Arroz%20de%20tomate.md)'
+		);
+		expect(await readFile(join(dir, 'pantry.md'), 'utf8')).toBe('# Despensa\n\n- 1 kg arroz [[Arroz de tomate]]\n');
+		expect(await readFile(join(dir, 'notas', 'Semana.md'), 'utf8')).toBe('Segunda: [[Arroz de tomate]]\r\n');
+		expect(await readFile(join(dir, 'trash', 'x', 'Velho.md'), 'utf8')).toBe('[[Arroz de tomate com ovo]]\n');
+		expect(await readFile(file('Arroz de tomate.md'), 'utf8')).toContain('Ver [[Arroz de tomate#Notas]].\n');
+		// The page reads the rewritten link: the wikilink resolves to the renamed recipe.
+		const view = recipePageView(app.index, 'lemon-yogurt-cake', 'pt-PT')!;
+		expect(JSON.stringify(view)).not.toContain('Arroz de tomate com ovo');
+	});
+
+	it('changes no other note without updateLinks', async () => {
+		const doce = await readFile(file(DOCE), 'utf8');
+		const result = await rename(false);
+		expect(result).toEqual({ slug: 'arroz-de-tomate' });
+		expect(await readFile(file(DOCE), 'utf8')).toBe(doce);
+		expect(parseEditOp({ op: 'save', sections: [], fields: {}, renameTo: null, updateLinks: true })).toEqual({
+			op: 'save',
+			sections: [],
+			fields: {},
+			renameTo: null
+		});
+		expect(typeof parseEditOp({ op: 'save', sections: [], fields: {}, renameTo: 'X', updateLinks: 'yes' })).toBe('string');
+	});
+
+	it('leaves a link that could name two notes and lists it', async () => {
+		await mkdir(file('Outras'), { recursive: true });
+		await writeFile(file(join('Outras', 'Arroz de tomate com ovo.md')), '# Outro\n');
+		await app.index.sync();
+		const lemon = await readFile(file('Lemon Yogurt Cake.md'), 'utf8');
+		const result = await rename(true);
+		expect(await readFile(file('Lemon Yogurt Cake.md'), 'utf8')).toBe(lemon);
+		expect(result.slug).toBe('arroz-de-tomate');
+		expect((result as { links: { unresolved: { path: string }[] } }).links.unresolved.map((u) => u.path)).toEqual([
+			'recipes/Lemon Yogurt Cake.md',
+			'recipes/Sobremesas/Arroz doce rápido.md'
+		]);
+	});
+
+	it('skips a note that changed after the scan', async () => {
+		const plan = await planLinkUpdate(dir, 'Arroz de tomate com ovo.md', 'Arroz de tomate.md');
+		expect(plan.notes.map((n) => n.path)).toEqual(['recipes/Lemon Yogurt Cake.md', 'recipes/Sobremesas/Arroz doce rápido.md']);
+		await writeFile(file('Lemon Yogurt Cake.md'), (await readFile(file('Lemon Yogurt Cake.md'), 'utf8')) + '\nMais.\n');
+		const result = await applyLinkUpdate(plan, '', { locks: new NoteLocks(), store: new FsRecipeStore(join(dir, 'recipes')), dataDir: dir, afterDataNote: async () => undefined });
+		expect(result).toEqual({ notes: 1, lines: 1, skipped: ['recipes/Lemon Yogurt Cake.md'], unresolved: [] });
+		expect(await readFile(file('Lemon Yogurt Cake.md'), 'utf8')).toContain('[[Arroz de tomate com ovo]]');
+		expect(await readFile(file(DOCE), 'utf8')).toContain('[[Arroz de tomate]]');
 	});
 });
 

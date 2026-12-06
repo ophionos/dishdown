@@ -274,6 +274,32 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   rename rewrites that heading's text (core `renameTitleHeading`): the first heading that
   matches the old title by the page's rule, only at level 1, never inside a code block or
   the frontmatter. The rest of the note keeps its bytes. Any other heading stays.
+- **A rename can update links in other notes** (#127). With "Update links in other notes"
+  (checked by default; the edit page shows the count first, `GET /api/recipes/<slug>/links`),
+  every `.md` in the data folder except `trash/` and hidden files is scanned. Core
+  `planRenameLinks` finds `[[Name]]`, `[[Name|alias]]`, `[[Name#heading]]`, `[[Folder/Name]]`,
+  `![[...]]` and `[text](Name.md)` (URL-encoded or `<...>`), not in a fenced block or an
+  inline code span, and rewrites only the file name: alias, heading, `.md`, folder part and
+  encoding style stay. Only the lines with such a link change; line endings stay.
+  Resolution (paths relative to the data folder, compared without case, NFC):
+  - A link path, without `.md`, names the note whose path is the link path or ends in
+    `/` + the link path. `./` and `../` are relative to the note that holds the link.
+  - Exactly one such note: the link names it. Several: the link is ambiguous. It stays as
+    it is and is listed on the edit page, because which of them Obsidian opens is not
+    documented (its `getFirstLinkpathDest` tie-break). This is the one point where the
+    #127 decision ("resolve as Obsidian does") is not met; see the issue.
+  - When the new name alone would name two notes, the rewrite adds folders from the
+    renamed note's path until it names one.
+  - Cases (`packages/core/tests/note-write/rename-links.test.ts`): `[[molho HOLANDÊS]]`,
+    `[[recipes/Molho holandês]]` and `[[/recipes/Molho holandês]]` name
+    `recipes/Molho holandês.md`; `[[Arroz doce]]` with `recipes/Arroz doce.md` and
+    `recipes/Sobremesas/Arroz doce.md` is ambiguous, `[[Sobremesas/Arroz doce]]` is not;
+    `[[doce]]` and `[[emesas/Arroz doce]]` name nothing; `[[../Arroz doce]]` from
+    `recipes/Sobremesas/` names `recipes/Arroz doce.md`.
+  The renamed note's links to itself change in the rename's own turn. Every other note is
+  written after that turn, each in its own per-note queue (a recipe through the recipe
+  store, any other note through `writeDataNote`), and only while its text is still the
+  scanned text; one that changed is skipped and named on the page.
 - **References follow renames.** A rename in Dishdown rewrites `recipe_path` in every table
   that holds one. A note renamed outside Dishdown is followed when exactly one
   unreferenced note has the missing note's SHA-256. Nothing is matched by title.

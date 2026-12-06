@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { link, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { NoteLocks } from './note-locks.ts';
 
 export async function readOrNull(path: string): Promise<string | null> {
@@ -34,7 +34,8 @@ export function writeDataNote(
 	after: () => Promise<unknown>
 ): Promise<boolean> {
 	const path = join(dataDir, file);
-	const stem = file.replace(/\.md$/i, '');
+	// The temp file goes beside the note (a note in a folder: in that folder), so the rename stays in one directory.
+	const stem = basename(file).replace(/\.md$/i, '');
 	return locks.serial(file, async () => {
 		for (let attempt = 0; ; attempt++) {
 			const current = await readOrNull(path);
@@ -43,7 +44,7 @@ export function writeDataNote(
 				await after();
 				return false;
 			}
-			const temp = join(dataDir, `.${stem}-${randomBytes(6).toString('hex')}.tmp`);
+			const temp = join(dirname(path), `.${stem}-${randomBytes(6).toString('hex')}.tmp`);
 			try {
 				await writeFile(temp, next, { encoding: 'utf8', flag: 'wx' });
 				if (current === null) {
