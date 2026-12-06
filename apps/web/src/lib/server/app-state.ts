@@ -137,7 +137,9 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	await pantry.reload();
 	const aisles = new AisleStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
 	await aisles.reload();
-	const features = new FeatureSettings(db);
+	// A toggle changes the list's pantry adjustment and what the pages show (#171). The
+	// plan store listens to the list too. `grocery` is set below, before any request.
+	const features = new FeatureSettings(db, () => grocery.notifyChanged());
 	// The household's gram weights come from the nutrition store, built below (#130).
 	let densityOverrides = (): readonly GramWeight[] => [];
 	// Pantry off (#124): the list is not adjusted by pantry.md.

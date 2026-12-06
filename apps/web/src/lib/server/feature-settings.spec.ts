@@ -33,6 +33,19 @@ describe('FeatureSettings', () => {
 		expect(app.features.effective().pantry).toBe(true);
 	});
 
+	it('notifies the list subscribers when an effective feature changes (#171)', () => {
+		const revisions: number[] = [];
+		app.grocery.subscribe((r) => revisions.push(r));
+		app.features.set('pantry', false);
+		expect(revisions).toHaveLength(1);
+		app.features.set('pantry', false); // no change
+		expect(revisions).toHaveLength(1);
+		app.features.set('list', false); // the pantry is already off; the list goes off
+		expect(revisions).toHaveLength(2);
+		app.features.set('pantry', true); // own setting only: the list is still off
+		expect(revisions).toHaveLength(2);
+	});
+
 	it('keeps a pantry that is off, off, when the list returns', () => {
 		app.features.set('pantry', false);
 		app.features.set('list', false);
