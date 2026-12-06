@@ -9,7 +9,11 @@ import { FEATURES, allFeaturesOn, effectiveFeatures, parseFeaturesOff, type Feat
 export const SETTING_FEATURES_OFF = 'features.off';
 
 export class FeatureSettings {
-	constructor(private readonly db: DatabaseSync) {}
+	constructor(
+		private readonly db: DatabaseSync,
+		/** Called after `set` changed an effective feature (#171): open pages must reload. */
+		private readonly onEffectiveChanged: () => void = () => {}
+	) {}
 
 	private off(): Set<Feature> {
 		const row = this.db.prepare('SELECT value FROM app_setting WHERE key = ?').get(SETTING_FEATURES_OFF) as { value: string } | undefined;
@@ -29,6 +33,7 @@ export class FeatureSettings {
 	}
 
 	set(feature: Feature, on: boolean): void {
+		const before = this.effective();
 		const off = this.off();
 		if (on) off.delete(feature);
 		else off.add(feature);
@@ -36,5 +41,7 @@ export class FeatureSettings {
 		this.db
 			.prepare('INSERT INTO app_setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
 			.run(SETTING_FEATURES_OFF, value);
+		const after = this.effective();
+		if (FEATURES.some((f) => before[f] !== after[f])) this.onEffectiveChanged();
 	}
 }
