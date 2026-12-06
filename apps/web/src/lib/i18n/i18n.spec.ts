@@ -73,6 +73,16 @@ describe('messages', () => {
 		expect(direction('cookedCount', 'number', 'favor-none')).toBe('No cook count');
 		expect(MESSAGES['pt-PT'].modes.direction('lastMade', 'date', 'favor-none')).toBe('Nunca feita');
 	});
+
+	it('says the trash was emptied in other words than the empty trash (#188)', () => {
+		for (const language of LANGUAGES) {
+			const { trash } = MESSAGES[language];
+			for (const n of [0, 1, 2]) expect(trash.emptied(n).startsWith(trash.none)).toBe(false);
+		}
+		expect(MESSAGES['pt-PT'].trash.emptied(0)).toBe('Lixo esvaziado.');
+		expect(MESSAGES['pt-PT'].trash.emptied(1)).toBe('Lixo esvaziado. Foi também apagada 1 imagem que só essas receitas usavam.');
+		expect(MESSAGES.en.trash.emptied(0)).toBe('Trash emptied.');
+	});
 });
 
 describe('plural', () => {
