@@ -427,6 +427,26 @@ export class PlanStore {
 		return mealFactor(recipe.multiplier, row.scale, recipe.servings, row.redom_portions);
 	}
 
+	/**
+	 * #187: computes the rows of every planned meal on the list again from its note, with
+	 * every line, as `addToList` does. A meal whose note is gone keeps its rows. Inside the
+	 * caller's transaction; the caller prunes the checks and notifies. Returns true when the
+	 * list changed.
+	 */
+	refreshListRows(now: string): boolean {
+		const ids = this.stmt("SELECT DISTINCT plan_entry_id AS id FROM grocery_contribution WHERE source_kind = 'plan' AND plan_entry_id IS NOT NULL")
+			.all() as unknown as { id: number }[];
+		let changed = false;
+		for (const { id } of ids) {
+			const row = this.stmt('SELECT * FROM plan_entry WHERE id = ?').get(id) as EntryRow | undefined;
+			if (!row || row.recipe_path === null || row.leftovers_of !== null) continue;
+			const recipe = this.index.byFilePath(row.recipe_path);
+			if (!recipe) continue;
+			changed = this.grocery.refreshEntryRows(id, recipe, this.factor(row, recipe), now) || changed;
+		}
+		return changed;
+	}
+
 	/** Rewrites a meal's rows when it is on the list. Returns true when the list changed. */
 	private syncRows(id: number, userId: string | null, now: string): boolean {
 		if (!this.grocery.hasEntryRows(id)) return false;

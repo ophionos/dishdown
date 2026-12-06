@@ -238,6 +238,13 @@ The README has the short list. This page describes each part as it works today.
   A recipe whose note is gone stays plain text.
 - The same ingredient from several recipes becomes one line. Removing one recipe takes
   away only its share.
+- Amounts follow the recipe. When a recipe on the list or a planned meal changes (in the
+  app, in Obsidian or through a sync tool), its amounts on the list change too. A recipe
+  added from its page keeps the ingredients that were picked in "Add to list": a new
+  line in the recipe is not added, and a picked line that changed into another
+  ingredient leaves the list. A planned meal takes every line of the recipe. A checked
+  item stays checked when only its amount changes. A recipe that was deleted keeps its
+  last amounts on the list.
 - Amounts of one ingredient in different units add up: "1 kg arroz" and "200 g arroz"
   make "1.2 kg", and "1 cup" and "100 ml" of milk make one line in millilitres (each
   device then shows it in its own units). Mass and volume never mix, and spoons stay a
