@@ -21,6 +21,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const body = await readJson(request);
 	const op = parseListOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
+	// The read-only role (#139): `handle` lets this route through for check-offs only.
+	if (!readOnlyOpAllowed('/api/list', op.op, locals.role)) error(403, READ_ONLY_USER_MESSAGE, { code: 'readOnlyUser' });
 	const app = await getApp();
 	// The pantry ops write pantry.md: refused while the Pantry feature is off (#124).
 	if (isPantryOp(op) && !app.features.effective().pantry) error(404, 'This feature is turned off in Settings.', { code: 'featureOff' });
