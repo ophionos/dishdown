@@ -284,20 +284,22 @@
 		window.addEventListener('online', onOnline);
 		window.addEventListener('offline', onOffline);
 
-		// Live updates from other devices (SSE), as on the list page.
+		// Live updates from other devices (SSE), as on the list page: reload only when the
+		// revision differs from the loaded one (#172), also on the `hello` after a reconnect.
 		const source = new EventSource('/api/list/events');
-		const onChange = () => {
+		const onRevision = async (event: MessageEvent<string>) => {
 			live = 'live';
 			reachable = true;
-			void flush();
-			void invalidate('dishdown:list');
+			await flush();
+			try {
+				const { revision } = JSON.parse(event.data) as { revision: number };
+				if (revision !== data.revision) void invalidate('dishdown:list');
+			} catch {
+				void invalidate('dishdown:list');
+			}
 		};
-		source.addEventListener('hello', () => {
-			live = 'live';
-			reachable = true;
-			void flush();
-		});
-		source.addEventListener('change', onChange);
+		source.addEventListener('hello', onRevision);
+		source.addEventListener('change', onRevision);
 		source.onerror = () => {
 			live = 'offline';
 		};
