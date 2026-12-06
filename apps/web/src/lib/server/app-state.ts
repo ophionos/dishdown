@@ -27,6 +27,7 @@ import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
+import { requestClaims, type RequestClaims } from './op-request.ts';
 import { GroceryStore } from './grocery-store.ts';
 import { PANTRY_FILE, PantryStore, watchPantry } from './pantry-store.ts';
 import { AISLES_FILE, AisleStore } from './aisle-store.ts';
@@ -66,6 +67,8 @@ export interface AppState {
 	tokens: AccessTokenStore;
 	/** Who may use the app. Checked in hooks.server.ts. */
 	auth: Authenticator;
+	/** Request ids of the file writes that are queued offline (#136): the pantry page's add. */
+	requests: RequestClaims;
 	/** Nutrition tables (read lazily), mapping.json and the source order (#44). */
 	nutrition: NutritionStore;
 	/** Household display settings (#65): the clock format. */
@@ -227,6 +230,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		shares,
 		tokens,
 		auth,
+		requests: requestClaims(db),
 		nutrition,
 		display,
 		features,

@@ -245,6 +245,55 @@ describe('PantryStore: the pantry page (#114)', () => {
 		expect(await readFile(file, 'utf8')).toBe('# Despensa\r\n\r\n- Sal\r\n');
 	});
 
+	describe('changes queued offline (#136)', () => {
+		function claims() {
+			const ids = new Set<string>();
+			return {
+				ids,
+				claim: (id: string) => (ids.has(id) ? false : (ids.add(id), true)),
+				release: (id: string) => void ids.delete(id)
+			};
+		}
+
+		it('adds once for a request id sent twice', async () => {
+			const s = await started(CRLF_NOTE);
+			const c = claims();
+			const op = { op: 'add', group: null, item: 'Sal', requestId: 'req-0123456789abcdef' } as const;
+			expect(await s.applyPage(op, c)).toBe(true);
+			expect(await s.applyPage(op, c)).toBe(false);
+			expect((await readFile(file, 'utf8')).match(/- Sal/g)).toHaveLength(1);
+		});
+
+		it('frees the request id when the add is refused, so a resend can apply', async () => {
+			const s = await started(CRLF_NOTE);
+			const c = claims();
+			const op = { op: 'add', group: null, item: 'Mel\nSal', requestId: 'req-0123456789abcdef' } as const;
+			expect(await refusal(() => s.applyPage(op, c))).toBe('invalid');
+			expect(c.ids.size).toBe(0);
+			expect(await s.applyPage({ ...op, item: 'Mel' }, c)).toBe(true);
+			expect(c.ids.size).toBe(1);
+		});
+
+		it('adds to a group whose heading moved, and to no group when it is gone', async () => {
+			const s = await started(CRLF_NOTE);
+			await writeFile(file, CRLF_NOTE.replace('## Armário', '- Leite\r\n## Armário'));
+			await s.applyPage({ op: 'add', group: { index: 2, text: '## Armário' }, item: 'Mel' });
+			expect(await readFile(file, 'utf8')).toContain('## Armário\r\n- *1 kg* arroz\r\n- Mel\r\n');
+			await s.applyPage({ op: 'add', group: { index: 6, text: '## Arca' }, item: 'Gelado' });
+			expect(await readFile(file, 'utf8')).toBe(
+				'# Despensa\r\n\r\n- Leite\r\n- Gelado\r\n## Armário\r\n- *1 kg* arroz\r\n- Mel\r\n\r\n## Congelador\r\n- Ervilhas\r\n'
+			);
+		});
+
+		it('removes a line that moved, and skips one whose text changed', async () => {
+			const s = await started(CRLF_NOTE);
+			await writeFile(file, CRLF_NOTE.replace('## Congelador', '## Congelador\r\n- Gelado'));
+			await s.applyPage({ op: 'remove', line: { index: 6, text: '- Ervilhas' } });
+			expect(await readFile(file, 'utf8')).toBe('# Despensa\r\n\r\n## Armário\r\n- *1 kg* arroz\r\n\r\n## Congelador\r\n- Gelado\r\n');
+			expect(await refusal(() => s.applyPage({ op: 'remove', line: { index: 3, text: '- *2 kg* arroz' } }))).toBe('conflict');
+		});
+	});
+
 	it('creates pantry.md from the Markdown editor, and refuses when it appeared meanwhile', async () => {
 		const s = await started();
 		const base = (await s.page()).sha256;
