@@ -7,7 +7,7 @@ function entry(over: Partial<PlanEntryView> = {}): PlanEntryView {
 		id: 1,
 		date: '2026-11-30',
 		mealTypeId: 1,
-		recipe: { path: 'Sopa.md', title: 'Sopa', slug: 'sopa', totalTime: 30, servings: 4, multiplier: 1 },
+		recipe: { path: 'Sopa.md', title: 'Sopa', slug: 'sopa', totalTime: 30, servings: 4, multiplier: 1, nutrition: null },
 		label: null,
 		scale: 1,
 		redomPortions: null,

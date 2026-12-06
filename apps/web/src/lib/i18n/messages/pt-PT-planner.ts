@@ -15,6 +15,13 @@ const area: typeof en = {
 		copyWeek: 'Copiar esta semana para…',
 		copyWeekTarget: 'Copiar para a semana de',
 		weekOf: (date: string) => `Semana de ${date}`,
+		nutritionLine: (kcal: string, protein: string, fat: string, carbs: string) =>
+			`${kcal} kcal · proteína ${protein} g · gordura ${fat} g · hidratos ${carbs} g`,
+		nutritionIncomplete: (n: number) => `incompleto (${n} em falta)`,
+		nutritionNone: (n: number) => `Sem valores nutricionais guardados (${n} em falta)`,
+		nutritionAverageNone: (n: number) => `Média diária: sem valores nutricionais guardados (${n} em falta)`,
+		nutritionAverage: (days: number, line: string) =>
+			`Média diária em ${plural('pt-PT', days, { one: '1 dia', other: `${days} dias` })}: ${line}`,
 		copyWeekGo: 'Copiar',
 		copyWeekSame: 'Escolha outra semana que não a que está a ver.',
 		earlierDays: (days: number, meals: number) =>

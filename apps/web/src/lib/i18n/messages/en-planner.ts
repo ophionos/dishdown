@@ -15,6 +15,13 @@ const area = {
 		copyWeek: 'Copy this week to…',
 		copyWeekTarget: 'Copy into the week of',
 		weekOf: (date: string) => `Week of ${date}`,
+		nutritionLine: (kcal: string, protein: string, fat: string, carbs: string) =>
+			`${kcal} kcal · protein ${protein} g · fat ${fat} g · carbs ${carbs} g`,
+		nutritionIncomplete: (n: number) => `incomplete (${n} missing)`,
+		nutritionNone: (n: number) => `No saved nutrition values (${n} missing)`,
+		nutritionAverageNone: (n: number) => `Daily average: no saved nutrition values (${n} missing)`,
+		nutritionAverage: (days: number, line: string) =>
+			`Daily average over ${plural('en', days, { one: '1 day', other: `${days} days` })}: ${line}`,
 		copyWeekGo: 'Copy',
 		copyWeekSame: 'Choose another week than the one shown.',
 		liveHint: 'Changes from other devices appear here automatically.',

@@ -16,7 +16,7 @@ function entry(over: Partial<PlanEntryView> & Pick<PlanEntryView, 'id'>): PlanEn
 	};
 }
 
-const RECIPE = { path: 'Sopa.md', title: 'Sopa de legumes', slug: 'sopa-de-legumes', totalTime: 40, servings: 4, multiplier: 1 };
+const RECIPE = { path: 'Sopa.md', title: 'Sopa de legumes', slug: 'sopa-de-legumes', totalTime: 40, servings: 4, multiplier: 1, nutrition: null };
 
 function feed(over: Partial<FeedInput> = {}): string {
 	return buildPlanFeed({

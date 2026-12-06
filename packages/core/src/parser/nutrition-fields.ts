@@ -4,6 +4,8 @@
  * plugin's ui/recipe-view/nutrition-fields.ts and frontmatter-read-helpers.ts;
  * only what the editor needs came over (not the display scaling).
  */
+import type { RecipeBoxSettings } from "../settings/settings-types";
+
 type FM = Record<string, unknown>;
 
 export type NutritionKey = "caloriesProperty" | "proteinProperty" | "fatProperty" | "carbsProperty";
@@ -43,4 +45,31 @@ export function fmNutrient(fm: FM, keys: string[]): number | null {
 		return fmNum(nested as FM, keys);
 	}
 	return null;
+}
+
+export interface SavedNutrition {
+	calories: number | null;
+	protein: number | null;
+	fat: number | null;
+	carbs: number | null;
+}
+
+/** The frontmatter keys to try for one field: the configured key first, then the aliases. */
+export function nutritionLookupKeys(field: NutritionFieldDef, settings: Pick<RecipeBoxSettings, NutritionKey>): string[] {
+	const configuredKey = settings[field.settingsKey];
+	return [configuredKey, ...field.aliases.filter((a) => a !== configuredKey)];
+}
+
+/** The four values saved in a note's frontmatter (per serving); null when a note has none. */
+export function readSavedNutrition(fm: FM, settings: Pick<RecipeBoxSettings, NutritionKey>): SavedNutrition {
+	const read = (key: NutritionKey): number | null => {
+		const field = NUTRITION_FIELDS.find((f) => f.settingsKey === key)!;
+		return fmNutrient(fm, nutritionLookupKeys(field, settings));
+	};
+	return {
+		calories: read("caloriesProperty"),
+		protein: read("proteinProperty"),
+		fat: read("fatProperty"),
+		carbs: read("carbsProperty"),
+	};
 }

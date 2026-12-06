@@ -772,3 +772,31 @@ describe('PlanStore: recipe references (#36)', () => {
 		}
 	});
 });
+
+describe('PlanStore: saved nutrition (#133)', () => {
+	const withFm = (fm: string[]) => ['---', ...fm, '---', note(['- *4* ovos'])].join('\n');
+
+	it('gives the values saved in the note, else nulls, else null for a recipe not in the index', async () => {
+		app.close();
+		const ctx = await startNotesApp({
+			'Com valores.md': withFm(['calories: 420', 'protein: 30', 'fat: 12', 'carbs: 50']),
+			'Sem valores.md': note(['- *4* ovos']),
+			'Saiu.md': withFm(['calories: 100'])
+		});
+		app = ctx.app;
+		try {
+			const withValues = addDinner(MON, 'com-valores');
+			const without = addDinner(TUE, 'sem-valores');
+			const gone = addDinner(WED, 'saiu');
+			await rename(join(ctx.dir, 'recipes', 'Saiu.md'), join(ctx.dir, 'Saiu.md'));
+			await app.index.sync();
+			const all = entries(app.plan.week(MON));
+			expect(all.find((e) => e.id === withValues)!.recipe!.nutrition).toEqual({ calories: 420, protein: 30, fat: 12, carbs: 50 });
+			expect(all.find((e) => e.id === without)!.recipe!.nutrition).toEqual({ calories: null, protein: null, fat: null, carbs: null });
+			expect(all.find((e) => e.id === gone)!.recipe!.nutrition).toBeNull();
+		} finally {
+			await ctx.cleanup();
+			app = await start();
+		}
+	});
+});
