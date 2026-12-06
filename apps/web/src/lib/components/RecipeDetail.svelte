@@ -242,7 +242,7 @@
 		<div class="main-col">
 			<RecipeMethod {recipe} {hasMethod} />
 
-			{#if !shared && page.data.features.cookHistory}<CookHistory slug={recipe.slug} history={recipe.history} />{/if}
+			{#if !shared && page.data.features.cookHistory}<CookHistory slug={recipe.slug} {scale} history={recipe.history} />{/if}
 
 			{#if !shared && recipe.usedIn.length > 0}
 				<section id="used-in" class="used-in" aria-labelledby="used-in-title">

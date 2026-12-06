@@ -624,6 +624,6 @@ function withCurrentKeys(op: GroceryOp): GroceryOp {
 }
 
 /** The lines a recipe adds to the list; a recipe reference (#36) is expanded into the linked recipe's lines. */
-function recipeLines(index: RecipeIndex, recipe: IndexedRecipe, factor: number, locale: string) {
+export function recipeLines(index: RecipeIndex, recipe: IndexedRecipe, factor: number, locale: string) {
 	return expandedContributionLines(expandedLinesOf(index, recipe), factor, { locale });
 }

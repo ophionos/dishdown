@@ -74,6 +74,15 @@ const area = {
 		offlineSave: 'You are offline, or the server did not answer. The cook history needs a connection.',
 		offlinePhoto: 'You are offline. The cook history needs a connection.'
 	},
+	pantryUse: {
+		title: 'Take from the pantry',
+		intro: 'These ingredients are in the pantry. Take the amounts used?',
+		take: 'Take',
+		skip: 'Skip',
+		removed: 'removed',
+		unitsDiffer: 'units do not match',
+		taken: 'Taken from the pantry'
+	},
 	addToList: {
 		onList: 'On the list',
 		add: 'Add to list',

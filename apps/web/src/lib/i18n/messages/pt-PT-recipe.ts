@@ -74,6 +74,15 @@ const area: typeof en = {
 		offlineSave: 'Sem ligação, ou o servidor não respondeu. O histórico de confeção precisa de ligação.',
 		offlinePhoto: 'Sem ligação. O histórico de confeção precisa de ligação.'
 	},
+	pantryUse: {
+		title: 'Tirar da despensa',
+		intro: 'Estes ingredientes estão na despensa. Tirar as quantidades usadas?',
+		take: 'Tirar',
+		skip: 'Agora não',
+		removed: 'acaba',
+		unitsDiffer: 'unidades diferentes',
+		taken: 'Tirado da despensa'
+	},
 	addToList: {
 		onList: 'Na lista',
 		add: 'Adicionar à lista',

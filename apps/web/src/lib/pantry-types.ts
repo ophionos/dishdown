@@ -4,7 +4,8 @@
  * Every op that names a line or a heading carries it as the page read it
  * (index and text); a different text there is a conflict.
  */
-import type { PantryGroup, PantryLineRef } from '@dishdown/core';
+import type { PantryGroup, PantryLineRef, PantryUseRow } from '@dishdown/core';
+import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
 
 export interface PantryPageData {
 	/** The groups of pantry.md; the first has no heading. */
@@ -28,6 +29,59 @@ export type PantryPageOp =
 	| { op: 'renameGroup'; group: PantryLineRef; name: string }
 	/** Replaces the whole note when it is still the version with SHA-256 `base`. */
 	| { op: 'markdown'; base: string; text: string };
+
+/** A row of "Take from the pantry" (#132) that the user kept: the ingredient's key and the pantry line as the dialog read it. */
+export interface PantryUsePick {
+	key: string;
+	line: PantryLineRef;
+}
+
+/** `GET /api/pantry/use?slug=&scale=` (#132): what cooking the recipe at that scale can take. */
+export interface PantryUsePlan {
+	rows: PantryUseRow[];
+	/** The recipe locale, for the amounts. */
+	locale: string;
+}
+
+/** `POST /api/pantry/use` (#132). */
+export type PantryUseOp =
+	/** Takes the kept rows; the server makes the plan again from the recipe and the file. */
+	| { op: 'take'; slug: string; scale: number; kept: PantryUsePick[] }
+	| { op: 'undo'; id: string };
+
+/** The answer of a `take`: the undo id, or null when nothing changed. */
+export interface PantryUseAnswer {
+	undo: string | null;
+}
+
+const MAX_PICKS = 200;
+const UNDO_ID = /^[A-Za-z0-9_-]{8,32}$/;
+
+/** A PantryUseOp from untrusted JSON, or an error message. */
+export function parsePantryUseOp(input: unknown): PantryUseOp | string {
+	if (typeof input !== 'object' || input === null) return 'The body must be a JSON object.';
+	const o = input as Record<string, unknown>;
+	switch (o.op) {
+		case 'take': {
+			if (!isText(o.slug)) return '"slug" must be a non-empty string.';
+			if (!isScaleInRange(o.scale)) return SCALE_RANGE_MESSAGE;
+			if (!Array.isArray(o.kept) || o.kept.length > MAX_PICKS) return `"kept" must be a list of at most ${MAX_PICKS} rows.`;
+			const kept: PantryUsePick[] = [];
+			for (const k of o.kept as unknown[]) {
+				const r = typeof k === 'object' && k !== null ? (k as Record<string, unknown>) : null;
+				const line = r ? lineRef(r.line) : null;
+				if (!r || !isText(r.key) || !line) return '"kept" rows must be { "key": an item key, "line": { "index", "text" } }.';
+				kept.push({ key: r.key, line });
+			}
+			return { op: 'take', slug: o.slug, scale: o.scale, kept };
+		}
+		case 'undo':
+			if (typeof o.id !== 'string' || !UNDO_ID.test(o.id)) return '"id" must be an undo id from a take.';
+			return { op: 'undo', id: o.id };
+		default:
+			return `Unknown "op": ${JSON.stringify(o.op)}.`;
+	}
+}
 
 const MAX_TEXT = 500;
 const MAX_NOTE = 1_000_000;

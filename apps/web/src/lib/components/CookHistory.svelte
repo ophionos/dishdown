@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { newCookHistoryId, todayPlanDate } from '@dishdown/core';
 	import { retryKey } from '#lib/client/retry-key.ts';
 	import type { CookHistoryView, HistoryOp } from '#lib/history-types.ts';
@@ -11,8 +12,11 @@
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 	import Icon from './Icon.svelte';
 	import FilePicker from './FilePicker.svelte';
+	import PantryUse from './PantryUse.svelte';
 
-	let { slug, history: initial }: { slug: string; history: CookHistoryView[] } = $props();
+	let { slug, scale, history: initial }: { slug: string; scale: number; history: CookHistoryView[] } = $props();
+
+	let pantryUse: PantryUse | undefined = $state();
 
 	// Follows the page data, and takes the history each POST answers with.
 	let history = $derived(initial);
@@ -120,7 +124,12 @@
 				: photo === undefined
 					? { op: 'edit', id: editing, date, note }
 					: { op: 'edit', id: editing, date, note, photo };
-		if (await run(op)) editing = null;
+		if (await run(op)) {
+			const added = editing === 'new';
+			editing = null;
+			// A new entry: offer to take the ingredients from the pantry (#132).
+			if (added && page.data.features.pantry) void pantryUse?.offer();
+		}
 	}
 
 	async function remove(id: string): Promise<void> {
@@ -163,6 +172,8 @@
 		</div>
 	</form>
 {/snippet}
+
+<PantryUse bind:this={pantryUse} {slug} {scale} />
 
 <section id="history" class="history" aria-labelledby="history-title">
 	<div class="head">

@@ -61,6 +61,11 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
   `convertQuantity`, and its required 4th argument is the household's gram weights),
   and edits it as text (`appendPantryLine`, `removePantryLine`: fence-aware, line
   endings kept, only the one line changes).
+- `pantry-use.ts` (#132): `planPantryUse` (one row per ingredient and pantry line; the
+  rest of an amount passes to the next line of the name; `take`/`left` null when units do
+  not convert), `pantryUseEdits` (kept rows → one edit per line). The writer
+  `takeFromPantry` and `canSetPantryAmount` are in `pantry-edit.ts`; the new amount is
+  `scaledAmountText` at `left / quantity`, decimals localised.
 - `aisles.ts` (#137): `parseAisles`, `aisleOverrideFor`, `setItemAisle` (composes the
   pantry's line edits). Matching is `sameItemName` in `category-match.ts`: whole name,
   each word's plural folded with the dictionary's `wordPattern`, tried both ways.
