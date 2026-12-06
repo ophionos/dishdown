@@ -13,7 +13,7 @@
  * start a second index and a second watcher each time.
  */
 import type { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_SETTINGS, ingredientParserOptions, type GramWeight, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
@@ -31,7 +31,7 @@ import { openDatabase } from './db.ts';
 import { requestClaims, type RequestClaims } from './op-request.ts';
 import { weekRecipePaths } from './shared-pages.ts';
 import { GroceryStore } from './grocery-store.ts';
-import { PANTRY_FILE, PantryStore, watchPantry } from './pantry-store.ts';
+import { PANTRY_FILE, PantryStore, watchPantry, type PantryWatchHandle } from './pantry-store.ts';
 import { AISLES_FILE, AisleStore } from './aisle-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
@@ -164,13 +164,32 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 	};
 	const watchData = options.watch !== false && existsSync(config.dataDir);
 	// The data folder is watched without subfolders (the database lives there), so the
-	// nutrition folder has its own watch; a `nutrition` event covers its creation.
-	const pantryWatcher = watchData
-		? watchPantry(config.dataDir, reloadDataNotes, { log, files: [PANTRY_FILE, AISLES_FILE, NUTRITION_DIR] })
-		: null;
+	// nutrition folder has its own watch. The folder can appear while the server runs (the
+	// first gram weight makes it) or be made again (#184): a `nutrition` event in the data
+	// folder opens the watch on the folder as it is now, then reloads.
 	const nutritionDir = join(config.dataDir, NUTRITION_DIR);
-	const mappingWatcher =
-		watchData && existsSync(nutritionDir) ? watchPantry(nutritionDir, reloadDataNotes, { log, files: [MAPPING_FILE] }) : null;
+	let mappingWatcher: PantryWatchHandle | null = null;
+	let mappingFolder: string | null = null;
+	let closed = false;
+	const watchMapping = (): void => {
+		if (closed) return;
+		const folder = folderIdentity(nutritionDir);
+		if (folder === mappingFolder) return;
+		mappingWatcher?.close();
+		mappingWatcher = folder === null ? null : watchPantry(nutritionDir, reloadDataNotes, { log, files: [MAPPING_FILE] });
+		mappingFolder = folder;
+	};
+	if (watchData) watchMapping();
+	const pantryWatcher = watchData
+		? watchPantry(
+				config.dataDir,
+				async () => {
+					watchMapping();
+					await reloadDataNotes();
+				},
+				{ log, files: [PANTRY_FILE, AISLES_FILE, NUTRITION_DIR] }
+			)
+		: null;
 	const plan = new PlanStore(db, settings, index, grocery);
 	const history = new CookHistoryStore(locks, index, recipeStore, settings, config.dataDir);
 	const fetcher = options.fetcher ?? fetchPublic;
@@ -261,6 +280,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 			}
 		},
 		close() {
+			closed = true;
 			watcher?.close();
 			pantryWatcher?.close();
 			mappingWatcher?.close();
@@ -270,6 +290,19 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 			db.close();
 		}
 	};
+}
+
+/**
+ * Which folder is at `path` now: null when there is none. A folder that was removed and
+ * made again has another inode (or creation time), so its old watch is replaced (#184).
+ */
+function folderIdentity(path: string): string | null {
+	try {
+		const stats = statSync(path);
+		return stats.isDirectory() ? `${stats.dev}:${stats.ino}:${stats.birthtimeMs}` : null;
+	} catch {
+		return null;
+	}
 }
 
 const KEY = Symbol.for('dishdown.app-state');

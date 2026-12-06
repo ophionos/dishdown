@@ -134,7 +134,8 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   read the 1.7 MB table. `mapping.json` writes go through
   `NoteLocks.serial('nutrition/mapping.json')`, re-read the file, and refuse an invalid
   file (`nutritionMappingInvalid`). The gram weights are kept in memory; app-state watches
-  `nutrition/` (when it exists at start) and reloads them after an outside edit (#166).
+  `nutrition/` and reloads them after an outside edit (#166). A `nutrition` event in the
+  data folder opens that watch again when the folder appeared or was made again (#184).
   `POST /api/nutrition` runs `applyNutritionOp`
   (`#lib/nutrition-types.ts`). The shipped JSON reaches the build through the
   `shippedNutrition` plugin in `vite.config.ts` (`build/server/nutrition/`); keep the
