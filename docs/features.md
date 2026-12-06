@@ -186,6 +186,14 @@ The README has the short list. This page describes each part as it works today.
   stay, and the copies come after them. Nothing is added to the shopping list.
 - "Add to list" puts the planned recipes of a date range on the shopping list, with the
   extra portions included.
+- Nutrition totals (#133): under each day with meals, a line adds the calories, protein,
+  fat and carbs of the day, at one serving per meal (per person; the scale and Redom
+  portions do not count). The values are the ones saved in each recipe note; the estimate
+  does not run. A meal without a recipe, or whose note lacks a value, makes the line
+  "incomplete" with the number of such meals; the values that exist still add. A day
+  whose meals have no saved values says so, and never shows 0 kcal. Under the week's
+  heading, the daily average covers the days that have at least one saved value. Both are hidden when
+  Nutrition is off in `/settings`.
 - Calendar feed: `/settings` makes a private address (`/feed/<token>.ics`) that a phone
   or desktop calendar subscribes to. It has the meals of the last 4 weeks and all
   future meals. A meal with a time window is a timed event; one without is an all-day

@@ -3,7 +3,7 @@
  * server and the client. Types and one pure validator; safe to import from
  * client code.
  */
-import { addDays, isPlanDate, makeTimeWindow, mondayOf, todayPlanDate, type TimeWindow } from '@dishdown/core';
+import { addDays, isPlanDate, makeTimeWindow, mondayOf, todayPlanDate, type SavedNutrition, type TimeWindow } from '@dishdown/core';
 import { isScaleInRange, SCALE_RANGE_MESSAGE } from '#lib/scale-range.ts';
 import { parseRequestId, REQUEST_ID_MESSAGE } from '#lib/request-id.ts';
 
@@ -29,6 +29,8 @@ export interface PlanRecipeRef {
 	servings: number | null;
 	/** The note's multiplier (1 when it has none): the note makes `servings × multiplier`. */
 	multiplier: number;
+	/** The values saved in the note (per serving), or null when the recipe is not in the index. */
+	nutrition: SavedNutrition | null;
 }
 
 export interface PlanEntryView {

@@ -25,7 +25,7 @@
  *   meal's factor already includes them.
  */
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import { addDays, eachDay, mealFactor, mondayOf, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
+import { addDays, eachDay, mealFactor, mondayOf, readSavedNutrition, type RecipeBoxSettings, type TimeWindow } from '@dishdown/core';
 import type { ErrorCode, ErrorParams } from '#lib/error-codes.ts';
 import type {
 	PlanData,
@@ -286,7 +286,8 @@ export class PlanStore {
 								slug: recipe?.slug ?? null,
 								totalTime: recipe?.meta.times.total ?? null,
 								servings: recipe?.servings ?? null,
-								multiplier: recipe && recipe.multiplier > 0 ? recipe.multiplier : 1
+								multiplier: recipe && recipe.multiplier > 0 ? recipe.multiplier : 1,
+								nutrition: recipe ? readSavedNutrition(recipe.frontmatter, this.settings) : null
 							},
 				label,
 				scale: r.scale,

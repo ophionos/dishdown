@@ -6,6 +6,7 @@
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { newestOf } from '#lib/client/newest.ts';
+	import { weekNutrition } from '#lib/plan-nutrition.ts';
 	import { slotKey } from '#lib/client/plan-view.ts';
 	import { enqueuePlanRange, readQueue, writeQueue } from '#lib/client/list-queue.ts';
 	import { QUEUE_DROP } from '#lib/client/plan-drag.ts';
@@ -62,6 +63,8 @@
 	const pastDays = $derived(isThisWeek ? plan.days.filter((d) => d.date < today) : []);
 	const comingDays = $derived(isThisWeek ? plan.days.filter((d) => d.date >= today) : plan.days);
 	const pastMealCount = $derived(pastDays.reduce((n, d) => n + d.entries.length, 0));
+	const average = $derived(data.features.nutrition ? weekNutrition(plan.days) : null);
+	const numberFormat = $derived(new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 0 }));
 	const weekDates = $derived(plan.days.map((d) => d.date));
 
 	// "Add days to list": defaults to the rest of the week shown (from today in
@@ -323,6 +326,7 @@
 {#snippet dayCard(day: PlanDay)}
 	<PlanDayCard
 		{day}
+		showNutrition={data.features.nutrition}
 		mealTypes={plan.mealTypes}
 		{today}
 		{clockFormat}
@@ -352,6 +356,19 @@
 					{live === 'live' ? t().plan.live : live === 'connecting' ? t().plan.connecting : t().plan.offline}
 				</span>
 			</p>
+			{#if average}
+				<p class="summary">
+					{#if average.days === 0}
+						{t().plan.nutritionAverageNone(average.missing)}
+					{:else}
+						{t().plan.nutritionAverage(
+							average.days,
+							t().plan.nutritionLine(numberFormat.format(average.calories), numberFormat.format(average.protein), numberFormat.format(average.fat), numberFormat.format(average.carbs)) +
+								(average.missing > 0 ? ' · ' + t().plan.nutritionIncomplete(average.missing) : '')
+						)}
+					{/if}
+				</p>
+			{/if}
 		</div>
 		<nav class="week-nav" aria-label={t().plan.weeks}>
 			<a class="btn small" href={`/plan?week=${addDays(plan.from, -7)}`} aria-label={t().plan.previousWeek}>

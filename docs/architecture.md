@@ -342,6 +342,11 @@ Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:c
   matched without the user: the estimate proposes candidates by name, and the user
   confirms one. The estimate is never written to a note; the edit form's normal save
   writes the values the user takes.
+- **The plan totals read only saved values** (#133). Each day's line and the week's
+  daily average add the per-serving `calories`, `protein`, `fat` and `carbs` from the
+  notes' frontmatter, one serving per dated meal, with the same key lookup as the edit
+  form (`readSavedNutrition`). They never run the estimate, so the plan page loads no
+  table.
 - **The converter calls core.** The script only reads, unzips and writes; the readers and
   the normalisers are in core with their tests. Node loads them by type stripping, so the
   files in `nutrition/` import each other with a `.ts` extension.

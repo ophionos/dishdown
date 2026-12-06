@@ -5,6 +5,7 @@
 	import { slotKey } from '#lib/client/plan-view.ts';
 	import { slotDropValue } from '#lib/client/plan-drag.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
+	import { dayNutrition } from '#lib/plan-nutrition.ts';
 	import ClockInput from './ClockInput.svelte';
 	import Icon from './Icon.svelte';
 
@@ -15,6 +16,7 @@
 	 */
 	let {
 		day,
+		showNutrition,
 		mealTypes,
 		today,
 		clockFormat,
@@ -31,6 +33,8 @@
 		addForm
 	}: {
 		day: PlanDay;
+		/** Show the day's nutrition total (the Nutrition feature is on). */
+		showNutrition: boolean;
 		mealTypes: PlanMealType[];
 		today: string;
 		clockFormat: ClockFormat;
@@ -54,6 +58,9 @@
 		entryRow: Snippet<[PlanEntryView, TimeWindow | null]>;
 		addForm: Snippet<[string | null, number | null]>;
 	} = $props();
+
+	const nutrition = $derived(showNutrition ? dayNutrition(day) : null);
+	const number = $derived(new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 0 }));
 
 	let windowStart = $state<number | null>(null);
 	let windowEnd = $state<number | null>(null);
@@ -127,6 +134,17 @@
 		{formatPlanDate(day.date, currentLanguage(), 'long')}
 		{#if day.date === today}<span class="today-tag">{t().plan.today}</span>{/if}
 	</h2>
+	{#if nutrition}
+		<p class="nutrition">
+			{#if nutrition.counted === 0}
+				{t().plan.nutritionNone(nutrition.missing)}
+			{:else}
+				{t().plan.nutritionLine(number.format(nutrition.calories), number.format(nutrition.protein), number.format(nutrition.fat), number.format(nutrition.carbs))}{nutrition.missing > 0
+					? ' · ' + t().plan.nutritionIncomplete(nutrition.missing)
+					: ''}
+			{/if}
+		</p>
+	{/if}
 	{#each mealTypes as mt (mt.id)}
 		{@const window = windowOf(day, mt.id)}
 		{@const key = slotKey(day.date, mt.id)}
@@ -246,6 +264,14 @@
 		margin: 0;
 		padding: 0.6rem 1rem;
 		font-size: 1rem;
+		background: var(--surface-2);
+	}
+
+	.nutrition {
+		margin: 0;
+		padding: 0 1rem 0.6rem;
+		font-size: 0.85rem;
+		color: var(--text-muted);
 		background: var(--surface-2);
 	}
 

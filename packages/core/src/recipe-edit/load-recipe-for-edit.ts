@@ -15,7 +15,7 @@ import { findValue } from "../parser/frontmatter-lookup";
 import { frontmatterTags } from "../frontmatter";
 import { getRecipeMetaAliases } from "../parser/recipe-meta-aliases";
 import { resolveHeroImageValue } from "../parser/resolve-hero-image";
-import { NUTRITION_FIELDS, fmNutrient, type NutritionKey } from "../parser/nutrition-fields";
+import { NUTRITION_FIELDS, fmNutrient, nutritionLookupKeys, type NutritionKey } from "../parser/nutrition-fields";
 import { HEADING_RE, locateSections, sectionText, type SectionHeadings, type SectionSpan } from "./section-locate";
 import { isListItem, isSectionEligible } from "./section-eligibility";
 import { DEFAULT_STYLE, stripMarker, type SectionStyle } from "./section-render";
@@ -147,9 +147,7 @@ export function loadRecipeForEdit(raw: string, frontmatter: Record<string, unkno
 
 	const nutrition = {} as Record<NutritionKey, string>;
 	for (const field of NUTRITION_FIELDS) {
-		const configuredKey = settings[field.settingsKey];
-		const lookupKeys = [configuredKey, ...field.aliases.filter((a) => a !== configuredKey)];
-		const value = fmNutrient(frontmatter, lookupKeys);
+		const value = fmNutrient(frontmatter, nutritionLookupKeys(field, settings));
 		nutrition[field.settingsKey] = value === null ? "" : String(value);
 	}
 
