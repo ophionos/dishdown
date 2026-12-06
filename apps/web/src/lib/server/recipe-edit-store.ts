@@ -24,7 +24,9 @@ import {
 	loadRecipeForEdit,
 	localDateTime,
 	parseFrontmatter,
+	planRenameLinks,
 	renameTitleHeading,
+	type RenameLinkPlan,
 	sectionHeadings,
 	setFrontmatterKeys,
 	titleToFilename,
@@ -45,7 +47,8 @@ import {
 	type EditData,
 	type EditOp,
 	type DeleteResult,
-	type EditResult
+	type EditResult,
+	type LinkUpdateSummary
 } from '#lib/recipe-edit-types.ts';
 import { transaction } from './db.ts';
 import type { GroceryStore } from './grocery-store.ts';
@@ -53,6 +56,7 @@ import { sniffImage } from './image-sniff.ts';
 import type { NoteLocks } from './note-locks.ts';
 import type { RecipeIndex } from './recipe-index.ts';
 import { checkRecipePath, RecipePathError, type RecipeStore } from './recipe-store.ts';
+import { applyLinkUpdate, dataPathOfRecipe, planLinkUpdate, scanNotes, summarizePlan } from './link-update.ts';
 
 /** A refused edit: an English message, the HTTP status, and a code for the page's text (`lib/error-codes.ts`). */
 export class EditError extends Error {
@@ -103,9 +107,22 @@ export class RecipeEditStore {
 		private readonly timeZone?: string,
 		/** Downloads an imported image into images/; answers its note path, or null to keep the URL. */
 		private readonly saveImage?: (url: string, title: string) => Promise<string | null>,
-		/** File import: the data folder, for uploaded images (`saveUpload`). */
-		private readonly dataDir?: string
+		/** File import: the data folder, for uploaded images (`saveUpload`); a rename's link update (#127) scans it. */
+		private readonly dataDir?: string,
+		/** Runs after a rename's link update wrote a note outside `recipes/` (pantry.md, aisles.md): the stores reload. */
+		private readonly afterDataNote: () => Promise<unknown> = async () => undefined
 	) {}
+
+	/** What renaming the recipe with this slug to `title` would do to the links in other notes (#127). */
+	async previewLinks(slug: string, title: string): Promise<LinkUpdateSummary> {
+		const recipe = this.index.bySlug(slug);
+		if (!recipe) throw new EditError('recipeNotFound', 'Recipe not found.', 404);
+		const newPath = this.renamedPath(recipe.path, title);
+		const empty: LinkUpdateSummary = { notes: 0, lines: 0, skipped: [], unresolved: [] };
+		if (!this.dataDir || newPath === recipe.path) return empty;
+		const plan = await planLinkUpdate(this.dataDir, recipe.path, newPath);
+		return summarizePlan(plan, dataPathOfRecipe(recipe.path));
+	}
 
 	/** The form data for the recipe with this slug, read from the file now. */
 	async load(slug: string): Promise<EditData> {
@@ -147,6 +164,7 @@ export class RecipeEditStore {
 		const newPath = op.renameTo === null ? path : this.renamedPath(path, op.renameTo);
 
 		let finalPath: string;
+		let linkPlan: RenameLinkPlan | null = null;
 		try {
 			finalPath = await this.locks.serialAll([path, newPath], async () => {
 				// A taken name refuses the whole save, so nothing changes and the user can
@@ -162,6 +180,15 @@ export class RecipeEditStore {
 				let out = op.op === 'save' ? this.applySave(text, op) : this.applyMarkdown(text, op);
 				// The page hides the # Title heading only while it matches the file name (#93).
 				if (newPath !== path) out = renameTitleHeading(out, titleFromPath(path), titleFromPath(newPath));
+				// #127: the plan is made on the notes as they are now, with this note's new text;
+				// its own links to itself change here, the other notes after this turn.
+				if (newPath !== path && op.updateLinks && this.dataDir) {
+					const self = dataPathOfRecipe(path);
+					const notes = (await scanNotes(this.dataDir)).map((n) => (n.path === self ? { path: n.path, text: out } : n));
+					linkPlan = planRenameLinks(notes, self, dataPathOfRecipe(newPath));
+					const own = linkPlan.notes.find((n) => n.path === self);
+					if (own) out = own.after;
+				}
 				if (out !== text) await this.store.write(path, out);
 				if (newPath !== path) await this.move(path, newPath);
 				return newPath;
@@ -171,10 +198,23 @@ export class RecipeEditStore {
 			await this.index.sync();
 		}
 
+		// The other notes, each in its own turn: never while this rename holds its two locks.
+		let links: LinkUpdateSummary | undefined;
+		const plan = linkPlan as RenameLinkPlan | null;
+		if (plan && this.dataDir) {
+			links = await applyLinkUpdate(plan, dataPathOfRecipe(path), {
+				locks: this.locks,
+				store: this.store,
+				dataDir: this.dataDir,
+				afterDataNote: this.afterDataNote
+			});
+			if (links.notes > 0) await this.index.sync();
+		}
+
 		if (finalPath !== path) this.grocery.notifyChanged();
 		const now = this.index.byFilePath(finalPath);
 		if (!now) throw new EditError('readBack', 'The recipe was saved, but it could not be read back. Check the file.', 500, { action: 'saved' });
-		return { slug: now.slug };
+		return links ? { slug: now.slug, links } : { slug: now.slug };
 	}
 
 	/**

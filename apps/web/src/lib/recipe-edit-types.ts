@@ -50,8 +50,8 @@ export interface NewRecipePageData extends NewRecipeData {
 }
 
 export type EditOp =
-	| { op: 'save'; sections: SectionEdit[]; fields: FieldEdits; renameTo: string | null }
-	| { op: 'markdown'; base: string; text: string; renameTo: string | null }
+	| { op: 'save'; sections: SectionEdit[]; fields: FieldEdits; renameTo: string | null; updateLinks?: boolean }
+	| { op: 'markdown'; base: string; text: string; renameTo: string | null; updateLinks?: boolean }
 	/** Moves the note to the data folder's trash/. `base` as for 'markdown'. */
 	| { op: 'delete'; base: string; renameTo: null };
 
@@ -95,6 +95,19 @@ export const UPLOAD_PATH = /^images\/imported\/[a-z0-9-]{1,60}\.(?:jpg|webp|png)
 /** What a save or a create answers: the recipe's slug (new after a rename). */
 export interface EditResult {
 	slug: string;
+	/** A rename with `updateLinks` (#127): what it did to the links in other notes. */
+	links?: LinkUpdateSummary;
+}
+
+/** The links a rename changes or would change in other notes (#127). Paths are relative to the data folder. */
+export interface LinkUpdateSummary {
+	/** Notes written (or, in a preview, to write), and their changed lines. */
+	notes: number;
+	lines: number;
+	/** Notes that changed between the scan and the write, so they were not written. */
+	skipped: string[];
+	/** Links that name the old title but could also name another note: left as they are. */
+	unresolved: { path: string; line: number; text: string }[];
 }
 
 /** What a delete answers: no slug, and where the note went, relative to the data folder. */
@@ -263,6 +276,9 @@ export function parseEditOp(body: unknown): Check<EditOp> {
 	if (!isRecord(body)) return 'The body must be an object.';
 	const renameTo = parseRename(body['renameTo']);
 	if (renameTo instanceof Bad) return renameTo.message;
+	const links = body['updateLinks'];
+	if (links !== undefined && typeof links !== 'boolean') return 'updateLinks must be true or false.';
+	const updateLinks = links === true && renameTo !== null ? { updateLinks: true } : {};
 	if (body['op'] === 'save') {
 		const raw = body['sections'];
 		if (!Array.isArray(raw) || raw.length > 3) return 'The sections must be a list.';
@@ -275,14 +291,14 @@ export function parseEditOp(body: unknown): Check<EditOp> {
 		}
 		const fields = parseFields(body['fields'] ?? {});
 		if (typeof fields === 'string') return fields;
-		return { op: 'save', sections, fields, renameTo };
+		return { op: 'save', sections, fields, renameTo, ...updateLinks };
 	}
 	if (body['op'] === 'markdown') {
 		const base = body['base'];
 		if (typeof base !== 'string' || !/^[0-9a-f]{64}$/.test(base)) return 'The base is not valid.';
 		const text = body['text'];
 		if (typeof text !== 'string' || text.length > MAX_NOTE_BYTES) return 'The note text is not valid.';
-		return { op: 'markdown', base, text: text.replace(/\r\n?/g, '\n'), renameTo };
+		return { op: 'markdown', base, text: text.replace(/\r\n?/g, '\n'), renameTo, ...updateLinks };
 	}
 	if (body['op'] === 'delete') {
 		const base = body['base'];

@@ -10,7 +10,7 @@
 	import { buildSaveOp, initialForm, isNumberText, type EditFormState } from '#lib/client/edit-form.ts';
 	import { errorText } from '#lib/client/error-text.ts';
 	import { currentLanguage, t } from '#lib/i18n/use.svelte.ts';
-	import { MAX_TITLE, minutesFromText, type DeleteResult, type EditOp, type EditResult } from '#lib/recipe-edit-types.ts';
+	import { MAX_TITLE, minutesFromText, type DeleteResult, type EditOp, type EditResult, type LinkUpdateSummary } from '#lib/recipe-edit-types.ts';
 	import type { LoadedSection } from '@dishdown/core';
 	import type { PageProps } from './$types';
 
@@ -24,6 +24,11 @@
 	let markdown = $derived(data.markdown);
 	let rename = $state(false);
 	let newTitle = $derived(data.title);
+	// #127: on by default; the preview says what would change.
+	let updateLinks = $state(true);
+	let linkPreview = $state<{ to: string; summary: LinkUpdateSummary } | null>(null);
+	// After a rename that could not update every note: the notes, and where to go.
+	let skippedNotes = $state<{ paths: string[]; slug: string } | null>(null);
 	let busy = $state(false);
 	let errorMessage = $state('');
 	let conflict = $state(false);
@@ -36,6 +41,28 @@
 	const markdownDirty = $derived(markdown !== data.markdown);
 	const renameTo = $derived(rename && newTitle.trim() !== '' && newTitle.trim() !== data.title ? newTitle.trim() : null);
 	const dirty = $derived((tab === 'form' ? formOp !== null : markdownDirty) || renameTo !== null);
+
+	// The preview of the link update, fetched a moment after the new title stops changing.
+	$effect(() => {
+		const to = renameTo;
+		if (to === null || !updateLinks) return;
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const res = await fetch(`/api/recipes/${encodeURIComponent(data.slug)}/links?to=${encodeURIComponent(to)}`, {
+					signal: controller.signal
+				});
+				if (res.ok) linkPreview = { to, summary: (await res.json()) as LinkUpdateSummary };
+			} catch {
+				// Offline or aborted: the save says so.
+			}
+		}, 300);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	});
+	const preview = $derived(linkPreview && linkPreview.to === renameTo ? linkPreview.summary : null);
 	const nutritionOk = $derived(Object.values(form.nutrition).every(isNumberText));
 	// A changed time field must read as a duration (the server writes minutes).
 	// A value the note already holds is left alone, whatever it is.
@@ -115,9 +142,12 @@
 		let op: EditOp | null;
 		if (tab === 'form') {
 			const base = formOp ?? (renameTo ? { op: 'save' as const, sections: [], fields: {}, renameTo: null } : null);
-			op = base && { ...base, renameTo };
+			op = base && { ...base, renameTo, ...(renameTo && updateLinks ? { updateLinks: true } : {}) };
 		} else {
-			op = markdownDirty || renameTo ? { op: 'markdown', base: data.base, text: markdown, renameTo } : null;
+			op =
+				markdownDirty || renameTo
+					? { op: 'markdown', base: data.base, text: markdown, renameTo, ...(renameTo && updateLinks ? { updateLinks: true } : {}) }
+					: null;
 		}
 		if (!op) return;
 		busy = true;
@@ -126,6 +156,10 @@
 		try {
 			const result = await postOp<EditResult>(`/api/recipes/${encodeURIComponent(data.slug)}`, op);
 			leaving = true;
+			if (result.links && result.links.skipped.length > 0) {
+				skippedNotes = { paths: result.links.skipped, slug: result.slug };
+				return;
+			}
 			await goto(`/recipes/${result.slug}`, { replace: true });
 		} catch (e) {
 			// Only `conflict` means "reload"; another 409 (a taken name) does not.
@@ -202,7 +236,41 @@
 		<p class="hint">
 			{t().editor.fileIs} <code>{data.path}</code>. {t().editor.renameHint}
 		</p>
+		{#if rename}
+			<label class="check"><input type="checkbox" bind:checked={updateLinks} /> {t().editor.updateLinks}</label>
+			{#if updateLinks && renameTo}
+				<div class="hint" aria-live="polite">
+					{#if !preview}
+						{t().editor.linksChecking}
+					{:else if preview.lines === 0}
+						{t().editor.linksNone}
+					{:else}
+						{t().editor.linksFound(preview.lines, preview.notes)}
+					{/if}
+					{#if preview && preview.unresolved.length > 0}
+						<p>{t().editor.linksUnresolved}</p>
+						<ul class="link-list">
+							{#each preview.unresolved as u (`${u.path}:${u.line}`)}
+								<li><code>{u.path}</code> ({u.line + 1}): {u.text}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
+		{/if}
 	</fieldset>
+
+	{#if skippedNotes}
+		<div class="notice" role="alert">
+			<p>{t().editor.linksSkipped(skippedNotes.paths.length)}</p>
+			<ul class="link-list">
+				{#each skippedNotes.paths as path (path)}
+					<li><code>{path}</code></li>
+				{/each}
+			</ul>
+			<a class="btn small" href={`/recipes/${skippedNotes.slug}`}>{t().editor.linksSkippedContinue}</a>
+		</div>
+	{/if}
 
 	<div class="tabs" role="tablist" aria-label={t().editor.tabsLabel}>
 		<button type="button" role="tab" id="tab-form" aria-controls="panel-form" aria-selected={tab === 'form'} onclick={() => switchTab('form')}>
@@ -338,6 +406,11 @@
 </form>
 
 <style>
+	.link-list {
+		margin: 0.25rem 0 0;
+		padding-left: 1.25rem;
+		overflow-wrap: anywhere;
+	}
 	.delete-zone {
 		margin-top: 2.5rem;
 		padding-top: 1.25rem;
