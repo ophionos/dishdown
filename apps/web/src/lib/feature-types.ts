@@ -81,7 +81,8 @@ export function featureOfPath(pathname: string): Feature | null {
 function isPageRoute(pathname: string): boolean {
 	const path = pathname.endsWith('/__data.json') ? pathname.slice(0, -'/__data.json'.length) : pathname;
 	if (path === '/plan' || path === '/list' || path === '/pantry') return true;
-	return /^\/s\/[^/]+$/.test(path);
+	// A share link's page, and a recipe of a shared week (#140).
+	return /^\/s\/[^/]+(\/r\/[^/]+)?$/.test(path);
 }
 
 /**

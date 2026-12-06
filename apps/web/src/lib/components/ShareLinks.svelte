@@ -70,7 +70,7 @@
 	async function create(): Promise<void> {
 		if (slug === null) return;
 		creating = true;
-		await run({ op: 'create', slug, expiry });
+		await run({ op: 'create', kind: 'recipe', slug, expiry, label: null });
 		creating = false;
 	}
 
@@ -108,7 +108,7 @@
 
 	async function shareVia(link: ShareLinkView): Promise<void> {
 		try {
-			await navigator.share({ title: link.recipeTitle, url: shareUrl(location.origin, link.token) });
+			await navigator.share({ title: link.recipeTitle ?? link.label ?? undefined, url: shareUrl(location.origin, link.token) });
 		} catch {
 			// The reader closed the sheet (AbortError), or the browser refused: nothing to show.
 		}

@@ -3,16 +3,17 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const recipe = $derived(data.recipe);
 </script>
 
 <svelte:head>
-	<title>{recipe.title} · Dishdown: Redom Kitchen</title>
+	{#if data.kind === 'recipe'}<title>{data.recipe.title} · Dishdown: Redom Kitchen</title>{:else}<title>Dishdown: Redom Kitchen</title>{/if}
 	<meta name="robots" content="noindex, nofollow" />
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
 
 <!-- The public page of a share link: the recipe, with scaling and timers, and nothing else. -->
-{#key recipe.slug}
-	<RecipeDetail {recipe} onList={null} densities={data.densities} shared />
-{/key}
+{#if data.kind === 'recipe'}
+	{#key data.recipe.slug}
+		<RecipeDetail recipe={data.recipe} onList={null} densities={data.densities} shared />
+	{/key}
+{/if}

@@ -19,7 +19,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const body = await readJson(request);
 	const op = parseShareOp(body);
 	if (typeof op === 'string') error(400, op, BAD_REQUEST);
-	const { shares } = await getApp();
+	const { shares, features } = await getApp();
+	// A list or plan link needs its feature too (#140); a recipe link needs only Share links (the route's gate).
+	if (op.op === 'create' && op.kind !== 'recipe' && !features.effective()[op.kind]) {
+		error(404, 'This feature is turned off in Settings.', { code: 'featureOff' });
+	}
 	try {
 		return json({ link: shares.apply(op, locals.userId) }, { status: op.op === 'create' ? 201 : 200, headers: NO_STORE });
 	} catch (e) {
