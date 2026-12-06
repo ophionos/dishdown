@@ -257,7 +257,7 @@ const en = {
 		erased: (n: number) =>
 			n === 0 ? 'Deleted for good.' : `Deleted for good, with ${n} ${plural('en', n, { one: 'image', other: 'images' })} that only it used.`,
 		emptied: (n: number) =>
-			n === 0 ? 'The trash is empty.' : `The trash is empty. ${n} ${plural('en', n, { one: 'image', other: 'images' })} that only those recipes used went too.`,
+			n === 0 ? 'Trash emptied.' : `Trash emptied. ${n} ${plural('en', n, { one: 'image', other: 'images' })} that only those recipes used went too.`,
 		offline: 'You are offline. The trash needs a connection.'
 	},
 	modes: {
