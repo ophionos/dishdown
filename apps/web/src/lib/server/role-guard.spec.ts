@@ -31,7 +31,10 @@ describe('readOnlyGate (#139)', () => {
 	it('refuses every write route of the app to a read-only request, but the list and nutrition', () => {
 		const routes = writeRoutes();
 		expect(routes).toContain('/api/plan');
-		const passed = routes.filter((path) => !path.startsWith('/api/v1/') && path !== '/mcp' && readOnlyGate(path, 'POST', 'read-only') === 'pass');
+		// API tokens and share links (#140) carry their own rights.
+		const passed = routes.filter(
+			(path) => !path.startsWith('/api/v1/') && path !== '/mcp' && !path.startsWith('/s/') && readOnlyGate(path, 'POST', 'read-only') === 'pass'
+		);
 		expect(passed).toEqual(['/api/list', '/api/nutrition']);
 		for (const method of ['PUT', 'PATCH', 'DELETE']) expect(readOnlyGate('/api/recipes/x', method, 'read-only')).toBe('refuse');
 	});

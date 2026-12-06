@@ -185,7 +185,7 @@ const en = {
 			nutrition: 'Nutrition estimates in the recipe editor.',
 			cookHistory: 'Notes, ratings and photos of each time you cooked a recipe.',
 			suggest: 'Suggested recipes when you plan a meal.',
-			share: 'Public links to a recipe.',
+			share: 'Public links to a recipe, the shopping list or this week\'s plan.',
 			aiImport: 'Read a recipe from a photo or a text with the AI server.'
 		},
 		featureNeeds: (name: string) => `Needs the ${name.toLowerCase()}.`,
@@ -206,7 +206,7 @@ const en = {
 		addMode: 'Add a mode',
 		shares: 'Share links',
 		sharesIntro:
-			'Anyone with an active link can read that recipe, without the cook history. Create a link on the recipe page.',
+			'Anyone with an active link can open what it shares: a recipe (without the cook history), the shopping list (and check items off) or this week\'s meal plan. Create a link on the recipe, list or plan page.',
 		feed: 'Calendar feed',
 		feedIntro:
 			'Subscribe to the meal plan in a calendar app. The address shows the last 4 weeks and all planned meals. Anyone with the address can read the plan, so revoke an address you no longer use.',

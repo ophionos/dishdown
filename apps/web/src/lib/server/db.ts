@@ -238,6 +238,33 @@ const MIGRATIONS: readonly string[] = [
 	// migration keep what they could do (1). A 'plan:feed' token is written 0.
 	`
 	ALTER TABLE access_token ADD COLUMN can_write INTEGER NOT NULL DEFAULT 1;
+	`,
+	// 15: share links of the shopping list and of the week's plan (#140). A
+	// link has a kind: 'recipe' (recipe_path and recipe_title set, as before),
+	// 'list' (shop: one shop, or NULL for all shops) or 'plan' (a rolling
+	// "this week"). label: an optional name, recorded as the user of a
+	// check-off made through a list link. SQLite cannot drop NOT NULL, so the
+	// table is copied; the tokens and their expiry stay.
+	`
+	CREATE TABLE share_link_v15 (
+		token TEXT PRIMARY KEY,
+		kind TEXT NOT NULL DEFAULT 'recipe' CHECK (kind IN ('recipe', 'list', 'plan')),
+		recipe_path TEXT,
+		recipe_title TEXT,
+		shop TEXT,
+		label TEXT,
+		created_at TEXT NOT NULL,
+		created_by TEXT,
+		expires_at TEXT,
+		CHECK ((kind = 'recipe') = (recipe_path IS NOT NULL AND recipe_title IS NOT NULL)),
+		CHECK (kind = 'list' OR shop IS NULL)
+	);
+	INSERT INTO share_link_v15 (token, kind, recipe_path, recipe_title, created_at, created_by, expires_at)
+		SELECT token, 'recipe', recipe_path, recipe_title, created_at, created_by, expires_at FROM share_link;
+	DROP TABLE share_link;
+	ALTER TABLE share_link_v15 RENAME TO share_link;
+	CREATE INDEX share_link_recipe ON share_link (recipe_path);
+	CREATE INDEX share_link_kind ON share_link (kind);
 	`
 ];
 

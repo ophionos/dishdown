@@ -1,12 +1,18 @@
-import { cp, mkdtemp, rename, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { isHttpError } from '@sveltejs/kit';
+import { addDays, todayPlanDate } from '@dishdown/core';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_SHARES_PER_RECIPE, SHARE_TOKEN, isSharePath, parseShareOp } from '#lib/share-types.ts';
+import { MAX_SHARES_PER_KIND, MAX_SHARES_PER_RECIPE, SHARE_DEFAULT_USER, SHARE_TOKEN, isSharePath, parseShareOp } from '#lib/share-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { serveImage } from './images.ts';
 import { recipePageView } from './recipe-view.ts';
-import { ShareError } from './share-store.ts';
+import { planRecipeId, ShareError } from './share-store.ts';
+import { migrate } from './db.ts';
+import { applyListOp } from './list-op.ts';
+import { requireShare, sharedCheck, sharedListData, sharedPlanData } from './shared-pages.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from './test-helpers.ts';
 
 // Writes go to a temp copy of examples/pt-PT, never to examples/ itself.
@@ -200,7 +206,25 @@ describe('ShareStore: renames', () => {
 
 describe('share types', () => {
 	it('checks a ShareOp', () => {
-		expect(parseShareOp({ op: 'create', slug: 'sopa', expiry: '7d' })).toEqual({ op: 'create', slug: 'sopa', expiry: '7d' });
+		// A create without a kind is a recipe link, as before #140.
+		expect(parseShareOp({ op: 'create', slug: 'sopa', expiry: '7d' })).toEqual({ op: 'create', kind: 'recipe', slug: 'sopa', expiry: '7d', label: null });
+		expect(parseShareOp({ op: 'create', kind: 'list', shop: ' Mercado ', expiry: '1d', label: ' Rui ' })).toEqual({
+			op: 'create',
+			kind: 'list',
+			shop: 'Mercado',
+			expiry: '1d',
+			label: 'Rui'
+		});
+		expect(parseShareOp({ op: 'create', kind: 'list', expiry: '1d', label: '' })).toEqual({ op: 'create', kind: 'list', shop: null, expiry: '1d', label: null });
+		expect(parseShareOp({ op: 'create', kind: 'plan', expiry: 'never' })).toEqual({ op: 'create', kind: 'plan', expiry: 'never', label: null });
+		for (const bad of [
+			{ op: 'create', kind: 'pantry', expiry: '7d' },
+			{ op: 'create', kind: 'list', shop: '', expiry: '7d' },
+			{ op: 'create', kind: 'plan', expiry: '7d', label: 'a\nb' },
+			{ op: 'create', kind: 'plan', expiry: '7d', label: 'x'.repeat(61) }
+		]) {
+			expect(typeof parseShareOp(bad), JSON.stringify(bad)).toBe('string');
+		}
 		expect(parseShareOp({ op: 'revoke', token: 'a'.repeat(22) })).toEqual({ op: 'revoke', token: 'a'.repeat(22) });
 		for (const bad of [null, 'x', {}, { op: 'create', slug: '', expiry: '7d' }, { op: 'create', slug: 'a', expiry: '2d' }, { op: 'create', slug: 'a' }, { op: 'revoke', token: 'short' }, { op: 'revoke', token: 5 }, { op: 'delete' }]) {
 			expect(typeof parseShareOp(bad)).toBe('string');
@@ -214,3 +238,154 @@ describe('share types', () => {
 		for (const path of ['/', '/s', '/settings', '/search/s/', '/recipes/s/', '/api/shares']) expect(isSharePath(path)).toBe(false);
 	});
 });
+
+describe('list and plan links (#140)', () => {
+	const ARROZ_IMAGE = 'arroz-de-tomate.svg';
+
+	function mealType(): number {
+		return app.plan.mealTypes()[0]!.id;
+	}
+
+	it('migration 15 keeps the recipe links and lets a list or plan link have no recipe', () => {
+		const db = new DatabaseSync(':memory:');
+		try {
+			migrate(db, 14);
+			db.prepare(
+				`INSERT INTO share_link (token, recipe_path, recipe_title, created_at, created_by, expires_at) VALUES ('${'a'.repeat(22)}', 'Sopa.md', 'Sopa', '2026-11-01', 'ana', NULL)`
+			).run();
+			migrate(db);
+			expect(db.prepare('SELECT token, kind, recipe_path, shop, label, created_by FROM share_link').all()).toEqual([
+				{ token: 'a'.repeat(22), kind: 'recipe', recipe_path: 'Sopa.md', shop: null, label: null, created_by: 'ana' }
+			]);
+			const insert = db.prepare('INSERT INTO share_link (token, kind, recipe_path, recipe_title, shop, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+			insert.run('b'.repeat(22), 'list', null, null, 'Mercado', '2026-11-02');
+			// A recipe link needs its recipe; a plan link has no shop.
+			expect(() => insert.run('c'.repeat(22), 'recipe', null, null, null, '2026-11-02')).toThrow();
+			expect(() => insert.run('d'.repeat(22), 'plan', null, null, 'Mercado', '2026-11-02')).toThrow();
+			expect(() => insert.run('e'.repeat(22), 'list', 'Sopa.md', 'Sopa', null, '2026-11-02')).toThrow();
+		} finally {
+			db.close();
+		}
+	});
+
+	it('creates list and plan links with a label and a shop, with a limit per kind', () => {
+		const list = app.shares.apply({ op: 'create', kind: 'list', shop: 'Mercado', expiry: '7d', label: 'Rui' }, 'ana')!;
+		expect(list).toMatchObject({ kind: 'list', shop: 'Mercado', label: 'Rui', recipeTitle: null, recipeSlug: null, createdBy: 'ana' });
+		const plan = app.shares.apply({ op: 'create', kind: 'plan', expiry: 'never', label: null }, null)!;
+		expect(plan).toMatchObject({ kind: 'plan', shop: null, label: null, expiresAt: null });
+		expect(app.shares.link(list.token)).toEqual({ token: list.token, kind: 'list', shop: 'Mercado', label: 'Rui' });
+		// Neither one opens a recipe.
+		expect(app.shares.resolve(list.token)).toBeNull();
+		expect(app.shares.sharedView(plan.token)).toBeNull();
+		for (let i = 1; i < MAX_SHARES_PER_KIND; i++) app.shares.createOther('plan', null, '7d', null);
+		expect(throwsShare(() => app.shares.createOther('plan', null, '7d', null))).toMatchObject({ code: 'tooManyShares', status: 409 });
+		expect(app.shares.createOther('list', null, '7d', null).kind).toBe('list'); // the limit is per kind
+	});
+
+	it('a list link shows what to buy, without who checked it, and only its shop', async () => {
+		await applyListOp(app, { op: 'add', text: 'bacalhau' }, null);
+		await applyListOp(app, { op: 'add', text: '2 kg arroz' }, null);
+		await applyListOp(app, { op: 'add', text: 'sal' }, null);
+		const key = (name: string) => app.grocery.list().items.find((i) => i.name === name)!.key;
+		app.grocery.apply({ op: 'check', key: key('bacalhau'), checked: true }, 'ana@example.com');
+		await writeFile(join(dir, 'pantry.md'), '# Despensa\n\n- Sal\n- *500 g* arroz\n');
+		await app.pantry.reload();
+		await writeFile(join(dir, 'aisles.md'), '---\nshops: [Super, Mercado]\n---\n# Corredores\n\n## Peixaria @Mercado\n- bacalhau\n');
+		await app.aisles.reload();
+
+		const all = sharedListData(app, app.shares.link(app.shares.createOther('list', null, '7d', null).token)!);
+		expect(all.items.map((i) => [i.name, i.quantity, i.checked])).toEqual(
+			expect.arrayContaining([
+				['bacalhau', null, true],
+				['arroz', 1.5, false]
+			])
+		);
+		// Salt is covered by the pantry: nothing to buy.
+		expect(all.items.map((i) => i.name)).not.toContain('sal');
+		expect(JSON.stringify(all)).not.toContain('ana@example.com');
+		expect(JSON.stringify(all)).not.toContain('sources');
+
+		const mercado = sharedListData(app, app.shares.link(app.shares.createOther('list', 'Mercado', '7d', null).token)!);
+		expect(mercado.items.map((i) => i.name)).toEqual(['bacalhau']);
+		expect(mercado.aisles).toEqual(['Peixaria']);
+	});
+
+	it('a list link checks off only the items it shows, as its label', async () => {
+		await applyListOp(app, { op: 'add', text: 'bacalhau' }, null);
+		await applyListOp(app, { op: 'add', text: 'cebola' }, null);
+		await writeFile(join(dir, 'aisles.md'), '---\nshops: [Super, Mercado]\n---\n# Corredores\n\n## Peixaria @Mercado\n- bacalhau\n');
+		await app.aisles.reload();
+		const key = (name: string) => app.grocery.list().items.find((i) => i.name === name)!.key;
+		const labelled = app.shares.link(app.shares.createOther('list', 'Mercado', '7d', null, 'Rui').token)!;
+		const after = sharedCheck(app, labelled, key('bacalhau'), true);
+		expect(after.items).toEqual([expect.objectContaining({ name: 'bacalhau', checked: true })]);
+		expect(app.grocery.list().items.find((i) => i.name === 'bacalhau')).toMatchObject({ checked: true, checkedBy: 'Rui' });
+		expect(statusOf(() => sharedCheck(app, labelled, key('cebola'), true))).toBe(404);
+		expect(app.grocery.list().items.find((i) => i.name === 'cebola')!.checked).toBe(false);
+		const plain = app.shares.link(app.shares.createOther('list', null, '7d', null).token)!;
+		sharedCheck(app, plain, key('cebola'), true);
+		expect(app.grocery.list().items.find((i) => i.name === 'cebola')!.checkedBy).toBe(SHARE_DEFAULT_USER);
+	});
+
+	it('requireShare answers 404 for another kind, a revoked link and a feature that is off', () => {
+		const list = app.shares.createOther('list', null, '7d', null);
+		const plan = app.shares.createOther('plan', null, '7d', null);
+		expect(requireShare(app, list.token, ['list']).kind).toBe('list');
+		expect(statusOf(() => requireShare(app, list.token, ['plan']))).toBe(404);
+		app.features.set('list', false);
+		expect(statusOf(() => requireShare(app, list.token, ['list']))).toBe(404);
+		expect(requireShare(app, plan.token, ['plan']).kind).toBe('plan');
+		app.features.set('list', true);
+		app.features.set('share', false);
+		expect(statusOf(() => requireShare(app, plan.token, ['plan']))).toBe(404);
+		app.features.set('share', true);
+		app.shares.revoke(list.token);
+		expect(statusOf(() => requireShare(app, list.token, ['list']))).toBe(404);
+	});
+
+	it('a plan link shows this week and opens only the recipes of its meals', () => {
+		const today = todayPlanDate(clock);
+		const nextWeek = addDays(today, 7);
+		app.plan.apply({ op: 'addEntry', date: today, mealTypeId: mealType(), slug: ARROZ, label: null, scale: 1 }, null);
+		app.plan.apply({ op: 'addEntry', date: today, mealTypeId: mealType(), slug: null, label: 'Pizza fora', scale: 1 }, null);
+		app.plan.apply({ op: 'addEntry', date: nextWeek, mealTypeId: mealType(), slug: LEMON, label: null, scale: 1 }, null);
+		const link = app.shares.createOther('plan', null, '7d', null);
+		const data = sharedPlanData(app, app.shares.link(link.token)!, clock);
+		expect(data.from <= today && today <= data.to).toBe(true);
+		const meals = data.days.find((d) => d.date === today)!.meals;
+		expect(meals.map((m) => m.title)).toEqual(['Arroz de tomate com ovo', 'Pizza fora']);
+		expect(meals[1]!.recipeId).toBeNull();
+		const id = meals[0]!.recipeId!;
+		expect(id).toBe(planRecipeId(link.token, app.index.bySlug(ARROZ)!.path));
+		// No path or slug of the household reaches the page.
+		expect(JSON.stringify(data)).not.toContain('.md');
+		expect(JSON.stringify(data)).not.toContain(ARROZ);
+
+		const view = app.shares.sharedPlanRecipe(link.token, id)!;
+		expect(view).toMatchObject({ title: 'Arroz de tomate com ovo', path: '', history: [] });
+		expect(view.image).toBe(`/s/${link.token}/images/${ARROZ_IMAGE}`);
+		expect(app.shares.sharedImage(link.token, ARROZ_IMAGE)).toBe(true);
+		// Next week's recipe is not granted, by id or by image; nor under another link.
+		const lemonId = planRecipeId(link.token, app.index.bySlug(LEMON)!.path);
+		expect(app.shares.sharedPlanRecipe(link.token, lemonId)).toBeNull();
+		expect(app.shares.sharedImage(link.token, 'lemon-cake.svg')).toBe(false);
+		const other = app.shares.createOther('plan', null, '7d', null);
+		expect(app.shares.sharedPlanRecipe(other.token, id)).toBeNull();
+		const recipeLink = app.shares.create(ARROZ, '7d', null);
+		expect(app.shares.sharedPlanRecipe(recipeLink.token, planRecipeId(recipeLink.token, app.index.bySlug(ARROZ)!.path))).toBeNull();
+		// A revoked plan link grants nothing.
+		app.shares.revoke(link.token);
+		expect(app.shares.sharedPlanRecipe(link.token, id)).toBeNull();
+		expect(app.shares.sharedImage(link.token, ARROZ_IMAGE)).toBe(false);
+	});
+});
+
+function statusOf(fn: () => unknown): number {
+	try {
+		fn();
+	} catch (e) {
+		if (isHttpError(e)) return e.status;
+		throw e;
+	}
+	return 200;
+}

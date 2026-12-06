@@ -117,6 +117,22 @@ const area = {
 		address: 'Share link address',
 		noLinksAll: 'No active share links.',
 		noLinksRecipe: 'No active links for this recipe.',
+		noLinksList: 'No active links to the shopping list.',
+		noLinksPlan: 'No active links to the meal plan.',
+		listTitle: 'Share the shopping list',
+		listIntro:
+			'Anyone with the link sees the shopping list as it changes and can check items off and on. They cannot add, change or remove items. A check-off shows the name you give the link, until it expires or you revoke it.',
+		planTitle: 'Share this week\'s plan',
+		planIntro:
+			'Anyone with the link sees this week\'s meals, from Monday to Sunday, and can open the recipes of those meals. The link follows the current week until it expires or you revoke it.',
+		shopField: 'Shop',
+		allShops: 'All shops',
+		labelField: 'Name (optional)',
+		labelHelp: 'Shown as who checked items',
+		linkList: 'Shopping list',
+		linkListShop: (shop: string) => `Shopping list: ${shop}`,
+		linkPlan: 'Meal plan: this week',
+		linkLabel: (label: string) => `Name: ${label}`,
 		gone: '(no longer in the recipes folder)',
 		offline: 'You are offline. Share links need a connection.',
 		expiryChoices: { '1d': '1 day', '7d': '7 days', '30d': '30 days', never: 'Never' },
@@ -128,6 +144,24 @@ const area = {
 		expiresInHours: (lang: Language, n: number) =>
 			`Expires in ${n} ${plural(lang, n, { one: 'hour', other: 'hours' })}`,
 		expiresInDays: (lang: Language, n: number) => `Expires in ${n} ${plural(lang, n, { one: 'day', other: 'days' })}`
+	},
+	/** The public pages of list and plan links (#140). */
+	sharedPage: {
+		listTitle: 'Shopping list',
+		listShopTitle: (shop: string) => `Shopping list: ${shop}`,
+		listEmpty: 'There is nothing to buy.',
+		listLeft: (n: number) => `${n} to buy`,
+		listLive: 'Live',
+		listConnecting: 'Connecting…',
+		listOffline: 'Offline',
+		listItems: 'Items',
+		planTitle: 'This week',
+		planWeek: (from: string, to: string) => `${from} to ${to}`,
+		planNothing: 'Nothing planned',
+		planOther: 'Other',
+		planNotAtHome: 'Not at home',
+		planLeftovers: 'Leftovers',
+		backToWeek: 'Back to the week'
 	}
 };
 

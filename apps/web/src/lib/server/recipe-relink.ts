@@ -31,7 +31,7 @@ export class RecipeRelinker {
 			.prepare(
 				`SELECT recipe_path AS path FROM plan_entry WHERE recipe_path IS NOT NULL
 				 UNION SELECT recipe_path FROM grocery_contribution WHERE recipe_path IS NOT NULL
-				 UNION SELECT recipe_path FROM share_link`
+				 UNION SELECT recipe_path FROM share_link WHERE recipe_path IS NOT NULL`
 			)
 			.all() as unknown as { path: string }[];
 		return new Set(rows.map((r) => r.path));

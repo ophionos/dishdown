@@ -163,7 +163,7 @@ const messages: Messages = {
 			nutrition: 'Estimativas de nutrição no editor de receitas.',
 			cookHistory: 'Notas, classificações e fotos de cada vez que cozinhou uma receita.',
 			suggest: 'Receitas sugeridas ao planear uma refeição.',
-			share: 'Ligações públicas para uma receita.',
+			share: 'Ligações públicas para uma receita, a lista de compras ou o plano desta semana.',
 			aiImport: 'Ler uma receita de uma foto ou de um texto com o servidor de IA.'
 		},
 		featureNeeds: (name: string) => `Precisa de: ${name}.`,
@@ -184,7 +184,7 @@ const messages: Messages = {
 		addMode: 'Adicionar modo',
 		shares: 'Ligações de partilha',
 		sharesIntro:
-			'Qualquer pessoa com uma ligação ativa pode ler essa receita, sem o histórico de confeção. As ligações criam-se na página da receita.',
+			'Qualquer pessoa com uma ligação ativa pode abrir o que ela partilha: uma receita (sem o histórico de confeção), a lista de compras (e marcar artigos) ou o plano de refeições desta semana. As ligações criam-se na página da receita, da lista ou do plano.',
 		feed: 'Calendário',
 		feedIntro:
 			'Subscreva o plano de refeições numa aplicação de calendário. O endereço mostra as últimas 4 semanas e todas as refeições planeadas. Quem tiver o endereço pode ler o plano: revogue um endereço que já não use.',

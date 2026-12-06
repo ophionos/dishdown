@@ -51,6 +51,7 @@
 	import ListArrange from '#lib/components/ListArrange.svelte';
 	import ListGroup from '#lib/components/ListGroup.svelte';
 	import ListPantry from '#lib/components/ListPantry.svelte';
+	import ShareLinks from '#lib/components/ShareLinks.svelte';
 	import ListRecipes from '#lib/components/ListRecipes.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import type { PageProps } from './$types';
@@ -429,12 +430,16 @@
 				</span>
 			</p>
 		</div>
-		{#if list.items.length > 0}
+		{#if list.items.length > 0 || (data.features.share && can.change)}
 			<div class="head-actions">
-				<button type="button" class="btn" onclick={copyList}>
-					<Icon name={copied ? 'check' : 'copy'} />
-					{copied ? t().list.copied : t().list.copy}
-				</button>
+				<!-- A list link can be made for an empty list: the household fills it later. -->
+				{#if data.features.share && can.change}<ShareLinks kind="list" links={data.shares} {shops} />{/if}
+				{#if list.items.length > 0}
+					<button type="button" class="btn" onclick={copyList}>
+						<Icon name={copied ? 'check' : 'copy'} />
+						{copied ? t().list.copied : t().list.copy}
+					</button>
+				{/if}
 			</div>
 		{/if}
 	</header>

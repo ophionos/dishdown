@@ -28,6 +28,7 @@ import { RecipeIndex, consoleLogger, type Logger } from './recipe-index.ts';
 import { watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase } from './db.ts';
 import { requestClaims, type RequestClaims } from './op-request.ts';
+import { weekRecipePaths } from './shared-pages.ts';
 import { GroceryStore } from './grocery-store.ts';
 import { PANTRY_FILE, PantryStore, watchPantry } from './pantry-store.ts';
 import { AISLES_FILE, AisleStore } from './aisle-store.ts';
@@ -175,7 +176,8 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		imagesDir: config.imagesDir
 	});
 	const suggest = new SuggestStore(db, settings, index, plan, pantry, config.locale, () => features.effective().pantry);
-	const shares = new ShareStore(db, index, config.locale, options.now);
+	// A plan link (#140) grants the recipes of this week's meals, by the server's date.
+	const shares = new ShareStore(db, index, config.locale, options.now, () => weekRecipePaths({ plan }, options.now?.() ?? new Date()));
 	const tokens = new AccessTokenStore(db, options.now);
 	const nutrition = new NutritionStore({
 		dataDir: config.dataDir,
