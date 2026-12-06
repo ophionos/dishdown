@@ -59,6 +59,8 @@ describe('featureOfPath', () => {
 		expect(featureOfPath('/api/v1/list/check')).toBe('list');
 		expect(featureOfPath('/pantry')).toBe('pantry');
 		expect(featureOfPath('/api/pantry')).toBe('pantry');
+		expect(featureOfPath('/api/v1/pantry')).toBe('pantry');
+		expect(featureOfPath('/api/v1/pantry/items')).toBe('pantry');
 		expect(featureOfPath('/api/nutrition')).toBe('nutrition');
 		expect(featureOfPath('/api/recipes/x/history')).toBe('cookHistory');
 		expect(featureOfPath('/api/suggest')).toBe('suggest');
@@ -111,6 +113,7 @@ describe('featureGate', () => {
 		expect(featureGate('/api/v1/plan', off)).toBe('json');
 		expect(featureGate('/api/v1/list/items', off)).toBe('json');
 		expect(featureGate('/feed/abc.ics', off)).toBe('feed');
+		expect(featureGate('/api/v1/pantry/items', without('pantry'))).toBe('json');
 	});
 
 	it('follows the needs: no plan, no suggester', () => {

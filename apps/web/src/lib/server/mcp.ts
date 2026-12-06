@@ -18,13 +18,18 @@ import {
 	ApiError,
 	apiAddItem,
 	apiAddMeal,
+	apiAddPantryItem,
+	apiAddPlanToList,
+	apiAddRecipeToList,
 	apiCheckItem,
 	apiList,
 	apiMoveMeal,
+	apiPantry,
 	apiPlan,
 	apiRecipe,
 	apiRecipes,
 	apiRemoveMeal,
+	apiRemovePantryItem,
 	MAX_PLAN_DAYS,
 	MAX_RECIPE_LIMIT
 } from './api-v1.ts';
@@ -32,6 +37,7 @@ import { MAX_LABEL } from '#lib/plan-types.ts';
 import { allFeaturesOn, type Feature, type FeatureFlags } from '#lib/feature-types.ts';
 import { READ_ONLY_TOKEN_MESSAGE } from '#lib/access-token-types.ts';
 import type { GroceryStore } from './grocery-store.ts';
+import type { PantryStore } from './pantry-store.ts';
 import type { PlanStore } from './plan-store.ts';
 import type { RecipeIndex } from './recipe-index.ts';
 
@@ -42,6 +48,8 @@ const LATEST = MCP_PROTOCOL_VERSIONS[0];
 export interface McpContext {
 	grocery: GroceryStore;
 	plan: PlanStore;
+	/** pantry.md (#125). */
+	pantry: PantryStore;
 	/** The recipes (#125). */
 	index: RecipeIndex;
 	/** The household's recipe locale, as the answers carry it. */
@@ -64,11 +72,13 @@ interface Tool {
 	name: string;
 	/** The household feature that the tool belongs to (#124); null for a tool that is always on (recipes). */
 	feature: Feature | null;
+	/** A second feature that the tool needs (a planned range on the list needs the Meal plan too). */
+	alsoNeeds?: Feature;
 	title: string;
 	description: string;
 	inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
 	annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
-	run: (args: Record<string, unknown>, ctx: McpContext) => unknown;
+	run: (args: Record<string, unknown>, ctx: McpContext) => unknown | Promise<unknown>;
 }
 
 const DATE = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
@@ -122,6 +132,41 @@ export const MCP_TOOLS: readonly Tool[] = [
 		},
 		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		run: (args, ctx) => apiCheckItem(ctx.grocery, { key: args.key, checked: args.checked }, ctx.userId)
+	},
+	{
+		name: 'add_recipe_to_list',
+		feature: 'list',
+		title: 'Add a recipe to the shopping list',
+		description:
+			'Puts a recipe\'s ingredients on the shopping list, as "Add to list" does. "recipe" is the slug from search_recipes. "scale" multiplies the amounts (default 1). Salt, pepper, water and "q.b." lines are left out unless "includeStaples" is true. It replaces the recipe\'s earlier rows, so a second call at another scale changes the amounts and does not add them twice. Answers the list after the change.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				recipe: { type: 'string', minLength: 1, description: 'The recipe slug from search_recipes.' },
+				scale: { type: 'number', description: 'How much of the recipe to make, as a factor (default 1).' },
+				includeStaples: { type: 'boolean', description: 'true to add salt, pepper, water and "q.b." lines too (default false).' }
+			},
+			required: ['recipe'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+		run: (args, ctx) =>
+			apiAddRecipeToList(ctx.grocery, ctx.index, { recipe: args.recipe, scale: args.scale, includeStaples: args.includeStaples }, ctx.userId, ctx.locale)
+	},
+	{
+		name: 'add_planned_meals_to_list',
+		feature: 'list',
+		alsoNeeds: 'plan',
+		title: 'Add planned meals to the shopping list',
+		description: `Puts the ingredients of every planned recipe meal from "from" to "to" (YYYY-MM-DD, both included, at most ${MAX_PLAN_DAYS} days) on the shopping list, as "Add days to list" does. Answers the list after the change, and "skipped": the meals left out because their recipe note is missing.`,
+		inputSchema: {
+			type: 'object',
+			properties: { from: { ...DATE, description: 'First day.' }, to: { ...DATE, description: 'Last day.' } },
+			required: ['from', 'to'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+		run: (args, ctx) => apiAddPlanToList(ctx.plan, ctx.grocery, { from: args.from, to: args.to }, ctx.userId)
 	},
 	{
 		name: 'get_meal_plan',
@@ -200,6 +245,52 @@ export const MCP_TOOLS: readonly Tool[] = [
 		run: (args, ctx) => apiRemoveMeal(ctx.plan, args, ctx.userId)
 	},
 	{
+		name: 'get_pantry',
+		feature: 'pantry',
+		title: 'Read the pantry',
+		description:
+			'What the household has at home (pantry.md): its groups, each with a heading (null for the lines before any heading) and its lines. A line has "line" (its line number), "text" (as written, for example "- *500 g* arroz"), "amount" ("500 g", or null: a line without an amount only says the household has the item) and "name". Use "line" and "text" with remove_pantry_item.',
+		inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+		run: (_args, ctx) => apiPantry(ctx.pantry, ctx.locale)
+	},
+	{
+		name: 'add_pantry_item',
+		feature: 'pantry',
+		title: 'Add a line to the pantry',
+		description:
+			'Adds one line to the pantry, in the household language. Write an amount between asterisks before the name: "*500 g* arroz"; a line without an amount ("Azeite") only says the household has it. "group" is a heading title from get_pantry (case and accents ignored); without it the line goes to the lines without a group. It does not check for a duplicate. Answers the pantry after the change.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				text: { type: 'string', minLength: 1, maxLength: 200, description: 'The line, on one line: "*500 g* arroz" or "Azeite".' },
+				group: { type: 'string', minLength: 1, description: 'A group heading from get_pantry. Optional.' }
+			},
+			required: ['text'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+		run: (args, ctx) => apiAddPantryItem(ctx.pantry, ctx.grocery, { text: args.text, group: args.group }, ctx.locale)
+	},
+	{
+		name: 'remove_pantry_item',
+		feature: 'pantry',
+		title: 'Remove a line from the pantry',
+		description:
+			'Removes one line from the pantry. Take "line" and "text" from get_pantry. If the line at that number is not that text any more, nothing is removed and the call is refused: read the pantry again. This cannot be undone. Answers the pantry after the change.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				line: { type: 'integer', minimum: 0, description: 'The "line" of the item from get_pantry.' },
+				text: { type: 'string', minLength: 1, description: 'The "text" of the item from get_pantry.' }
+			},
+			required: ['line', 'text'],
+			additionalProperties: false
+		},
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+		run: (args, ctx) => apiRemovePantryItem(ctx.pantry, ctx.grocery, { line: args.line, text: args.text }, ctx.locale)
+	},
+	{
 		name: 'search_recipes',
 		feature: null,
 		title: 'Search the recipes',
@@ -257,7 +348,7 @@ function rpcResult(id: JsonRpcId, result: Json): McpAnswer {
 /** The tools of the features that are on. */
 function activeTools(ctx: McpContext): readonly Tool[] {
 	const flags = ctx.features ?? allFeaturesOn();
-	return MCP_TOOLS.filter((t) => t.feature === null || flags[t.feature]);
+	return MCP_TOOLS.filter((t) => (t.feature === null || flags[t.feature]) && (t.alsoNeeds === undefined || flags[t.alsoNeeds]));
 }
 
 function toolList(ctx: McpContext): Json {
@@ -272,7 +363,7 @@ function toolList(ctx: McpContext): Json {
 		}));
 }
 
-function callTool(params: Record<string, unknown>, ctx: McpContext): { error: string } | { result: Json } {
+async function callTool(params: Record<string, unknown>, ctx: McpContext): Promise<{ error: string } | { result: Json }> {
 	const tool = activeTools(ctx).find((t) => t.name === params.name);
 	if (!tool) return { error: `Unknown tool: ${JSON.stringify(params.name)}.` };
 	const args = params.arguments ?? {};
@@ -281,7 +372,7 @@ function callTool(params: Record<string, unknown>, ctx: McpContext): { error: st
 		return { result: { content: [{ type: 'text', text: READ_ONLY_TOKEN_MESSAGE }], isError: true } };
 	}
 	try {
-		const value = JSON.parse(JSON.stringify(tool.run(args as Record<string, unknown>, ctx))) as Json;
+		const value = JSON.parse(JSON.stringify(await tool.run(args as Record<string, unknown>, ctx))) as Json;
 		return { result: { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value } };
 	} catch (e) {
 		if (e instanceof ApiError) return { result: { content: [{ type: 'text', text: e.message }], isError: true } };
@@ -290,7 +381,7 @@ function callTool(params: Record<string, unknown>, ctx: McpContext): { error: st
 }
 
 /** Answers one POST body (the raw text). */
-export function handleMcp(text: string, ctx: McpContext): McpAnswer {
+export async function handleMcp(text: string, ctx: McpContext): Promise<McpAnswer> {
 	let message: unknown;
 	try {
 		message = JSON.parse(text);
@@ -317,7 +408,7 @@ export function handleMcp(text: string, ctx: McpContext): McpAnswer {
 				capabilities: { tools: { listChanged: false } },
 				serverInfo: { name: 'dishdown', title: 'Dishdown', version: __DISHDOWN_VERSION__ },
 				instructions:
-					'Dishdown is a household recipe app. These tools read and change its shopping list and its meal plan, and search and read its recipes. Write list items in the household language (see "locale" in the answers).'
+					'Dishdown is a household recipe app. These tools read and change its shopping list, its meal plan and its pantry, and search and read its recipes. Write list and pantry items in the household language (see "locale" in the answers).'
 			});
 		}
 		case 'ping':
@@ -325,7 +416,7 @@ export function handleMcp(text: string, ctx: McpContext): McpAnswer {
 		case 'tools/list':
 			return rpcResult(id, { tools: toolList(ctx) });
 		case 'tools/call': {
-			const r = callTool(params, ctx);
+			const r = await callTool(params, ctx);
 			return 'error' in r ? rpcError(id, INVALID_PARAMS, r.error) : rpcResult(id, r.result);
 		}
 		default:

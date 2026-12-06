@@ -41,7 +41,7 @@ export async function apiRoute(
 		const answer = await run({ body, userId: event.locals.userId });
 		return apiJson(answer, typeof status === 'function' ? status(answer) : status);
 	} catch (e) {
-		if (e instanceof ApiError) return apiFailure(e.status, e.message);
+		if (e instanceof ApiError) return e.code ? apiJson({ message: e.message, code: e.code }, e.status) : apiFailure(e.status, e.message);
 		throw e;
 	}
 }

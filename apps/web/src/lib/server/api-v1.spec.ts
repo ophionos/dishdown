@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ingredientKey, ingredientParserOptions, parsePantry } from '@dishdown/core';
 import { bearerToken, isApiPath } from '#lib/access-token-types.ts';
+import { allFeaturesOn } from '#lib/feature-types.ts';
 import { startApp, type AppState } from './app-state.ts';
 import { openDatabase } from './db.ts';
 import { GroceryStore } from './grocery-store.ts';
@@ -8,15 +11,23 @@ import {
 	ApiError,
 	apiAddItem,
 	apiAddMeal,
+	apiAddPantryItem,
+	apiAddPlanToList,
+	apiAddRecipeToList,
 	apiCheckItem,
 	apiList,
 	apiMoveMeal,
+	apiPantry,
 	apiPlan,
 	apiRecipe,
 	apiRecipes,
 	apiRemoveMeal,
-	MAX_PLAN_DAYS
+	apiRemovePantryItem,
+	FEATURE_OFF_MESSAGE,
+	MAX_PLAN_DAYS,
+	requireApiFeature
 } from './api-v1.ts';
+import { apiRoute } from './api-v1-http.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR, note, startNotesApp } from './test-helpers.ts';
 
 let app: AppState;
@@ -416,5 +427,201 @@ describe('recipes', () => {
 
 	it('refuses an unknown slug with 404', () => {
 		expect(refusal(() => apiRecipe(app.index, 'nao-existe', ORIGIN, 'pt-PT'))).toEqual({ status: 404, message: 'No recipe has this slug.' });
+	});
+});
+
+describe('list: add a recipe and a planned range (#125)', () => {
+	const names = (list: { items: { name: string }[] }) => list.items.map((i) => i.name);
+
+	it('adds every line but the staples, and the staples with includeStaples', () => {
+		const list = apiAddRecipeToList(app.grocery, app.index, { recipe: SOPA }, 'Assistant', 'pt-PT');
+		expect(names(list)).toContain('Cenoura');
+		expect(names(list)).not.toContain('Sal');
+		expect(list.items.every((i) => i.recipes.includes('Sopa de legumes'))).toBe(true);
+		const all = apiAddRecipeToList(app.grocery, app.index, { recipe: SOPA, includeStaples: true }, 'Assistant', 'pt-PT');
+		expect(names(all)).toContain('Sal');
+		// Water is a staple too.
+		expect(names(list)).not.toContain('Água');
+		expect(names(all)).toContain('Água');
+		expect(all.items).toHaveLength(7);
+		expect(list.items.length).toBeLessThan(7);
+	});
+
+	it('replaces the recipe rows at another scale and does not add them twice', () => {
+		const one = apiAddRecipeToList(app.grocery, app.index, { recipe: SOPA, scale: 1 }, null, 'pt-PT');
+		const two = apiAddRecipeToList(app.grocery, app.index, { recipe: SOPA, scale: 2 }, null, 'pt-PT');
+		expect(two.items).toHaveLength(one.items.length);
+		const carrots = (l: typeof one) => l.items.find((i) => i.name === 'Cenoura')!.quantity;
+		expect(carrots(two)).toBe(carrots(one)! * 2);
+	});
+
+	it('records the token name as the user, through the same store op as the UI', () => {
+		const spy = vi.spyOn(app.grocery, 'apply');
+		apiAddRecipeToList(app.grocery, app.index, { recipe: SOPA, scale: 2 }, 'Assistant', 'pt-PT');
+		expect(spy).toHaveBeenCalledWith(expect.objectContaining({ op: 'setRecipe', slug: SOPA, scale: 2 }), 'Assistant');
+	});
+
+	it('refuses an unknown slug, a bad scale and a bad body', () => {
+		const add = (input: unknown) => refusal(() => apiAddRecipeToList(app.grocery, app.index, input, null, 'pt-PT'));
+		expect(add({ recipe: 'nao-existe' })).toEqual({ status: 404, message: 'No recipe has this slug.' });
+		expect(add({ recipe: SOPA, scale: 0 }).status).toBe(400);
+		expect(add({ recipe: SOPA, scale: 'x' }).status).toBe(400);
+		expect(add({ recipe: SOPA, includeStaples: 'yes' }).status).toBe(400);
+		expect(add({}).status).toBe(400);
+		expect(add([]).status).toBe(400);
+		expect(apiList(app.grocery).items).toHaveLength(0);
+	});
+
+	it('adds the planned meals of a range and answers the skipped ones', () => {
+		app.plan.apply({ op: 'addEntry', date: '2026-11-30', mealTypeId: null, slug: SOPA, label: null, scale: 1 }, null);
+		app.plan.apply({ op: 'addEntry', date: '2026-12-20', mealTypeId: null, slug: SOPA, label: null, scale: 1 }, null);
+		const list = apiAddPlanToList(app.plan, app.grocery, { from: '2026-11-30', to: '2026-12-02' }, 'Assistant');
+		expect(list.skipped).toEqual([]);
+		expect(names(list)).toContain('Cenoura');
+		expect(list.items.find((i) => i.name === 'Cenoura')!.recipes).toEqual(['Sopa de legumes']);
+		// The meal outside the range is not on the list.
+		expect(app.plan.range('2026-12-20', '2026-12-20').entries[0]!.onList).toBe(false);
+	});
+
+	it('refuses a bad range', () => {
+		const add = (input: unknown) => refusal(() => apiAddPlanToList(app.plan, app.grocery, input, null));
+		expect(add({ from: '2026-12-02', to: '2026-11-30' }).status).toBe(400);
+		expect(add({ from: '2026-11-30' }).status).toBe(400);
+		expect(add({ from: 'hoje', to: '2026-11-30' }).status).toBe(400);
+		expect(add({ from: '2026-01-01', to: '2026-12-31' }).message).toContain(`${MAX_PLAN_DAYS}`);
+	});
+
+	it('answers 404 with the featureOff code when the plan is off', async () => {
+		expect(() => requireApiFeature(allFeaturesOn(), 'plan')).not.toThrow();
+		const e = (() => {
+			try {
+				requireApiFeature({ ...allFeaturesOn(), plan: false }, 'plan');
+			} catch (err) {
+				return err;
+			}
+		})();
+		expect(e).toBeInstanceOf(ApiError);
+		const res = await apiRoute(
+			{
+				locals: { apiToken: { canWrite: true }, userId: 'Assistant' },
+				request: new Request('http://x/api/v1/list/plan', { method: 'POST', body: '{}' })
+			} as never,
+			() => requireApiFeature({ ...allFeaturesOn(), plan: false }, 'plan')
+		);
+		expect(res.status).toBe(404);
+		expect(await res.json()).toEqual({ message: FEATURE_OFF_MESSAGE, code: 'featureOff' });
+	});
+});
+
+describe('pantry (#125)', () => {
+	const LF = '# Despensa\n\n- Azeite\n\n## Congelador\n\n- *500 g* arroz\n';
+	const CRLF = LF.replace(/\n/g, '\r\n');
+	let ctx: Awaited<ReturnType<typeof startNotesApp>>;
+	let file: string;
+
+	async function start(text: string): Promise<void> {
+		ctx = await startNotesApp({ 'Nota.md': note(['- *1* ovo']) });
+		file = join(ctx.dir, 'pantry.md');
+		await writeFile(file, text);
+		await ctx.app.pantry.reload();
+	}
+
+	afterEach(() => ctx?.cleanup());
+
+	const add = (input: unknown) => apiAddPantryItem(ctx.app.pantry, ctx.app.grocery, input, 'pt-PT');
+	const remove = (input: unknown) => apiRemovePantryItem(ctx.app.pantry, ctx.app.grocery, input, 'pt-PT');
+	async function refused(run: () => Promise<unknown>): Promise<{ status: number; message: string }> {
+		try {
+			await run();
+		} catch (e) {
+			if (e instanceof ApiError) return { status: e.status, message: e.message };
+			throw e;
+		}
+		throw new Error('not refused');
+	}
+
+	it('reads the groups with headings, line numbers, text and amounts', async () => {
+		await start(LF);
+		expect(await apiPantry(ctx.app.pantry, 'pt-PT')).toEqual({
+			locale: 'pt-PT',
+			exists: true,
+			groups: [
+				{ heading: null, items: [{ line: 2, text: '- Azeite', amount: null, name: 'Azeite' }] },
+				{ heading: 'Congelador', items: [{ line: 6, text: '- *500 g* arroz', amount: '500 g', name: 'arroz' }] }
+			]
+		});
+	});
+
+	it('reads a missing pantry.md as empty, and the first add creates it', async () => {
+		ctx = await startNotesApp({ 'Nota.md': note(['- *1* ovo']) });
+		file = join(ctx.dir, 'pantry.md');
+		expect((await apiPantry(ctx.app.pantry, 'pt-PT')).exists).toBe(false);
+		const after = await add({ text: 'sal' });
+		expect(after.exists).toBe(true);
+		expect(after.groups[0]!.items.map((i) => i.text)).toEqual(['- sal']);
+	});
+
+	it('adds to a group by title in another case, without accents', async () => {
+		await start(LF);
+		const after = await add({ text: '*1 kg* ervilhas', group: 'CONGELADÓR' });
+		expect(after.groups[1]!.items.map((i) => i.text)).toEqual(['- *500 g* arroz', '- *1 kg* ervilhas']);
+		expect(await readFile(file, 'utf8')).toBe(`${LF}- *1 kg* ervilhas\n`);
+	});
+
+	it('adds without a group to the items without a group', async () => {
+		await start(LF);
+		const after = await add({ text: 'sal' });
+		expect(after.groups[0]!.items.map((i) => i.text)).toEqual(['- Azeite', '- sal']);
+		expect(after.groups[1]!.items).toHaveLength(1);
+	});
+
+	it('refuses an unknown group, a bad text and a bad body, and changes nothing', async () => {
+		await start(LF);
+		const unknown = await refused(() => add({ text: 'sal', group: 'Garagem' }));
+		expect(unknown.status).toBe(400);
+		expect(unknown.message).toContain('"Congelador"');
+		expect((await refused(() => add({ text: '  ' }))).status).toBe(400);
+		expect((await refused(() => add({ text: 'x'.repeat(201) }))).status).toBe(400);
+		expect((await refused(() => add({ text: 'a\nb' }))).status).toBe(400);
+		expect((await refused(() => add({ text: 'sal', group: 5 }))).status).toBe(400);
+		expect((await refused(() => add([]))).status).toBe(400);
+		expect(await readFile(file, 'utf8')).toBe(LF);
+	});
+
+	it('removes a line with the right text', async () => {
+		await start(LF);
+		const after = await remove({ line: 6, text: '- *500 g* arroz' });
+		expect(after.groups[1]!.items).toEqual([]);
+		expect(await readFile(file, 'utf8')).toBe('# Despensa\n\n- Azeite\n\n## Congelador\n\n');
+	});
+
+	it('answers 409 for a stale text and leaves the file byte for byte', async () => {
+		await start(LF);
+		const before = await readFile(file);
+		const stale = await refused(() => remove({ line: 6, text: '- *400 g* arroz' }));
+		expect(stale).toEqual({ status: 409, message: 'The pantry changed since it was read. Read it again.' });
+		expect((await refused(() => remove({ line: 99, text: '- arroz' }))).status).toBe(409);
+		expect((await refused(() => remove({ line: 4, text: '## Congelador' }))).status).toBe(400);
+		expect((await refused(() => remove({ line: -1, text: '- x' }))).status).toBe(400);
+		expect((await refused(() => remove({ line: 6 }))).status).toBe(400);
+		expect((await readFile(file)).equals(before)).toBe(true);
+	});
+
+	it('keeps CRLF after an add and a remove', async () => {
+		await start(CRLF);
+		await add({ text: 'sal', group: 'congelador' });
+		expect(await readFile(file, 'utf8')).toBe(`${CRLF}- sal\r\n`);
+		await remove({ line: 2, text: '- Azeite' });
+		const text = await readFile(file, 'utf8');
+		expect(text).toBe('# Despensa\r\n\r\n\r\n## Congelador\r\n\r\n- *500 g* arroz\r\n- sal\r\n');
+		expect(text.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
+	});
+
+	it('tells the list subscribers about a change', async () => {
+		await start(LF);
+		const revisions: number[] = [];
+		ctx.app.grocery.subscribe((r) => revisions.push(r));
+		await add({ text: 'sal' });
+		expect(revisions.length).toBeGreaterThan(0);
 	});
 });
