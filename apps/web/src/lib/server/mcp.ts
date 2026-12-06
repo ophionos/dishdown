@@ -57,10 +57,14 @@ export const MCP_TOOLS: readonly Tool[] = [
 		feature: 'list',
 		title: 'Read the shopping list',
 		description:
-			'The household shopping list: each item with its key, name, amount, a one-line text, its aisle, whether it is checked off, and the recipes that need it.',
-		inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+			'The household shopping list: each item with its key, name, amount, a one-line text, its aisle, its shop, whether it is checked off, and the recipes that need it. "shops" lists the household\'s shops; pass "shop" to read only the items to buy at one shop.',
+		inputSchema: {
+			type: 'object',
+			properties: { shop: { type: 'string', minLength: 1, description: 'Only the items to buy at this shop (one of "shops" in the answer).' } },
+			additionalProperties: false
+		},
 		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-		run: (_args, ctx) => apiList(ctx.grocery)
+		run: (args, ctx) => apiList(ctx.grocery, args.shop === undefined ? {} : { shop: args.shop })
 	},
 	{
 		name: 'add_shopping_item',
@@ -70,12 +74,15 @@ export const MCP_TOOLS: readonly Tool[] = [
 			'Adds one item, written as a person would type it, in the household language: "2 kg batatas", "milk", "3 eggs". Answers the list after the change.',
 		inputSchema: {
 			type: 'object',
-			properties: { text: { type: 'string', minLength: 1, maxLength: 200, description: 'The item, with an optional amount first.' } },
+			properties: {
+				text: { type: 'string', minLength: 1, maxLength: 200, description: 'The item, with an optional amount first.' },
+				shop: { type: 'string', minLength: 1, description: 'Optional: the shop to buy it at (one of "shops" from get_shopping_list). Without it, the shop of its aisle.' }
+			},
 			required: ['text'],
 			additionalProperties: false
 		},
 		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-		run: (args, ctx) => apiAddItem(ctx.grocery, { text: args.text }, ctx.userId)
+		run: (args, ctx) => apiAddItem(ctx.grocery, { text: args.text, shop: args.shop }, ctx.userId)
 	},
 	{
 		name: 'check_shopping_item',

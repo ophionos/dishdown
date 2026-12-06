@@ -205,6 +205,17 @@ const MIGRATIONS: readonly string[] = [
 	`
 	ALTER TABLE meal_type ADD COLUMN default_start INTEGER;
 	ALTER TABLE meal_type ADD COLUMN default_end INTEGER;
+	`,
+	// 12: an item moved to another shop (#138). The item's shop is otherwise
+	// the shop of its aisle (aisles.md). Pruned with the check-offs when the
+	// key leaves the list.
+	`
+	CREATE TABLE grocery_shop (
+		key TEXT PRIMARY KEY,
+		shop TEXT NOT NULL,
+		set_at TEXT NOT NULL,
+		set_by TEXT
+	);
 	`
 ];
 

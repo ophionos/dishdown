@@ -121,7 +121,19 @@ One volume (`/data`) is the full backup.
   own aisles (core `aisleOrder`). "Other" is always last. "Arrange aisles"
   (`arrangeAisles`) moves whole sections (a heading of level 2 or deeper and its lines,
   with their bytes), adds empty headings for the other aisles, and refuses a note that
-  ends inside a code block. One order for the household until shops exist (#138).
+  ends inside a code block. One order for the household; each shop's order is that order
+  filtered to its aisles (#138).
+- **Shops are tags in `aisles.md`, an item's move to another shop is a row** (#138). One
+  list; an aisle heading may end in a shop tag (`## Peixaria @Mercado`, split at the first
+  `@` after a space, core `splitAisleHeading`), and the frontmatter `shops:` lists the
+  shops, the first the default. A tag naming an unlisted shop still counts as a shop; an
+  aisle name cannot contain `@`. An item's shop is derived at read time: its row in
+  `grocery_shop` (key, shop), else its aisle's tag, else the default. A row is pruned with
+  the check-offs when the key leaves the list, and `setShop` to the aisle's own shop
+  deletes it, so a row is only a real move. "Arrange aisles" with shops rewrites only the
+  heading lines whose tag changes, adds a heading for an aisle put in another shop that
+  has none, and sets `shops:` with `setFrontmatterKeys`; removing a shop drops its tags,
+  so its aisles go to the default.
 - **No git auto-commit of `recipes/`.** Writes are atomic, and the `/data` backup is the
   safety net.
 

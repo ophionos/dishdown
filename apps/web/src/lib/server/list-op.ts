@@ -67,7 +67,7 @@ async function applyPantryOp({ grocery, pantry }: ListOpStores, op: PantryOp): P
 async function applyAisleOp({ grocery, aisles }: ListOpStores, op: AisleOp): Promise<ListAnswer> {
 	let changed: boolean;
 	try {
-		changed = op.op === 'setAisle' ? await aisles.set(op.key, op.aisle) : await aisles.arrange(op.order);
+		changed = op.op === 'setAisle' ? await aisles.set(op.key, op.aisle) : await aisles.arrange(op.order, op.shops ? { shops: op.shops, aisleShops: op.aisleShops ?? {} } : undefined);
 	} catch (e) {
 		if (e instanceof PantryWriteError) {
 			if (e.code === 'conflict') throw new ListOpError('conflict', e.message, 409);
