@@ -310,19 +310,24 @@ export function arrangeAisles(text: string, order: readonly string[], locale: st
 		return { key, text: withEol(block.join("")) };
 	});
 
+	// A block of the new note: a section by its index, or a new heading (index -1).
+	interface Block {
+		text: string;
+		index: number;
+	}
 	const used = new Set<number>();
-	const take = (key: string): string[] =>
-		sections.flatMap((sec, i) => (sec.key === key && !used.has(i) ? (used.add(i), [sec.text]) : []));
-	const out: string[] = [withEol(preamble)];
+	const take = (key: string): Block[] =>
+		sections.flatMap((sec, i) => (sec.key === key && !used.has(i) ? (used.add(i), [{ text: sec.text, index: i }]) : []));
+	const out: Block[] = [];
 	for (const aisle of wanted) {
 		const found = take(foldForCategory(aisle));
 		const tag = tagFor(foldForCategory(aisle), null);
-		out.push(...(found.length > 0 ? found : [`## ${aisle}${tag ? ` @${tag}` : ""}${eol}`]));
+		out.push(...(found.length > 0 ? found : [{ text: `## ${aisle}${tag ? ` @${tag}` : ""}${eol}`, index: -1 }]));
 	}
-	out.push(...sections.flatMap((sec, i) => (used.has(i) || sec.key === other ? [] : [sec.text])));
+	out.push(...sections.flatMap((sec, i) => (used.has(i) || sec.key === other ? [] : [{ text: sec.text, index: i }])));
 	// An aisle the plan puts in a shop but that has no section yet gets its heading here.
 	const keys = new Set(sections.map((sec) => sec.key));
-	const newHeading = (aisle: string): string => `## ${aisle} @${planned.get(foldForCategory(aisle))}${eol}`;
+	const newHeading = (aisle: string): Block => ({ text: `## ${aisle} @${planned.get(foldForCategory(aisle))}${eol}`, index: -1 });
 	const tagged = (key: string): boolean => !keys.has(key) && !seen.has(key) && !!planned.get(key);
 	const names = new Map(Object.keys(shopPlan?.aisleShops ?? {}).map((a) => [foldForCategory(a), a.trim()]));
 	for (const [key, aisle] of names) {
@@ -331,8 +336,21 @@ export function arrangeAisles(text: string, order: readonly string[], locale: st
 	const otherText = take(other);
 	if (otherText.length === 0 && tagged(other)) otherText.push(newHeading(names.get(other)!));
 	out.push(...otherText);
+	// A note with a blank line between sections keeps one (#168): the old last section
+	// and a new heading get one when they are not last, and a section that moves to the
+	// end loses its own. A note without them gets none.
+	const BLANK_END = /\n[ \t]*\r?\n$/;
+	const lastIndex = sections.length - 1;
+	const separated = sections.some((sec, i) => i < lastIndex && BLANK_END.test(sec.text));
+	if (separated) {
+		out.forEach((block, n) => {
+			const last = n === out.length - 1;
+			if (!last && (block.index === lastIndex || block.index === -1) && !BLANK_END.test(block.text)) block.text += eol;
+			if (last && block.index !== lastIndex) block.text = block.text.replace(/(?:\r?\n[ \t]*)+\r?\n$/, eol);
+		});
+	}
 	const edits: Record<string, unknown> = { [AISLE_ORDER_KEY]: AISLE_ORDER_ARRANGED };
 	if (shopPlan && JSON.stringify(shopList(before)) !== JSON.stringify(shops)) edits[SHOPS_KEY] = shops.length > 0 ? shops : undefined;
-	const arranged = setFrontmatterKeys(out.join(""), edits);
+	const arranged = setFrontmatterKeys(withEol(preamble) + out.map((b) => b.text).join(""), edits);
 	return arranged === base && text !== "" ? text : arranged;
 }
