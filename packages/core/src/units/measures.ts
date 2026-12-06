@@ -52,6 +52,22 @@ export interface Measure {
 	size: number;
 }
 
+/**
+ * The unit that the shopping list merges an amount in (#130): "g" for every
+ * mass unit, "ml" for every volume unit except the spoons, else the unit
+ * itself, lowercased. The unit part of a grocery key (`ingredientKey`), so
+ * "1 kg" and "200 g" of one item share a key, and so do "1 cup" and "100 ml".
+ * Spoons stay apart, as they do in the display. Migration 13 of the web app's
+ * database re-keys stored rows with these lists; a change here needs a new
+ * migration.
+ */
+export function mergeUnit(unit: string): string {
+	const u = unit.toLowerCase();
+	if (MASS_G[u] !== undefined) return "g";
+	if (VOLUME_ML[u] !== undefined && !SPOON_UNITS.has(u)) return "ml";
+	return u;
+}
+
 /** The kind and size of a canonical unit, or null for a count or an unknown unit. */
 export function measureOf(unit: string): Measure | null {
 	const u = unit.toLowerCase();

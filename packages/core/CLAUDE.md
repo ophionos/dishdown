@@ -74,8 +74,11 @@ Tests are in `tests/`, mirroring `src/`. `tests/corpus/` runs only with `npm run
 
 The rules are in `docs/architecture.md` "Units".
 
-- `measures.ts`: `MASS_G`, `VOLUME_ML`, `measureOf`. `grams.ts` and the pantry read these;
-  do not add a second unit table.
+- `measures.ts`: `MASS_G`, `VOLUME_ML`, `measureOf`, `mergeUnit`. `grams.ts` and the
+  pantry read these; do not add a second unit table.
+- `mergeUnit` is the unit part of `ingredientKey`. Migration 13 in `apps/web` copies its
+  lists: a change to `MASS_G`, `VOLUME_ML` or `SPOON_UNITS` changes stored keys and needs
+  a new migration. `addAmounts` (`grocery-list.ts`) adds two amounts of one key.
 - `densities.ts`: `DENSITIES` (grams per US cup, USDA SR Legacy, NDB number in `source`),
   `densityOf(name, overrides)`, `foodKey`. Each key has a test that parses a real line in
   its locale; a key the parser cannot give (a qualifier such as "ralado" is dropped) is

@@ -216,6 +216,22 @@ const MIGRATIONS: readonly string[] = [
 		set_at TEXT NOT NULL,
 		set_by TEXT
 	);
+	`,
+	// 13: one key per item for any unit of its mass or volume (#130). The key's
+	// unit part becomes core's mergeUnit: "g" for mass, "ml" for volume except
+	// the spoons. The lists are core's MASS_G and VOLUME_ML as of this
+	// migration. A key ends in "|" and the lowercased unit (ingredientKey). The
+	// check-offs, "buy anyway" rows and shop moves of a changed key reset once.
+	`
+	UPDATE grocery_contribution SET key = substr(key, 1, length(key) - length(unit)) || 'g'
+	 WHERE lower(unit) IN ('mg', 'kg', 'oz', 'lb')
+	   AND substr(key, length(key) - length(unit)) = '|' || lower(unit);
+	UPDATE grocery_contribution SET key = substr(key, 1, length(key) - length(unit)) || 'ml'
+	 WHERE lower(unit) IN ('cl', 'dl', 'l', 'cup', 'chávena', 'fl oz', 'pt', 'qt', 'gal')
+	   AND substr(key, length(key) - length(unit)) = '|' || lower(unit);
+	DELETE FROM grocery_check WHERE key NOT IN (SELECT key FROM grocery_contribution);
+	DELETE FROM grocery_buy_anyway WHERE key NOT IN (SELECT key FROM grocery_contribution);
+	DELETE FROM grocery_shop WHERE key NOT IN (SELECT key FROM grocery_contribution);
 	`
 ];
 

@@ -4,6 +4,8 @@
  * extracts parenthesised notes and trailing tags, normalises names, and generates
  * deduplication keys. Used by ingredient-parse.ts and the grocery pipeline.
  */
+import { mergeUnit } from "../units/measures.ts";
+
 export function stripListMarkers(line: string): string {
 	let prev = "";
 	let cur = line;
@@ -126,8 +128,20 @@ function unwrapLinks(name: string): string {
 		.trim();
 }
 
+/**
+ * The grocery key: the normalised name, "|", the merge unit. Dishdown (#130):
+ * the unit part is `mergeUnit`, so every mass of one item shares a key ("g"),
+ * and so does every volume except the spoons ("ml"). The plugin used the unit
+ * as written, and "1 kg" and "200 g" were two items.
+ */
 export function ingredientKey(name: string, unit: string): string {
-	return `${normaliseName(unwrapLinks(name))}|${unit.toLowerCase()}`;
+	return `${normaliseName(unwrapLinks(name))}|${mergeUnit(unit)}`;
+}
+
+/** A key written before #130 (unit as written) as the key of today. A key of today stays the same. */
+export function currentItemKey(key: string): string {
+	const bar = key.lastIndexOf("|");
+	return bar < 0 ? key : `${key.slice(0, bar)}|${mergeUnit(key.slice(bar + 1))}`;
 }
 
 export function hasIgnoreTag(tags: string[]): boolean {
