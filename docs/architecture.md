@@ -277,7 +277,8 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   also erase the files in `images/` that an erased note names (its file name as a whole
   word, any case, plain or URL-encoded) and no other note names (anywhere in its text,
   in `recipes/` or still in the trash). When one of those notes cannot be read, no image
-  is erased (#194). Files beside the notes in `recipes/` are never erased. A trash entry runs in the per-note queue under its own key.
+  is erased (#194). Files beside the notes in `recipes/` are never erased. A trash entry
+  runs in the per-note queue under its own key.
 - **"Take from the pantry" rewrites amounts in place** (#132). Core `planPantryUse` pairs
   the recipe's lines (from the index at the scale cooked, never from the client) with the
   pantry lines of their name that have an amount and whose amount comes before the name;

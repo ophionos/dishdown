@@ -60,9 +60,11 @@ the Markdown files to stay the source of truth.
 
 - **Recipes:** gallery with search and filters, servings scaler, step timers from phrases
   like "bake for 25-30 minutes", cook mode that keeps the screen on and shows one step at
-  a time, a print view, cook history with photos.
+  a time, a print view, cook history with photos, amounts in metric or US units, and a
+  search by ingredient.
 - **Editing:** a structured form or a Markdown editor, tags with suggestions, new recipes,
-  renames that keep the plan and list intact.
+  renames that keep the plan and list intact and can update links in other notes, and a
+  trash to restore deleted recipes from.
 - **Nutrition estimates:** energy and macros per serving from the ingredients, with foods
   you confirm from USDA SR Legacy (included) or tables you convert (INSA, CIQUAL).
 - **Import:** from a web address (schema.org data and rules for Portuguese sites), pasted
@@ -75,15 +77,16 @@ the Markdown files to stay the source of truth.
   (`.ics`) for your phone.
 - **Shopping list:** merged and grouped by aisle, recipe names that link to their recipes,
   recipe references expanded into their ingredients, a `pantry.md` that covers what you
-  already have, suggestions from earlier items, live check-offs across devices, offline
-  check-offs and offline adds.
-- **Sharing:** read-only links to one recipe, with an expiry and revoke.
-- **API and MCP:** token access to the list and the plan for other programs
+  already have, your own aisle order and shops, suggestions from earlier items, live
+  check-offs across devices, offline check-offs and offline adds.
+- **Sharing:** read-only links to a recipe, the list or the plan, with an expiry and revoke.
+- **API and MCP:** token access to the recipes, list, plan and pantry for other programs
   ([`docs/api.md`](docs/api.md)), and the same operations as MCP tools for an AI assistant.
 - **Interface:** English and European Portuguese; System, Light, Dark, AMOLED and eInk
   themes; installable on iOS and Android.
 - **Sign-in (optional):** a shared password, or the user from a reverse proxy such as
-  `tailscale serve`.
+  `tailscale serve`, with an optional read-only sign-in.
+- **Settings:** turn whole features (such as the plan or the pantry) off for the household.
 
 [`docs/features.md`](docs/features.md) describes each part in detail.
 
