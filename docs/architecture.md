@@ -528,6 +528,9 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
   addresses out. API and feed tokens keep their own rights; a public path counts as
   read-only. The offline queue drops an op refused with `readOnlyUser`, and a change of
   role on a device counts as a change of user (its saved pages and queue go).
+- **`handle` decides on the path as SvelteKit matches it.** Kit decodes a path before it
+  picks a route, so every check in `handle` uses `routePath` (`route-path.ts`), never the raw
+  `event.url.pathname`: `/%61pi/tokens` is `/api/tokens`.
 - **One household.** Multiple households and `oidc` are not built.
 
 ## Efficiency and offline

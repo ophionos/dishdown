@@ -5,6 +5,7 @@ import { isSharePath } from '#lib/share-types.ts';
 import { peerAddress } from '#lib/server/auth.ts';
 import { authAnswer } from '#lib/server/auth-answer.ts';
 import { readOnlyAnswer, readOnlyGate } from '#lib/server/role-guard.ts';
+import { routePath } from '#lib/server/route-path.ts';
 import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { THEME_COOKIE, parseTheme } from '#lib/theme.ts';
 import { LANGUAGE_COOKIE, parseLanguage } from '#lib/i18n/languages.ts';
@@ -58,18 +59,20 @@ const answer: Handle = async ({ event, resolve }) => {
 	const { auth, config, tokens } = app;
 	// The language is the layout load's: cookie, else config. The 401 and 403 answers use it too.
 	const language = parseLanguage(event.cookies.get(LANGUAGE_COOKIE)) ?? config.language;
-	const feed = isFeedPath(event.url.pathname);
+	// Every check below uses the path as Kit matches it to a route, not the raw one.
+	const path = routePath(event.url.pathname);
+	const feed = isFeedPath(path);
 	if (feed) {
 		// The calendar feed (#34): the token in the path is the credential, in every
 		// auth mode (a calendar app cannot log in). Only a `plan:feed` token opens it;
 		// an unknown, revoked or API token gets the same 404.
-		const token = feedToken(event.url.pathname);
+		const token = feedToken(path);
 		const view = token === null ? null : tokens.verify(token, 'plan:feed');
 		if (!view) return new Response('Not found', { status: 404, headers: FEED_HEADERS });
 		event.locals.userId = null;
 		event.locals.role = 'read-only';
 		event.locals.feedToken = view;
-	} else if (isApiPath(event.url.pathname)) {
+	} else if (isApiPath(path)) {
 		// The API and MCP (#40): only an `api` token in `Authorization: Bearer`, in every
 		// auth mode. A login or a proxy header does not open them, so a browser session
 		// cannot be used against them from another site. A change records the token name.
@@ -78,23 +81,23 @@ const answer: Handle = async ({ event, resolve }) => {
 		if (!view) return apiUnauthorized();
 		// A read token (#125) is refused on every REST write. `/mcp` is always a POST:
 		// mcp.ts refuses its write tools instead.
-		if (!view.canWrite && event.url.pathname !== '/mcp' && !isReadMethod(event.request.method)) return apiReadOnly();
+		if (!view.canWrite && path !== '/mcp' && !isReadMethod(event.request.method)) return apiReadOnly();
 		event.locals.userId = view.name;
 		// The token's own flag decides (#125); the role only mirrors it.
 		event.locals.role = view.canWrite ? 'full' : 'read-only';
 		event.locals.apiToken = view;
 	} else {
-		const result = await auth.check(event.url.pathname, event.request.headers, peerAddress(event));
+		const result = await auth.check(path, event.request.headers, peerAddress(event));
 		if (result.kind !== 'user') return authAnswer(result, language);
 		event.locals.userId = result.userId;
 		event.locals.role = result.role;
 		// The read-only role (#139): every change but a check-off is refused here, not only hidden.
-		if (readOnlyGate(event.url.pathname, event.request.method, result.role) === 'refuse') return readOnlyAnswer();
+		if (readOnlyGate(path, event.request.method, result.role) === 'refuse') return readOnlyAnswer();
 	}
 	// Household feature toggles (#124): an endpoint of a feature that is off answers 404 and never
 	// reaches its route. A page route goes on: its load throws the 404 (`requireFeature`), so the
 	// normal error page renders, also for the client's `__data.json` request.
-	const gate = featureGate(event.url.pathname, app.features.effective());
+	const gate = featureGate(path, app.features.effective());
 	if (gate === 'json') {
 		return new Response(JSON.stringify({ message: FEATURE_OFF_MESSAGE, code: 'featureOff' }), {
 			status: 404,
@@ -112,7 +115,7 @@ const answer: Handle = async ({ event, resolve }) => {
 	});
 	if (feed) {
 		for (const [name, value] of Object.entries(FEED_HEADERS)) response.headers.set(name, value);
-	} else if (isSharePath(event.url.pathname)) {
+	} else if (isSharePath(path)) {
 		// The token is in the address: it must not reach another site in a Referer
 		// header (a note can show an external image or link), and no search engine
 		// or shared cache keeps the page.
