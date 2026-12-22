@@ -67,6 +67,8 @@ export class RecipeIndex {
 	private failedStamp = new Map<string, string>();
 	/** Size and mtime of files that could not be read. They are retried on every sync, and logged once. */
 	private unreadStamp = new Map<string, string>();
+	/** True after an image scan failed, so that the next failure is not logged again. */
+	private scanFailed = false;
 	private running: Promise<SyncResult> | null = null;
 	private syncListeners = new Set<(result: SyncResult) => void>();
 	private queued: Promise<SyncResult> | null = null;
@@ -228,7 +230,17 @@ export class RecipeIndex {
 			for (const path of [...stamps.keys()]) if (!seen.has(path)) stamps.delete(path);
 		}
 
-		if (this.attachments) result.attachmentsChanged = await this.attachments.scan();
+		if (this.attachments) {
+			try {
+				result.attachmentsChanged = await this.attachments.scan();
+				this.scanFailed = false;
+			} catch (e) {
+				// `byPath` is already changed: without the steps below, a new recipe has no
+				// address until another note changes. The next sync scans again.
+				if (!this.scanFailed) this.log.error('Could not list the images; keeping the previous list until it can be read.', e);
+				this.scanFailed = true;
+			}
+		}
 
 		const recipesChanged = result.added.length + result.changed.length + result.removed.length > 0;
 		if (recipesChanged) {
