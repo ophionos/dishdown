@@ -185,4 +185,36 @@ describe('the fs.watch watcher', () => {
 			interval: 50
 		});
 	});
+
+	// #213: an empty data folder at the start, and a folder that is removed and made again.
+	it('watches recipes/ and images/ that are made after the start, and made again', async () => {
+		await rm(recipes, { recursive: true });
+		await rm(join(dir, 'images'), { recursive: true });
+		const { index } = await start(true);
+		const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 50 });
+		const settle = () => new Promise((r) => setTimeout(r, 400));
+
+		await mkdir(recipes);
+		await writeFile(join(recipes, 'Bolo.md'), `---\nimage: bolo.png\n---\n# Bolo\n`);
+		await until(() => expect(index.bySlug('bolo')).toBeDefined());
+		await settle();
+		// Below a subfolder: only a recursive watch on recipes/ itself sees this.
+		await mkdir(join(recipes, 'Sopas'));
+		await settle();
+		await writeFile(join(recipes, 'Sopas', 'Caldo.md'), RECIPE('Coza 20 minutos.'));
+		await until(() => expect(index.byFilePath('Sopas/Caldo.md')).toBeDefined());
+
+		await mkdir(join(dir, 'images'));
+		await settle();
+		await writeFile(join(dir, 'images', 'bolo.png'), 'img');
+		await until(() => expect(index.attachments!.resolveUrl('bolo.png', 'Bolo.md')).toBe('/images/bolo.png'));
+
+		await rm(recipes, { recursive: true, maxRetries: 5, retryDelay: 100 });
+		await until(() => expect(index.size).toBe(0));
+		await settle();
+		await mkdir(join(recipes, 'Sopas'), { recursive: true });
+		await settle();
+		await writeFile(join(recipes, 'Sopas', 'Canja.md'), RECIPE('Coza 30 minutos.'));
+		await until(() => expect(index.byFilePath('Sopas/Canja.md')).toBeDefined());
+	}, 30_000);
 });

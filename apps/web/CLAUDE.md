@@ -140,6 +140,7 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   file (`nutritionMappingInvalid`). The gram weights are kept in memory; app-state watches
   `nutrition/` and reloads them after an outside edit (#166). A `nutrition` event in the
   data folder opens that watch again when the folder appeared or was made again (#184).
+  The same event for `recipes` or `images` calls `WatchHandle.refresh()` (#213).
   `POST /api/nutrition` runs `applyNutritionOp`
   (`#lib/nutrition-types.ts`). The shipped JSON reaches the build through the
   `shippedNutrition` plugin in `vite.config.ts` (`build/server/nutrition/`); keep the
