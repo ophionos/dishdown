@@ -140,6 +140,33 @@ describe("takeFromPantry", () => {
 		expect(text).toBe("- *8 kg* arroz\n");
 	});
 
+	// Half of the line's own amount is taken; every word that is not the amount stays.
+	it.each([
+		["- 1 kg média cebola", "- 0,5 kg média cebola", PT],
+		["- 2 médias cebolas", "- 1 médias cebolas", PT],
+		["- 2 latas grandes de atum", "- 1 lata grandes de atum", PT],
+		["- 500 g (congelado) espinafres", "- 250 g (congelado) espinafres", PT],
+		["- 2 colheres de chá de chá", "- 1 c. chá de chá", PT],
+		["- 500 g / 1 lb farinha (T55) #base", "- 250 g / 1/2 lb farinha (T55) #base", PT],
+		["- 2 a 4 cebolas médias", "- 1-2 cebolas médias", PT],
+		["- 1 kg **arroz**", "- 0,5 kg **arroz**", PT],
+		["- [ ] 1 kg média cebola", "- [ ] 0,5 kg média cebola", PT],
+		["- [x] *1 kg* arroz", "- [x] *0,5 kg* arroz", PT],
+		["- *1 kg média* cebola", "- *0,5 kg média* cebola", PT],
+		["- *2 latas de* atum", "- *1 lata de* atum", PT],
+		["- 2 large eggs", "- 1 large eggs", EN],
+		["- 500 g finely chopped onion", "- 250 g finely chopped onion", EN],
+		["- 2 (400 g) cans tomatoes", "- 1 can (400 g) tomatoes", EN],
+		["- 2 cups of cup noodles", "- 1 cup of cup noodles", EN],
+	])("keeps the words between the amount and the name: %s (#218)", (before, after, options) => {
+		const text = `${before}\r\n- sal\r\n`;
+		const { parsed } = parsePantry(text, options)[0]!;
+		const out = take(text, [line(parsed.name, parsed.quantity! / 2, parsed.unit)], options);
+		expect(out).toBe(`${after}\r\n- sal\r\n`);
+		const again = parsePantry(out, options)[0]!.parsed;
+		expect([again.name, again.note, again.unit, again.quantity]).toEqual([parsed.name, parsed.note, parsed.unit, parsed.quantity! / 2]);
+	});
+
 	it("keeps a third as a fraction", () => {
 		expect(take("- *1 cup* milk\n", [line("milk", 2 / 3, "cup")], EN)).toBe("- *1/3 cup* milk\n");
 	});

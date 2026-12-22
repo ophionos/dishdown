@@ -12,7 +12,8 @@
 import { markFencedLines } from "../parser/code-fence";
 import { parseIngredientLine, type IngredientParserOptions } from "../parser/ingredient-parse";
 import { decimalSeparatorFor, localiseDecimals } from "../parser/decimal-locale";
-import { ingredientJoiner, scaledAmountText } from "../recipe-export/rescale-ingredient-line";
+import { scaledAmountText } from "../recipe-export/rescale-ingredient-line";
+import type { ParsedIngredient } from "../types";
 import { findPantryLine, parsePantry, PantryWriteError } from "./pantry";
 import type { PantryAmountEdit } from "./pantry-use";
 
@@ -43,6 +44,7 @@ export interface PantryGroup {
 const LIST_ITEM_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(\S.*)$/;
 const HEADING_RE = /^(#{1,6})[ \t]+(\S.*?)[ \t]*$/;
 const EMPHASIS_AMOUNT_RE = /^\*([^*]+)\*\s+(\S.*)$/;
+const CHECKBOX_RE = /^\[[ x?]\]\s+/i;
 
 function splitKeepingBreaks(text: string): string[] {
 	return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
@@ -172,12 +174,55 @@ export function canSetPantryAmount(lineText: string, parsedName: string): boolea
 	return m !== null && splitItem(m[2]!, parsedName).amount !== null;
 }
 
+function joinWords(...words: string[]): string {
+	return words.filter(Boolean).join(" ");
+}
+
+/** A name that no table knows, to read the start of a line as an amount. */
+const PROBE_NAME = "zzz";
+
+/**
+ * #218: the item with a new amount, and every other word kept. `text` starts with the
+ * amount; `build` makes the item from what follows it. The name alone does not show where
+ * the amount ends: the parser moves qualifiers and notes out of the name ("1 kg média
+ * cebola"), and a unit can hold the name ("1 colher de chá de chá"). So this takes the
+ * shortest start of `text` that reads as the whole amount and whose item reads back with
+ * the same name, note and unit. A note inside the amount ("2 (400 g) cans") goes after it.
+ * Null when no start of `text` reads as the amount.
+ */
+function replaceAmount(text: string, parsed: ParsedIngredient, options: IngredientParserOptions, build: (rest: string) => string): string | null {
+	let unproven: string | null = null;
+	for (const word of text.matchAll(/\S+/g)) {
+		const end = word.index + word[0].length;
+		const start = text.slice(0, end);
+		const read = parseIngredientLine(`${start} ${PROBE_NAME}`, options);
+		if (!read || read.name !== PROBE_NAME || !sameAmount(read, parsed)) continue;
+		const item = build(joinWords(...(start.match(/\([^()]*\)/g) ?? []), text.slice(end).trim()));
+		const back = parseIngredientLine(item, options);
+		if (back && back.name === parsed.name && back.note === parsed.note && back.unit === parsed.unit) return item;
+		// A custom unit can fail to read back. The first try still keeps every word.
+		unproven ??= item;
+	}
+	return unproven;
+}
+
+function sameAmount(a: ParsedIngredient, b: ParsedIngredient): boolean {
+	return (
+		a.quantity === b.quantity &&
+		a.quantityMin === b.quantityMin &&
+		a.unit === b.unit &&
+		a.alt?.quantity === b.alt?.quantity &&
+		a.alt?.quantityMin === b.alt?.quantityMin &&
+		a.alt?.unit === b.alt?.unit
+	);
+}
+
 /**
  * #132: takes amounts from pantry lines in one write (`pantryUseEdits`). A
  * line whose new amount is 0 or less goes, with its line break: zero never
  * becomes a line with no amount, which means "we have it". Any other line
- * keeps its marker, name, emphasis and joiner ("2 latas de grão" → "1 lata de
- * grão"); only the amount is written again, in the line's own unit and the
+ * keeps its marker, emphasis and every other word ("2 latas de grão" → "1 lata
+ * de grão", `replaceAmount`); only the amount is written again, in the line's own unit and the
  * locale's decimal mark, to three decimals and not rounded for display (#196). Every line is checked first (conflict, code block),
  * so nothing is written when one fails.
  */
@@ -198,21 +243,19 @@ export function takeFromPantry(text: string, edits: readonly PantryAmountEdit[],
 			next.push({ index: e.line.index, item: null });
 			continue;
 		}
-		const content = m[2]!;
+		// A checkbox belongs to the marker: "- [ ] 1 kg arroz".
+		const box = CHECKBOX_RE.exec(m[2]!)?.[0] ?? "";
+		const content = m[2]!.slice(box.length);
 		const { amount, name } = splitItem(content, parsed.name);
 		if (amount === null) throw new PantryWriteError("invalid", "The amount of that line cannot be found.");
 		const written = localiseDecimals(
 			scaledAmountText(parsed, e.left / parsed.quantity, { locale: options.locale, stored: true }),
 			decimalSeparatorFor(options.locale),
 		);
-		if (EMPHASIS_AMOUNT_RE.test(content)) {
-			next.push({ index: e.line.index, item: `${m[1]}*${written}* ${name}` });
-			continue;
-		}
-		// Without emphasis the amount runs up to the name, so it holds the joiner ("2 latas de").
-		const joiner = ingredientJoiner(e.line.text, parsed, options);
-		const keepJoiner = joiner !== "" && amount.toLowerCase().endsWith(` ${joiner.toLowerCase()}`);
-		next.push({ index: e.line.index, item: `${m[1]}${written}${keepJoiner ? ` ${joiner}` : ""} ${name}` });
+		const item = EMPHASIS_AMOUNT_RE.test(content)
+			? replaceAmount(amount, parsed, options, (rest) => `*${joinWords(written, rest)}* ${name}`)
+			: replaceAmount(content, parsed, options, (rest) => joinWords(written, rest));
+		next.push({ index: e.line.index, item: `${m[1]}${box}${item ?? `${written} ${name}`}` });
 	}
 	const parts = [...p.parts];
 	for (const { index, item } of next) {

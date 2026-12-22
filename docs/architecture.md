@@ -293,7 +293,8 @@ Obsidian or a sync tool can change a note at any time. Every write assumes that.
   the recipe's lines (from the index at the scale cooked, never from the client) with the
   pantry lines of their name that have an amount and whose amount comes before the name;
   `takeFromPantry` writes only those lines: the amount again in the line's own unit
-  (marker, emphasis, joiner and name kept), or the whole line removed at zero. An amount
+  (marker, checkbox, emphasis and every other word kept, also a qualifier or a note before
+  the name, #218), or the whole line removed at zero. An amount
   that is stored is never rounded for display (#196, core `formatStoredQuantity`). The plan is
   made again inside the write's turn, and a kept row whose line text differs is a
   conflict. The undo keeps the text before and after in memory (30 s, lost on a restart)
