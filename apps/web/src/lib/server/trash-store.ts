@@ -66,6 +66,10 @@ function isExists(e: unknown): boolean {
 	return (e as NodeJS.ErrnoException)?.code === 'EEXIST';
 }
 
+function isGone(e: unknown): boolean {
+	return (e as NodeJS.ErrnoException)?.code === 'ENOENT';
+}
+
 /** `<stamp>/<path>` split, or null when it is not an entry a client may name. */
 function splitId(id: string): { stamp: string; path: string } | null {
 	const slash = id.indexOf('/');
@@ -154,8 +158,10 @@ export class TrashStore {
 			let text: string;
 			try {
 				text = await readFile(file, 'utf8');
-			} catch {
-				throw new TrashError('trashEntryGone', GONE, 404);
+			} catch (e) {
+				if (isGone(e)) throw new TrashError('trashEntryGone', GONE, 404);
+				this.log.error(`Could not read trash/${id}.`, e);
+				throw new TrashError('trashNotRestored', 'The note could not be read, so it was not restored. Check the file permissions.', 500);
 			}
 			for (let n = 1; n <= MAX_RESTORE_NUMBER; n++) {
 				const target = pathFor(n);
@@ -169,8 +175,13 @@ export class TrashStore {
 					if (e instanceof RecipePathError) throw new TrashError('badFileName', 'The note has a name that a recipe file cannot have.', 400);
 					throw e;
 				}
-				await unlink(file);
-				await this.pruneEmptyFolders(dirname(file));
+				try {
+					await unlink(file);
+					await this.pruneEmptyFolders(dirname(file));
+				} catch (e) {
+					// The recipe is back, so the restore is done. The trash still lists its copy.
+					if (!isGone(e)) this.log.warn(`Restored ${target}, but could not delete trash/${id}: ${(e as Error).message}`);
+				}
 				return { path: target, renamed: n > 1 };
 			}
 			throw new TrashError('nameTaken', 'A recipe with this name already exists in that folder.', 409);
@@ -188,9 +199,12 @@ export class TrashStore {
 	 * Deletes these trash entries for good, then the images only they named.
 	 * Answers the deleted images, relative to the data folder. An entry that is
 	 * already gone is refused when it is the only one, and skipped otherwise.
+	 * One that is there but cannot be read or deleted stays: the others are
+	 * erased first, then this throws `trashNotErased` with the number left (#216).
 	 */
 	private async erase(ids: string[]): Promise<string[]> {
 		const erasedTexts: string[] = [];
+		let left = 0;
 		for (const id of ids) {
 			if (!splitId(id)) throw new TrashError('trashEntryGone', GONE, 404);
 			const file = this.trashFile(id);
@@ -199,20 +213,24 @@ export class TrashStore {
 				try {
 					text = await readFile(file, 'utf8');
 					await unlink(file);
-				} catch {
+				} catch (e) {
+					if (isGone(e)) return null;
+					this.log.error(`Could not delete trash/${id}.`, e);
+					left++;
 					return null;
 				}
 				await this.pruneEmptyFolders(dirname(file));
 				return text;
 			});
 			if (text === null) {
-				if (ids.length === 1) throw new TrashError('trashEntryGone', GONE, 404);
+				if (ids.length === 1 && left === 0) throw new TrashError('trashEntryGone', GONE, 404);
 				continue;
 			}
 			erasedTexts.push(text.normalize('NFC').toLowerCase());
 		}
-		if (erasedTexts.length === 0) return [];
-		return this.deleteImagesOnlyNamedBy(erasedTexts);
+		const deleted = erasedTexts.length === 0 ? [] : await this.deleteImagesOnlyNamedBy(erasedTexts);
+		if (left > 0) throw new TrashError('trashNotErased', `${left} note(s) in the trash could not be deleted. Check the file permissions.`, 500, { count: left });
+		return deleted;
 	}
 
 	private async deleteImagesOnlyNamedBy(erasedTexts: string[]): Promise<string[]> {

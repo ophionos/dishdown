@@ -55,6 +55,11 @@ const area = {
 		tokenGone: 'This address does not exist any more.',
 		readOnlyUser: 'You are signed in as read-only. Only check-offs on the list are saved.',
 		trashEntryGone: 'This note is no longer in the trash.',
+		trashNotErased: (p: { count: number }) =>
+			p.count === 1
+				? 'One note could not be deleted and is still in the trash. Check the permissions of the file.'
+				: `${p.count} notes could not be deleted and are still in the trash. Check the permissions of the files.`,
+		trashNotRestored: 'The note could not be read, so it was not restored. Check the permissions of the file.',
 		nutritionSourceUnknown: (p: { source: string }) => `There is no nutrition table "${p.source}". Reload the page.`,
 		nutritionFoodUnknown: (p: { source: string; id: string }) => `The table "${p.source}" has no food ${p.id}. Reload the page.`,
 		nutritionMappingInvalid: 'nutrition/mapping.json in the data folder is not valid, so it was not changed. Correct or remove it.',
