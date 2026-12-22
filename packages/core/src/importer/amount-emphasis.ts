@@ -22,7 +22,7 @@ export function emphasiseAmount(item: string, options: IngredientParserOptions):
 	if (!NUMBER_START.test(body) || body.includes("*")) return item;
 
 	// Digits only: spelled-out numerals are not emphasised.
-	const { quantity, rest } = parseLeadingQuantity(body, undefined);
+	const { quantity, rest } = parseLeadingQuantity(body, { numerals: undefined, locale: options.locale });
 	if (quantity === null || !rest) return item;
 	const trimmed = body.trimEnd();
 	if (!trimmed.endsWith(rest)) return item;

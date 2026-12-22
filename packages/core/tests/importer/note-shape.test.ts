@@ -138,6 +138,7 @@ describe("emphasiseAmount", () => {
 
 	it("keeps the two halves byte-identical, also a trailing CR", () => {
 		expect(emphasiseAmount("200 g  farinha\r", PT_OPTIONS)).toBe("*200 g*  farinha\r");
+		expect(emphasiseAmount("2 a 3 dentes de alho", PT_OPTIONS)).toBe("*2 a 3 dentes* de alho");
 		expect(emphasiseAmount("200 g\r", PT_OPTIONS)).toBe("200 g\r");
 	});
 

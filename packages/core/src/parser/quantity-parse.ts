@@ -21,6 +21,13 @@ export interface QuantityResult {
 // it cannot eat the start of a word like "tomatoes").
 const RANGE_SEPARATOR = /^\s*(?:[-\u2013\u2014]|\bto\b)\s*/i;
 
+/**
+ * Dishdown (#198): the locale's own word between the numbers of a range ("2 a 3
+ * dentes"), by locale language. A small table, not a field of RecipeLocale: the
+ * browser scales second amounts with this parser and does not load the vocabulary.
+ */
+const RANGE_WORDS: Readonly<Record<string, RegExp>> = { pt: /^a\s+/i };
+
 const FRACTION_SLASH = /[/⁄]/;
 
 function tryAsciiFraction(token: string): number | null {
@@ -122,32 +129,48 @@ function consumeNumeral(text: string, numerals: NumeralTable | undefined): Quant
 	return null;
 }
 
-/**
- * Dishdown: `numerals` is a required argument. Pass the locale's table
- * (`vocabularyFor(options).numerals`), or `undefined` on purpose where spelled-out
- * numbers must not count. The plugin made it optional, so a caller that forgot it
- * silently parsed digits only.
- */
-export function parseLeadingQuantity(input: string, numerals: NumeralTable | undefined): QuantityResult {
+/** What the text after the first number starts with, when that can join a range. */
+function rangeSeparator(trimmed: string, rest: string, locale: string): string | null {
+	const sep = RANGE_SEPARATOR.exec(rest);
+	if (sep) return sep[0];
+	const word = RANGE_WORDS[locale.split("-")[0]!.toLowerCase()]?.exec(rest);
+	// The word needs a space before it too; `rest` has lost it.
+	return word && /\s$/.test(trimmed.slice(0, trimmed.length - rest.length)) ? word[0] : null;
+}
+
+/** Dishdown: how the language of the text writes numbers. Every field is required. */
+export interface NumberLanguage {
+	/**
+	 * The locale's table (`vocabularyFor(options).numerals`), or `undefined` on purpose
+	 * where spelled-out numbers must not count. The plugin made it optional, so a caller
+	 * that forgot it silently parsed digits only.
+	 */
+	numerals: NumeralTable | undefined;
+	/** The recipe locale: chooses the word that joins a range. */
+	locale: string;
+}
+
+export function parseLeadingQuantity(input: string, language: NumberLanguage): QuantityResult {
 	const trimmed = input.trim();
 	// Spelled-out numbers are the locale counterpart of "a"/"an", and like them
 	// they never start a range: "dois a tres" is not worth the false positives
 	// a word separator would bring.
-	const spelled = consumeNumeral(trimmed, numerals);
+	const spelled = consumeNumeral(trimmed, language.numerals);
 	if (spelled) return spelled;
 
 	const first = parseSingleQuantity(trimmed);
 	// "a"/"an" is a word, not a digit, so "a to b" must not read as a range.
 	if (first.quantity === null || /^an?\s/i.test(trimmed)) return first;
 
-	const sep = first.rest.match(RANGE_SEPARATOR);
-	if (!sep) return first;
+	const sep = rangeSeparator(trimmed, first.rest, language.locale);
+	if (sep === null) return first;
 
 	// Only a range when a real number follows the separator. That keeps
 	// "2-inch piece ginger" and "1 to taste" from being misread: the text after
 	// the separator has no leading number, so the first parse stands.
-	const second = parseSingleQuantity(first.rest.slice(sep[0].length));
-	if (second.quantity === null || /^an?\s/i.test(first.rest.slice(sep[0].length))) return first;
+	const tail = first.rest.slice(sep.length);
+	const second = parseSingleQuantity(tail);
+	if (second.quantity === null || /^an?\s/i.test(tail)) return first;
 	// A descending pair is not a range ("5-1"), and a trailing "-" or "/" means
 	// this was part of a longer token such as "1-2-3 sauce". A following digit is
 	// fine: "2-3 12 oz cans" is a range of 12 oz cans.

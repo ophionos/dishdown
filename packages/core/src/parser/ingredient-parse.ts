@@ -120,7 +120,7 @@ export function consumeAlternateMeasure(
 	const sep = input.match(ALT_SEPARATOR);
 	if (!sep) return { remaining: input };
 	// No numerals: a spelled-out word is never a second measure.
-	const { quantity, min, rest } = parseLeadingQuantity(input.slice(sep[0].length), undefined);
+	const { quantity, min, rest } = parseLeadingQuantity(input.slice(sep[0].length), { numerals: undefined, locale: options.locale });
 	if (quantity === null) return { remaining: input };
 	const { unit, remaining } = consumeUnit(rest, options);
 	if (!unit) return { remaining: input };
@@ -146,7 +146,7 @@ export function parseIngredientLine(line: string, options: IngredientParserOptio
 	const { cleaned: afterNotes, note } = extractInlineNotes(text);
 	text = afterNotes;
 
-	const { quantity, min, rest: afterQty } = parseLeadingQuantity(text, vocabulary.numerals);
+	const { quantity, min, rest: afterQty } = parseLeadingQuantity(text, { numerals: vocabulary.numerals, locale: options.locale });
 	text = stripOf(afterQty, fillers);
 
 	const { unit, remaining: afterUnit } = consumeUnit(text, options);

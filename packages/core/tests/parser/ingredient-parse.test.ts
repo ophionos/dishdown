@@ -294,3 +294,19 @@ describe("parseIngredientLine: recipe references", () => {
 		expect(ref("- [[Molho holandês|molho]]\r")).toEqual({ target: "Molho holandês", batches: 1 });
 	});
 });
+
+describe("parseIngredientLine: a pt-PT range with \"a\" (#198)", () => {
+	const pt = { locale: "pt-PT" };
+
+	it.each(["", "\r"])("reads the range, the unit and the name (line end %j)", (eol) => {
+		for (const line of ["- 2 a 3 dentes de alho", "- *2 a 3 dentes* de alho"]) {
+			expect(parseIngredientLine(line + eol, pt)).toMatchObject({ quantity: 3, quantityMin: 2, unit: "dente", name: "alho" });
+		}
+	});
+
+	it("reads it in a second measure", () => {
+		expect(parseIngredientLine("- 1 lata / 200 a 250 g de atum", pt)).toMatchObject({
+			quantity: 1, unit: "lata", alt: { quantity: 250, quantityMin: 200, unit: "g" }, name: "atum",
+		});
+	});
+});

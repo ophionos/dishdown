@@ -81,7 +81,8 @@ const STORED_TOLERANCE = 0.0007;
 export function formatStoredQuantity(qty: number | null, unit = ""): string {
 	const text = formatQuantity(qty, unit);
 	if (qty === null || !text) return text;
-	const read = parseLeadingQuantity(text, undefined).quantity;
+	// The app's own text: no words, and a point for the decimals, as in English.
+	const read = parseLeadingQuantity(text, { numerals: undefined, locale: "en" }).quantity;
 	if (read !== null && Math.abs(read - qty) <= STORED_TOLERANCE) return text;
 	return String(Math.round(qty * 1000) / 1000);
 }
