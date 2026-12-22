@@ -178,7 +178,7 @@ export function canSetPantryAmount(lineText: string, parsedName: string): boolea
  * becomes a line with no amount, which means "we have it". Any other line
  * keeps its marker, name, emphasis and joiner ("2 latas de grão" → "1 lata de
  * grão"); only the amount is written again, in the line's own unit and the
- * locale's decimal mark. Every line is checked first (conflict, code block),
+ * locale's decimal mark, to three decimals and not rounded for display (#196). Every line is checked first (conflict, code block),
  * so nothing is written when one fails.
  */
 export function takeFromPantry(text: string, edits: readonly PantryAmountEdit[], options: IngredientParserOptions): string {
@@ -202,7 +202,7 @@ export function takeFromPantry(text: string, edits: readonly PantryAmountEdit[],
 		const { amount, name } = splitItem(content, parsed.name);
 		if (amount === null) throw new PantryWriteError("invalid", "The amount of that line cannot be found.");
 		const written = localiseDecimals(
-			scaledAmountText(parsed, e.left / parsed.quantity, { locale: options.locale }),
+			scaledAmountText(parsed, e.left / parsed.quantity, { locale: options.locale, stored: true }),
 			decimalSeparatorFor(options.locale),
 		);
 		if (EMPHASIS_AMOUNT_RE.test(content)) {

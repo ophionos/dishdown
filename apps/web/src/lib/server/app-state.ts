@@ -206,7 +206,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 		recipesDir: config.recipesDir,
 		trashDir: recipeStore.trashRoot,
 		imagesDir: config.imagesDir
-	});
+	}, log);
 	const suggest = new SuggestStore(db, settings, index, plan, pantry, config.locale, () => features.effective().pantry);
 	// A plan link (#140) grants the recipes of this week's meals, by the server's date.
 	const shares = new ShareStore(db, index, config.locale, options.now, () => weekRecipePaths({ plan }, options.now?.() ?? new Date()));

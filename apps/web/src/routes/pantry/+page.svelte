@@ -7,6 +7,7 @@
 	import { filterPantryGroups, moveTargets, setAmountOp } from '#lib/client/pantry-page.ts';
 	import {
 		QUEUE_STORAGE_KEYS,
+		currentQueue,
 		exclusive,
 		flushQueue,
 		readQueue,
@@ -99,6 +100,11 @@
 		}
 	}
 
+	/** The queue as stored now: every change starts from it, never from `pending` (#186, `currentQueue`). */
+	function queued(): PendingOp[] {
+		return currentQueue(storage(), pending);
+	}
+
 	function setPending(next: PendingOp[]): void {
 		pending = next;
 		writeQueue(storage(), next);
@@ -106,7 +112,7 @@
 
 	/** Puts an add or a remove in the device's queue (#136). */
 	function queueOp(op: PantryPageOp, key?: RetryKey): boolean {
-		const next = enqueuePantryOp(pending, op);
+		const next = enqueuePantryOp(queued(), op);
 		if (next === null) return false;
 		setPending(next);
 		key?.settle();
@@ -170,7 +176,7 @@
 						answer.value = await postOp<PantryPageData>('/api/pantry', op.op);
 						return null;
 					});
-					setPending(removeSent(readQueue(storage()), result.done));
+					setPending(removeSent(queued(), result.done));
 					if (answer.value) posted = { on: data.pantry, value: answer.value };
 					if (result.done.length > 0) void invalidate('dishdown:list');
 					const refused = result.refused.filter((p) => isPantryOpEntry(p) || isPantryAddEntry(p)).length;
@@ -190,7 +196,7 @@
 
 	/** A queued add or remove: takes it out of the queue (Remove on an added line, Keep on a removed one). */
 	function cancelQueued(id: string): void {
-		setPending(removePantryEntry(pending, id));
+		setPending(removePantryEntry(queued(), id));
 	}
 
 	// One request id per add, kept for its retries (#lib/request-id.ts).

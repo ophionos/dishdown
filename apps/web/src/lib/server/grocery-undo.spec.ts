@@ -121,6 +121,40 @@ describe('GroceryStore: undo', () => {
 		expect(app.grocery.list().plan.meals).toBe(1);
 	});
 
+	it('does not double a recipe that was added again meanwhile (#195)', () => {
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) });
+		const [first] = app.grocery.list().items;
+		apply({ op: 'check', key: first!.key, checked: true });
+		const id = undoOf({ op: 'removeRecipe', path: app.index.bySlug(ARROZ)!.path });
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 2, keys: allKeys(ARROZ) });
+		const again = view();
+		apply({ op: 'undo', id });
+		// The second add stays as it is: its amounts, and nothing checked.
+		expect(view()).toBe(again);
+	});
+
+	it('brings back only the lines that the second add left out (#195)', () => {
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: allKeys(ARROZ) });
+		const before = app.grocery.list().items;
+		const id = undoOf({ op: 'removeRecipe', path: app.index.bySlug(ARROZ)!.path });
+		apply({ op: 'setRecipe', slug: ARROZ, scale: 1, keys: [before[0]!.key] });
+		apply({ op: 'undo', id });
+		expect(app.grocery.list().items.map((i) => [i.key, i.quantity])).toEqual(before.map((i) => [i.key, i.quantity]));
+	});
+
+	it('does not double planned meals that were added again meanwhile, after removePlan or clear (#195)', () => {
+		const [almoco] = app.plan.mealTypes();
+		app.plan.apply({ op: 'addEntry', date: '2026-11-09', mealTypeId: almoco!.id, slug: SOPA, label: null, scale: 1 }, null);
+		for (const op of ['removePlan', 'clear'] as const) {
+			app.plan.apply({ op: 'addToList', from: '2026-11-09', to: '2026-11-09' }, null);
+			const before = view();
+			const id = undoOf({ op });
+			app.plan.apply({ op: 'addToList', from: '2026-11-09', to: '2026-11-09' }, null);
+			apply({ op: 'undo', id });
+			expect(view()).toBe(before);
+		}
+	});
+
 	it('refuses a second undo with the same id, and leaves the list as the first undo made it', () => {
 		seed();
 		const before = view();

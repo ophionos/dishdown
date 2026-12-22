@@ -30,6 +30,7 @@ import {
 	nameOfKey,
 	parsePantry,
 	findPantryGroup,
+	findPantryLine,
 	removePantryLineByText,
 	planPantryUse,
 	pantryUseEdits,
@@ -193,8 +194,11 @@ export class PantryStore {
 	 * queued offline still applies after an outside edit moved lines. An add
 	 * with a `requestId` that was applied before changes nothing; the id is
 	 * claimed inside the note's turn and freed again when the write fails.
+	 *
+	 * `exactLine` (the API and MCP, #200): a remove whose text is not at that
+	 * line number any more is a conflict, also when another line has the text.
 	 */
-	async applyPage(op: PantryPageOp, requests?: RequestClaims): Promise<boolean> {
+	async applyPage(op: PantryPageOp, requests?: RequestClaims, exactLine = false): Promise<boolean> {
 		const title = TITLES[this.locale] ?? TITLES.en!;
 		const id = op.op === 'add' && requests ? op.requestId : undefined;
 		let claimed = false;
@@ -211,6 +215,9 @@ export class PantryStore {
 					}
 					case 'remove':
 						if (!LIST_ITEM_RE.test(op.line.text)) throw new PantryWriteError('invalid', 'That line is not a pantry item.');
+						if (exactLine && findPantryLine(current, op.line.index, op.line.text) !== op.line.index) {
+							throw new PantryWriteError('conflict', 'pantry.md changed since it was read.');
+						}
 						return removePantryLineByText(current, op.line.index, op.line.text);
 					case 'set':
 						return setPantryItem(current, op.line, op.item);

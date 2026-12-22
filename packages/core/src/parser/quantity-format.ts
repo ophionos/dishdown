@@ -4,6 +4,8 @@
  * common fractions as "1 1/2" rather than "1.5". Metric units are the exception:
  * nobody measures "41 2/3 g", so they get plain decimals instead.
  */
+import { parseLeadingQuantity } from "./quantity-parse";
+
 const DENOMINATORS = [2, 3, 4, 6, 8];
 const SNAP_TOLERANCE = 0.02;
 const FRACTION_TOLERANCE = 0.04;
@@ -66,4 +68,20 @@ export function formatQuantity(qty: number | null, unit = ""): string {
 	}
 
 	return `${prefix}${abs.toFixed(2)}`;
+}
+
+/** Below the step of three decimals, so 1/3 and 2/3 pass as fractions and a step never does. */
+const STORED_TOLERANCE = 0.0007;
+
+/**
+ * Dishdown (#196): a quantity as text that is stored and read again. The display
+ * text when it reads back as the same number ("1 1/2", "0.7"), else up to three
+ * decimals: `formatQuantity` rounds 11.96 kg to "12" and 0.008 lb to "0".
+ */
+export function formatStoredQuantity(qty: number | null, unit = ""): string {
+	const text = formatQuantity(qty, unit);
+	if (qty === null || !text) return text;
+	const read = parseLeadingQuantity(text, undefined).quantity;
+	if (read !== null && Math.abs(read - qty) <= STORED_TOLERANCE) return text;
+	return String(Math.round(qty * 1000) / 1000);
 }

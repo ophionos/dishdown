@@ -19,6 +19,7 @@
 	import {
 		QUEUE_STORAGE_KEYS,
 		applyPending,
+		currentQueue,
 		enqueueAdd,
 		enqueueCheck,
 		exclusive,
@@ -130,6 +131,11 @@
 		}
 	}
 
+	/** The queue as stored now: every change starts from it, never from `pending` (#186, `currentQueue`). */
+	function queued(): PendingOp[] {
+		return currentQueue(storage(), pending);
+	}
+
 	function setPending(next: PendingOp[]): void {
 		pending = next;
 		writeQueue(storage(), next);
@@ -149,7 +155,7 @@
 				const seq = ++requestSeq;
 				const result = await flushQueue(pending, (p) => sendPendingOp(p));
 				if (result.list && seq === requestSeq) posted = result.list;
-				setPending(removeSent(pending, result.done));
+				setPending(removeSent(queued(), result.done));
 				// A planned range or a plan change answers no list: load the list again.
 				if (result.done.some((p) => isPlanRange(p) || isPlanOpEntry(p) || isPantryOpEntry(p))) void invalidate('dishdown:list');
 				const refusedPlan = result.refused.filter(isPlanOpEntry).length;
@@ -272,7 +278,7 @@
 	function queuePantryAdd(key: string): boolean {
 		const item = list.items.find((i) => i.key === key);
 		if (!item) return false;
-		setPending(enqueuePantryAdd(pending, key, item.name));
+		setPending(enqueuePantryAdd(queued(), key, item.name));
 		void flush();
 		return true;
 	}
@@ -286,7 +292,7 @@
 
 	function setChecked(key: string, checked: boolean): void {
 		errorMessage = '';
-		setPending(enqueueCheck(pending, key, checked));
+		setPending(enqueueCheck(queued(), key, checked));
 		void flush();
 	}
 
@@ -303,7 +309,7 @@
 		}
 		// No connection, or no answer: the server may have applied it, and the
 		// queue sends it again with the same id, which the server then skips.
-		setPending(enqueueAdd(pending, text, requestId));
+		setPending(enqueueAdd(queued(), text, requestId));
 		addKey.settle();
 		if (errorMessage === t().list.offlineAction) errorMessage = '';
 		void flush();
@@ -312,7 +318,7 @@
 
 	/** Remove in "Added offline": the id of a typed item, a recipe or a planned range. */
 	function cancelPending(id: string): void {
-		setPending(removePantryEntry(removePending(pending, id), id));
+		setPending(removePantryEntry(removePending(queued(), id), id));
 	}
 
 	async function clearAll(): Promise<void> {

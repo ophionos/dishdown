@@ -123,6 +123,27 @@ describe("takeFromPantry", () => {
 		expect(() => takeFromPantry(changed, pantryUseEdits(rows, () => true), PT)).toThrow(PantryWriteError);
 	});
 
+	it.each([
+		["- *12 kg* arroz", line("arroz", 40, "g"), "- *11,96 kg* arroz", PT],
+		["- 12,5 kg de arroz", line("arroz", 20, "g"), "- 12,48 kg de arroz", PT],
+		["- *1500 g* farinha", line("farinha", 0.5, "g"), "- *1499,5 g* farinha", PT],
+		["- *1 lb* butter", line("butter", 450, "g"), "- *0.008 lb* butter", EN],
+		["- *5 lb* flour", line("flour", 500, "g"), "- *3.898 lb* flour", EN],
+		["- *2-3 kg* rice", line("rice", 40, "g"), "- *1.973-2.96 kg* rice", EN],
+	])("does not round the amount it writes for display: %s (#196)", (before, need, after, options) => {
+		expect(take(`${before}\r\n- sal\r\n`, [need], options)).toBe(`${after}\r\n- sal\r\n`);
+	});
+
+	it("loses nothing over many small takes (#196)", () => {
+		let text = "- *12 kg* arroz\n";
+		for (let i = 0; i < 100; i++) text = take(text, [line("arroz", 40, "g")]);
+		expect(text).toBe("- *8 kg* arroz\n");
+	});
+
+	it("keeps a third as a fraction", () => {
+		expect(take("- *1 cup* milk\n", [line("milk", 2 / 3, "cup")], EN)).toBe("- *1/3 cup* milk\n");
+	});
+
 	it("writes a US amount as a scaled recipe line does, with a fraction", () => {
 		expect(take("- *2 lb* flour\n- 3 cups milk\n", [line("flour", 0.5, "lb"), line("milk", 1, "cup")], EN)).toBe("- *1 1/2 lb* flour\n- 2 cups milk\n");
 	});

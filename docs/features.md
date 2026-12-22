@@ -324,7 +324,8 @@ The README has the short list. This page describes each part as it works today.
 - "Copy" puts the list on the clipboard as text.
 - After you remove an item, the checked items, a recipe, the planned meals or the whole
   list, an "Undo" button appears for about 10 seconds. It puts the rows and their
-  check-offs back. It is gone after the next removal or a reload.
+  check-offs back. A recipe or meal that you added again meanwhile is not added twice. The
+  button is gone after the next removal or a reload.
 
 ## Offline use
 

@@ -46,6 +46,11 @@ describe('amountChange', () => {
 		expect(amountChange(rows[0]!, 'pt-PT', 'acaba')).toBe('1 kg → 0,7 kg');
 	});
 
+	it('shows a small take as it is written, not rounded (#196)', () => {
+		const small = row({ index: 1, have: { quantity: 12, unit: 'kg' }, take: 0.04, left: 11.96 });
+		expect(amountChange(small, 'pt-PT', 'acaba')).toBe('12 kg → 11,96 kg');
+	});
+
 	it('says removed when nothing is left', () => {
 		expect(amountChange(rows[2]!, 'en', 'removed')).toBe('1 kg → removed');
 	});
