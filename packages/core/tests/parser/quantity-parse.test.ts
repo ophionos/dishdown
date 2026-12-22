@@ -5,8 +5,10 @@ import { getVocabulary } from "../../src/parser/vocabulary";
 import { BASE_LOCALE_ID } from "../../src/parser/locales";
 
 // Dishdown: the numeral table is a required argument. English has none.
-const EN = { numerals: getVocabulary(BASE_LOCALE_ID).numerals, locale: BASE_LOCALE_ID };
-const PT = { numerals: getVocabulary("pt-PT").numerals, locale: "pt-PT" };
+// What a caller passes, for the plain metric words of these tests.
+const unitAfter = (rest: string) => /^\S+/.exec(rest)?.[0] ?? "";
+const EN = { numerals: getVocabulary(BASE_LOCALE_ID).numerals, locale: BASE_LOCALE_ID, unitAfter };
+const PT = { numerals: getVocabulary("pt-PT").numerals, locale: "pt-PT", unitAfter };
 
 describe("parseLeadingQuantity", () => {
 	it("parses a plain integer", () => {
@@ -117,5 +119,36 @@ describe("parseLeadingQuantity: the range word of the locale (#198)", () => {
 
 	it("does not read \"a\" as a range in English", () => {
 		expect(parseLeadingQuantity("2 a 3 cloves", EN)).toEqual({ quantity: 2, rest: "a 3 cloves" });
+	});
+});
+
+describe("parseLeadingQuantity: a thousands separator (#197)", () => {
+	it.each([
+		["1.000 g", 1000, 1],
+		["1.500 ml", 1500, 1.5],
+		["12.500 mg", 12500, 12.5],
+		["1,000 g", 1, 1000],
+		["1,500 ml", 1.5, 1500],
+	])("%j is %d in pt-PT and %d in English", (text, pt, en) => {
+		expect(parseLeadingQuantity(text, PT).quantity).toBe(pt);
+		expect(parseLeadingQuantity(text, EN).quantity).toBe(en);
+	});
+
+	it("reads it in both bounds of a range", () => {
+		expect(parseLeadingQuantity("1.000-1.500 g de farinha", PT)).toEqual({ quantity: 1500, min: 1000, rest: "g de farinha" });
+		expect(parseLeadingQuantity("500 a 1.000 g de farinha", PT)).toEqual({ quantity: 1000, min: 500, rest: "g de farinha" });
+	});
+
+	it.each([
+		["1.500 kg", 1.5],
+		["1.500 l", 1.5],
+		["1.500 sementes", 1.5],
+		["0.125 g", 0.125],
+		["1.50 g", 1.5],
+		["1.5 g", 1.5],
+		["1000.125 g", 1000.125],
+		["1.0005 g", 1.0005],
+	])("keeps %j as the decimal %d in pt-PT", (text, expected) => {
+		expect(parseLeadingQuantity(text, PT).quantity).toBe(expected);
 	});
 });

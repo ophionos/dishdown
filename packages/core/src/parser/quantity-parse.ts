@@ -9,6 +9,7 @@
 import { UNICODE_FRACTIONS, UNICODE_FRACTION_PATTERN } from "./quantity-fractions";
 import type { NumeralTable } from "./vocabulary";
 import { normalisePhrase } from "./phrase-normalise";
+import { decimalSeparatorFor } from "./decimal-locale";
 
 export interface QuantityResult {
 	quantity: number | null;
@@ -28,6 +29,20 @@ const RANGE_SEPARATOR = /^\s*(?:[-\u2013\u2014]|\bto\b)\s*/i;
  */
 const RANGE_WORDS: Readonly<Record<string, RegExp>> = { pt: /^a\s+/i };
 
+/**
+ * Dishdown (#197): the canonical units whose amounts reach a thousand in a recipe.
+ * Only before one of these is a separator with three digits a thousands separator:
+ * "1.500 g" is 1500 g in pt-PT, but "1.500 kg" is 1.5 kg written with a point.
+ */
+export const THOUSANDS_UNITS: ReadonlySet<string> = new Set(["g", "mg", "ml"]);
+
+// One to three digits with no leading zero, a separator and exactly three digits.
+const MAYBE_THOUSANDS = /(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?![.,]?\d)/;
+const THOUSANDS: Readonly<Record<string, RegExp>> = {
+	".": /^([1-9]\d{0,2})\.(\d{3})(?![.,]?\d)(.*)/,
+	",": /^([1-9]\d{0,2}),(\d{3})(?![.,]?\d)(.*)/,
+};
+
 const FRACTION_SLASH = /[/⁄]/;
 
 function tryAsciiFraction(token: string): number | null {
@@ -39,7 +54,8 @@ function tryAsciiFraction(token: string): number | null {
 	return num / den;
 }
 
-function parseSingleQuantity(trimmed: string): QuantityResult {
+/** `thousands`: the separator that groups digits here, or null when every separator is a decimal mark. */
+function parseSingleQuantity(trimmed: string, thousands: string | null): QuantityResult {
 	// "a" or "an" followed by a space
 	if (/^an?\s+\S/i.test(trimmed)) {
 		return { quantity: 1, rest: trimmed.replace(/^an?\s+/i, "") };
@@ -91,6 +107,9 @@ function parseSingleQuantity(trimmed: string): QuantityResult {
 		const frac = tryAsciiFraction(asciiOnly[1]!);
 		if (frac !== null) return { quantity: frac, rest: asciiOnly[2]!.trim() };
 	}
+
+	const grouped = thousands === null ? null : THOUSANDS[thousands]?.exec(trimmed);
+	if (grouped) return { quantity: parseInt(grouped[1]! + grouped[2]!, 10), rest: grouped[3]!.trim() };
 
 	// Plain decimal or integer. Both "." and "," divide a decimal, and the leading
 	// digit is optional, so ".5 teaspoon" and "1,5 kg" are amounts rather than the
@@ -146,8 +165,13 @@ export interface NumberLanguage {
 	 * that forgot it silently parsed digits only.
 	 */
 	numerals: NumeralTable | undefined;
-	/** The recipe locale: chooses the word that joins a range. */
+	/** The recipe locale: chooses the word that joins a range, and the thousands separator. */
 	locale: string;
+	/**
+	 * The canonical unit that the text after the amount starts with, or "". Only an
+	 * amount in one of THOUSANDS_UNITS can have a thousands separator (#197).
+	 */
+	unitAfter: (rest: string) => string;
 }
 
 export function parseLeadingQuantity(input: string, language: NumberLanguage): QuantityResult {
@@ -158,18 +182,27 @@ export function parseLeadingQuantity(input: string, language: NumberLanguage): Q
 	const spelled = consumeNumeral(trimmed, language.numerals);
 	if (spelled) return spelled;
 
-	const first = parseSingleQuantity(trimmed);
+	const plain = parseAmount(trimmed, language.locale, null);
+	if (!MAYBE_THOUSANDS.test(trimmed)) return plain;
+	const thousands = decimalSeparatorFor(language.locale) === "," ? "." : ",";
+	const grouped = parseAmount(trimmed, language.locale, thousands);
+	return THOUSANDS_UNITS.has(language.unitAfter(grouped.rest)) ? grouped : plain;
+}
+
+/** One number or a range, in digits. */
+function parseAmount(trimmed: string, locale: string, thousands: string | null): QuantityResult {
+	const first = parseSingleQuantity(trimmed, thousands);
 	// "a"/"an" is a word, not a digit, so "a to b" must not read as a range.
 	if (first.quantity === null || /^an?\s/i.test(trimmed)) return first;
 
-	const sep = rangeSeparator(trimmed, first.rest, language.locale);
+	const sep = rangeSeparator(trimmed, first.rest, locale);
 	if (sep === null) return first;
 
 	// Only a range when a real number follows the separator. That keeps
 	// "2-inch piece ginger" and "1 to taste" from being misread: the text after
 	// the separator has no leading number, so the first parse stands.
 	const tail = first.rest.slice(sep.length);
-	const second = parseSingleQuantity(tail);
+	const second = parseSingleQuantity(tail, thousands);
 	if (second.quantity === null || /^an?\s/i.test(tail)) return first;
 	// A descending pair is not a range ("5-1"), and a trailing "-" or "/" means
 	// this was part of a longer token such as "1-2-3 sauce". A following digit is

@@ -234,6 +234,12 @@ Each rule was found through a wrong-amount bug. Each has tests; keep them.
   locale; `a` counts in pt-PT, with spaces around it and a number that is not smaller
   after it (`2 a 3 dentes`). A spelled-out number never starts or ends a range. A
   rewritten line gets a hyphen (`4-6 dentes`).
+- **A separator is a decimal mark, except for thousands of `g`, `mg` and `ml`** (#197).
+  `.` and `,` both divide a decimal in every locale. Before one of those three units, the
+  separator that is not the locale's decimal mark groups thousands when 1 to 3 digits
+  (no leading 0) stand before it and exactly 3 after: `1.000 g` is 1000 g in pt-PT and 1 g
+  in en. `1.500 kg` stays 1.5 kg. So the app never writes exactly three decimals from 1 g,
+  1 mg or 1 ml (`formatStoredQuantity`).
 - **A line with two amounts stays one ingredient** (`6 ovos + 2 gemas`, issue #1): one
   grocery key, with the second amount in the name. Scaling changes every amount after
   `+`, or after the locale's `e` / `and` when a digit follows, so `sal e pimenta` is not

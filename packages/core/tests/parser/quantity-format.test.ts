@@ -1,6 +1,7 @@
 // Adapted from obsidian-recipebox (AdamArcane/obsidian-recipebox), GPL-3.0-or-later. Modified for Dishdown.
 import { describe, it, expect } from "vitest";
-import { formatQuantity } from "../../src/parser/quantity-format";
+import { parseIngredientLine } from "../../src/parser/ingredient-parse";
+import { formatStoredQuantity, formatQuantity } from "../../src/parser/quantity-format";
 
 describe("formatQuantity", () => {
 	it("returns an empty string for null or NaN", () => {
@@ -82,5 +83,28 @@ describe("formatQuantity with metric units", () => {
 		expect(formatQuantity(1.5, "cup")).toBe("1 1/2");
 		expect(formatQuantity(1.5, "")).toBe("1 1/2");
 		expect(formatQuantity(1 / 3, "oz")).toBe("1/3");
+	});
+});
+
+describe("formatStoredQuantity in a unit with thousands (#197)", () => {
+	it.each([
+		[1.125, "g", "1.13"],
+		[333.3333, "g", "333.33"],
+		[250.125, "ml", "250.13"],
+		[0.008, "g", "0.008"],
+		[1.125, "kg", "1.125"],
+	])("writes %d %s as %j", (qty, unit, expected) => {
+		expect(formatStoredQuantity(qty, unit)).toBe(expected);
+	});
+
+	it("reads back as the same amount in every locale", () => {
+		for (const locale of ["en", "pt-PT"]) {
+			for (const unit of ["g", "mg", "ml", "kg", "l"]) {
+				for (const qty of [0.008, 0.125, 1.125, 11.96, 166.6667, 333.3333, 999.999, 1500.125]) {
+					const read = parseIngredientLine(`- ${formatStoredQuantity(qty, unit)} ${unit} sal`, { locale });
+					expect(Math.abs(read!.quantity! - qty), `${qty} ${unit} ${locale}`).toBeLessThanOrEqual(0.0051);
+				}
+			}
+		}
 	});
 });

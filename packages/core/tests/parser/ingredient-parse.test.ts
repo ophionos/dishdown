@@ -310,3 +310,21 @@ describe("parseIngredientLine: a pt-PT range with \"a\" (#198)", () => {
 		});
 	});
 });
+
+describe("parseIngredientLine: a thousands separator (#197)", () => {
+	const pt = { locale: "pt-PT" };
+
+	it.each(["", "\r"])("reads it before a unit word of the locale (line end %j)", (eol) => {
+		for (const line of ["- 1.000 g de farinha", "- *1.000 g* de farinha", "- 1.000 gramas de farinha", "- 1.000 gr. farinha"]) {
+			expect(parseIngredientLine(line + eol, pt)).toMatchObject({ quantity: 1000, unit: "g", name: "farinha" });
+		}
+	});
+
+	it("reads it in a second measure", () => {
+		expect(parseIngredientLine("- 1 kg / 1.000 g de farinha", pt)).toMatchObject({ quantity: 1, unit: "kg", alt: { quantity: 1000, unit: "g" } });
+	});
+
+	it("follows the user's unit words", () => {
+		expect(parseIngredientLine("- 1.000 gramitas de sal", { ...pt, customSynonyms: "gramitas -> g" })).toMatchObject({ quantity: 1000, unit: "g" });
+	});
+});

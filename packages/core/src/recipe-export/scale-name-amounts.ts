@@ -43,6 +43,10 @@ interface NameAmount {
 	unit: string;
 }
 
+function firstWord(text: string): string {
+	return /^\S+/.exec(text.trimStart())?.[0].toLowerCase() ?? "";
+}
+
 function findAmounts(text: string, locale: string): NameAmount[] {
 	const pattern = separatorPattern(locale);
 	const found: NameAmount[] = [];
@@ -51,11 +55,11 @@ function findAmounts(text: string, locale: string): NameAmount[] {
 		const start = match.index + match[0].length;
 		// The tail starts with a digit; the parse trims its end ("\r" of a CRLF line).
 		const tail = text.slice(start).trimEnd();
-		const q = parseLeadingQuantity(tail, { numerals: undefined, locale });
+		const q = parseLeadingQuantity(tail, { numerals: undefined, locale, unitAfter: firstWord });
 		if (q.quantity === null) continue;
 		// The number's text is what the parse consumed, without the space after it.
 		const consumed = tail.slice(0, tail.length - q.rest.length).trimEnd();
-		const unit = /^\S+/.exec(q.rest.trimStart())?.[0].toLowerCase() ?? "";
+		const unit = firstWord(q.rest);
 		found.push({ start, end: start + consumed.length, quantity: q.quantity, min: q.min, unit });
 		pattern.lastIndex = start + consumed.length;
 	}
