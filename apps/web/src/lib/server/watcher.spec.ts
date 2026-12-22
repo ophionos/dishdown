@@ -100,6 +100,22 @@ describe('sync (deterministic, no fs.watch)', () => {
 		read.mockRestore();
 	});
 
+	it('reads an unreadable note again on the next sync, with the same mtime and size, and logs it once', async () => {
+		await writeFile(join(recipes, 'Bom.md'), RECIPE('Coza 10 minutos.'));
+		const { index } = await start(false);
+		const store = (index as unknown as { store: { read(p: string): Promise<string> } }).store;
+		const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+		const read = vi.spyOn(store, 'read').mockRejectedValueOnce(denied).mockRejectedValueOnce(denied);
+		await writeFile(join(recipes, 'Novo.md'), RECIPE('Asse 20 minutos.'));
+		expect((await index.sync()).failed).toEqual(['Novo.md']);
+		expect((await index.sync()).failed).toEqual(['Novo.md']);
+		expect(log.messages.filter((m) => m.includes('Novo.md'))).toHaveLength(1);
+		// The permission was fixed: that changes neither the mtime nor the size.
+		expect((await index.sync()).added).toEqual(['Novo.md']);
+		expect(index.bySlug('novo')?.title).toBe('Novo');
+		read.mockRestore();
+	});
+
 	it('gives an empty index and a warning when the recipes folder is missing', async () => {
 		await rm(recipes, { recursive: true });
 		const { index } = await start(false);

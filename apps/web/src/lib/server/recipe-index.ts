@@ -63,8 +63,10 @@ export class RecipeIndex {
 	private byBasename = new Map<string, IndexedRecipe[]>();
 	/** Path of a recipe -> the recipes that use it as an ingredient (#128), sorted by title. */
 	private usedInMap = new Map<string, IndexedRecipe[]>();
-	/** Size and mtime of files that failed, so they are not retried until they change. */
+	/** Size and mtime of files that failed to parse, so they are not retried until they change. */
 	private failedStamp = new Map<string, string>();
+	/** Size and mtime of files that could not be read. They are retried on every sync, and logged once. */
+	private unreadStamp = new Map<string, string>();
 	private running: Promise<SyncResult> | null = null;
 	private syncListeners = new Set<(result: SyncResult) => void>();
 	private queued: Promise<SyncResult> | null = null;
@@ -179,10 +181,27 @@ export class RecipeIndex {
 			const known = this.byPath.get(file.path);
 			const stamp = `${file.mtimeMs}:${file.size}`;
 			if (known && known.mtimeMs === file.mtimeMs && known.size === file.size) continue;
-			// A file that failed is retried only once it changes again.
+			// A file that failed to parse is retried only once it changes again.
 			if (this.failedStamp.get(file.path) === stamp) continue;
+			let text: string;
 			try {
-				const text = await this.store.read(file.path);
+				text = await this.store.read(file.path);
+			} catch (e) {
+				if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+					seen.delete(file.path);
+					continue;
+				}
+				// No permission, or locked by another program. The end of that changes
+				// neither the mtime nor the size, so the next sync reads the file again.
+				result.failed.push(file.path);
+				if (this.unreadStamp.get(file.path) !== stamp) {
+					this.log.error(`Could not read ${file.path}; ${known ? 'keeping the previous version' : 'skipping it'} until it can be read.`, e);
+				}
+				this.unreadStamp.set(file.path, stamp);
+				continue;
+			}
+			this.unreadStamp.delete(file.path);
+			try {
 				const parsed = parseRecipeText(file.path, text, this.settings, file.mtimeMs);
 				for (const warning of parsed.warnings) this.log.warn(`${file.path}: ${warning.message}`);
 				const hash = createHash('sha256').update(text, 'utf8').digest('hex');
@@ -191,10 +210,6 @@ export class RecipeIndex {
 				this.failedStamp.delete(file.path);
 				(known ? result.changed : result.added).push(file.path);
 			} catch (e) {
-				if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
-					seen.delete(file.path);
-					continue;
-				}
 				this.failedStamp.set(file.path, stamp);
 				result.failed.push(file.path);
 				this.log.error(`Could not parse ${file.path}; ${known ? 'keeping the previous version' : 'skipping it'}.`, e);
@@ -209,8 +224,8 @@ export class RecipeIndex {
 				result.removed.push(path);
 			}
 		}
-		for (const path of [...this.failedStamp.keys()]) {
-			if (!seen.has(path)) this.failedStamp.delete(path);
+		for (const stamps of [this.failedStamp, this.unreadStamp]) {
+			for (const path of [...stamps.keys()]) if (!seen.has(path)) stamps.delete(path);
 		}
 
 		if (this.attachments) result.attachmentsChanged = await this.attachments.scan();

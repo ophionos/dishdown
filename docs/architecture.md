@@ -538,7 +538,9 @@ One environment variable, `DISHDOWN_AUTH`, selects the mode. All auth is in one
 ## Efficiency and offline
 
 - **Parse once.** At startup every recipe is parsed into an in-memory index. A file
-  watcher reparses only the changed file.
+  watcher reparses only the changed file. A note that fails to parse waits for its next
+  change. A note that cannot be read (permission, lock) is read again on every sync,
+  because the fix changes neither its mtime nor its size.
 - **Render on the server.** Only the interactive parts run on the client.
 - **Images are resized in the browser** before upload. The server does not resize.
 - **A service worker** caches the app, the recipes, the list and the plan. Offline
