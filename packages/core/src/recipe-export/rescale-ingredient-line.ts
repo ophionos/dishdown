@@ -85,6 +85,8 @@ export interface ScaledIngredientOptions {
 	decimalSeparator?: string;
 	/** The reader's units (#130). Default: as written. */
 	units?: AmountUnits;
+	/** The text replaces the amount in a note (#196): not rounded for display. Default false. */
+	stored?: boolean;
 }
 
 /**
@@ -95,7 +97,7 @@ export interface ScaledIngredientOptions {
 export function scaledAmountText(
 	parsed: ParsedIngredient,
 	multiplier: number,
-	options: Pick<ScaledIngredientOptions, "locale" | "rangeSeparator" | "units">,
+	options: Pick<ScaledIngredientOptions, "locale" | "rangeSeparator" | "units" | "stored">,
 ): string {
 	// Dishdown (#130): convert after scaling, so the unit fits the size (g or kg).
 	if (options.units && options.units.system !== "as-written") {
@@ -110,7 +112,7 @@ export function scaledAmountText(
 	}
 	// A range is rebuilt as "2-3" and a second measure as "/ 8 oz" so neither
 	// is dropped or pushed into the name when the line is rescaled.
-	const amount = scaleAmount(parsed, multiplier, options.rangeSeparator ?? "-");
+	const amount = scaleAmount(parsed, multiplier, options.rangeSeparator ?? "-", options.stored ?? false);
 	const high = parsed.quantity !== null ? parsed.quantity * multiplier : null;
 	const unit = unitForAmount(parsed.unit, high, options.locale);
 	const altStr = amount.alt && parsed.alt
