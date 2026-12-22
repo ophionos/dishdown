@@ -70,10 +70,28 @@ interface UndoCheck extends CheckRow {
 	checked_at: string;
 }
 
-/** What a removal deleted, kept in memory for the undo. The row ids are kept, so a restored row keeps its place. */
-interface UndoEntry {
+/** A "buy anyway" row (#33), as kept for an undo. */
+interface UndoBuyAnyway {
+	key: string;
+	set_at: string;
+	set_by: string | null;
+}
+
+/** A shop move (#138), as kept for an undo. */
+interface UndoShopMove extends UndoBuyAnyway {
+	shop: string;
+}
+
+/** What a removal deleted. The row ids are kept, so a restored row keeps its place. */
+interface RemovedRows {
 	rows: ContributionRow[];
 	checks: UndoCheck[];
+	buyAnyway: UndoBuyAnyway[];
+	shops: UndoShopMove[];
+}
+
+/** A removal, kept in memory for the undo. */
+interface UndoEntry extends RemovedRows {
 	expiresAt: number;
 }
 
@@ -373,7 +391,7 @@ export class GroceryStore {
 		const op = withCurrentKeys(sent);
 		const now = new Date().toISOString();
 		let changed = false;
-		let snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } | null = null;
+		let snapshot: RemovedRows | null = null;
 		let undoId: string | null = null;
 		this.pruneUndos();
 		// A shop (#138) must be one the household has, before anything is written.
@@ -519,12 +537,16 @@ export class GroceryStore {
 			}
 			this.pruneChecks();
 			if (snapshot && snapshot.rows.length > 0) {
-				// Only the checks that the prune just dropped: a key that other rows
-				// keep on the list keeps its check.
-				const left = new Set(
-					(this.stmt('SELECT key FROM grocery_check').all() as unknown as { key: string }[]).map((c) => c.key)
-				);
-				undoId = this.keepUndo({ rows: snapshot.rows, checks: snapshot.checks.filter((c) => !left.has(c.key)) });
+				// Only the states that the prune just dropped: a key that other rows
+				// keep on the list keeps its check, "buy anyway" and shop.
+				const listed = this.listedKeys();
+				const dropped = (row: { key: string }): boolean => !listed.has(row.key);
+				undoId = this.keepUndo({
+					rows: snapshot.rows,
+					checks: snapshot.checks.filter(dropped),
+					buyAnyway: snapshot.buyAnyway.filter(dropped),
+					shops: snapshot.shops.filter(dropped)
+				});
 			}
 		});
 		if (changed) this.notifyChanged();
@@ -532,23 +554,35 @@ export class GroceryStore {
 	}
 
 	/**
-	 * Deletes the rows that match `where` and reads them first, with the check
-	 * rows of their keys, for the undo. Runs inside the caller's transaction.
+	 * Deletes the rows that match `where` and reads them first, with the check,
+	 * "buy anyway" and shop rows of their keys, for the undo. Runs inside the caller's transaction.
 	 */
 	private removeRows(
 		where: string,
 		params: string[]
-	): { changed: boolean; snapshot: { rows: UndoEntry['rows']; checks: UndoCheck[] } } {
+	): { changed: boolean; snapshot: RemovedRows } {
 		// `where` is one of five fixed strings, so the statement cache stays small.
 		const rows = this.stmt(`SELECT * FROM grocery_contribution WHERE ${where} ORDER BY id`).all(
 			...params
 		) as unknown as ContributionRow[];
-		const checks = this.stmt(
-			`SELECT key, checked_by, checked_at FROM grocery_check
-				 WHERE key IN (SELECT key FROM grocery_contribution WHERE ${where})`
-		).all(...params) as unknown as UndoCheck[];
+		const ofRemoved = `WHERE key IN (SELECT key FROM grocery_contribution WHERE ${where})`;
+		const checks = this.stmt(`SELECT key, checked_by, checked_at FROM grocery_check ${ofRemoved}`).all(
+			...params
+		) as unknown as UndoCheck[];
+		const buyAnyway = this.stmt(`SELECT key, set_at, set_by FROM grocery_buy_anyway ${ofRemoved}`).all(
+			...params
+		) as unknown as UndoBuyAnyway[];
+		const shops = this.stmt(`SELECT key, shop, set_at, set_by FROM grocery_shop ${ofRemoved}`).all(
+			...params
+		) as unknown as UndoShopMove[];
 		const r = this.stmt(`DELETE FROM grocery_contribution WHERE ${where}`).run(...params);
-		return { changed: Number(r.changes) > 0, snapshot: { rows, checks } };
+		return { changed: Number(r.changes) > 0, snapshot: { rows, checks, buyAnyway, shops } };
+	}
+
+	private listedKeys(): Set<string> {
+		return new Set(
+			(this.stmt('SELECT DISTINCT key FROM grocery_contribution').all() as unknown as { key: string }[]).map((r) => r.key)
+		);
 	}
 
 	private keepUndo(entry: Omit<UndoEntry, 'expiresAt'>): string {
@@ -582,6 +616,7 @@ export class GroceryStore {
 			(r.source_kind === 'recipe' && recipeHas.get(r.recipe_path, r.key) !== undefined) ||
 			(r.source_kind === 'plan' && entryHas.get(r.plan_entry_id, r.key) !== undefined);
 		const missing = entry.rows.filter((r) => !isBack(r));
+		const listedBefore = this.listedKeys();
 		const restoredKeys = new Set<string>();
 		for (const r of missing) {
 			if (r.source_kind === 'plan' && (r.plan_entry_id === null || entryExists.get(r.plan_entry_id) === undefined)) continue;
@@ -607,6 +642,14 @@ export class GroceryStore {
 		// A check comes back only with a row of its key.
 		const putCheck = this.stmt('INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) VALUES (?, ?, ?)');
 		for (const c of entry.checks) if (restoredKeys.has(c.key)) putCheck.run(c.key, c.checked_by, c.checked_at);
+		// #199: "buy anyway" and the shop come back too, but not for a key that is on the list
+		// again. "Off" and "the aisle's own shop" are the absence of a row, so a choice made
+		// since the removal cannot be told from no choice: the item stays as it is now.
+		const returned = (r: { key: string }): boolean => restoredKeys.has(r.key) && !listedBefore.has(r.key);
+		const putBuyAnyway = this.stmt('INSERT OR IGNORE INTO grocery_buy_anyway (key, set_at, set_by) VALUES (?, ?, ?)');
+		for (const b of entry.buyAnyway) if (returned(b)) putBuyAnyway.run(b.key, b.set_at, b.set_by);
+		const putShop = this.stmt('INSERT OR IGNORE INTO grocery_shop (key, shop, set_at, set_by) VALUES (?, ?, ?, ?)');
+		for (const m of entry.shops) if (returned(m)) putShop.run(m.key, m.shop, m.set_at, m.set_by);
 		return restoredKeys.size > 0;
 	}
 
