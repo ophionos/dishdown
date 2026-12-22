@@ -106,7 +106,7 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 	const historyOf = /^\/api\/recipes\/([^/]+)\/history$/.exec(url.pathname)?.[1];
-	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || url.pathname === '/api/pantry' || historyOf)) {
+	if (request.method === 'POST' && (url.pathname === '/api/list' || url.pathname === '/api/plan' || url.pathname === '/api/pantry' || url.pathname === '/api/pantry/use' || historyOf)) {
 		// Sent as is. A connection failure reaches the page as before.
 		event.respondWith(
 			fetch(request).then((response) => {
