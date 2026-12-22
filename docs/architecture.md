@@ -230,6 +230,10 @@ Each rule was found through a wrong-amount bug. Each has tests; keep them.
   on the list twice.
 - **A multiplier noun is a unit, never a numeral** (`dúzia`). A plural unit form never
   multiplies the amount (`2 dúzias` is a quantity of two).
+- **A range word is the locale's, and only between digits** (#198). `to` counts in every
+  locale; `a` counts in pt-PT, with spaces around it and a number that is not smaller
+  after it (`2 a 3 dentes`). A spelled-out number never starts or ends a range. A
+  rewritten line gets a hyphen (`4-6 dentes`).
 - **A line with two amounts stays one ingredient** (`6 ovos + 2 gemas`, issue #1): one
   grocery key, with the second amount in the name. Scaling changes every amount after
   `+`, or after the locale's `e` / `and` when a digit follows, so `sal e pimenta` is not

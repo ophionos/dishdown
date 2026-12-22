@@ -5,7 +5,8 @@ import { getVocabulary } from "../../src/parser/vocabulary";
 import { BASE_LOCALE_ID } from "../../src/parser/locales";
 
 // Dishdown: the numeral table is a required argument. English has none.
-const EN = getVocabulary(BASE_LOCALE_ID).numerals;
+const EN = { numerals: getVocabulary(BASE_LOCALE_ID).numerals, locale: BASE_LOCALE_ID };
+const PT = { numerals: getVocabulary("pt-PT").numerals, locale: "pt-PT" };
 
 describe("parseLeadingQuantity", () => {
 	it("parses a plain integer", () => {
@@ -89,5 +90,32 @@ describe("parseLeadingQuantity ranges and spaced mixed numbers", () => {
 
 	it("keeps a following digit as part of the name", () => {
 		expect(parseLeadingQuantity("2-3 12 oz cans tomatoes", EN)).toEqual({ quantity: 3, min: 2, rest: "12 oz cans tomatoes" });
+	});
+});
+
+describe("parseLeadingQuantity: the range word of the locale (#198)", () => {
+	it("reads \"a\" between two numbers as a range in pt-PT", () => {
+		expect(parseLeadingQuantity("2 a 3 dentes de alho", PT)).toEqual({ quantity: 3, min: 2, rest: "dentes de alho" });
+		expect(parseLeadingQuantity("2 A 3 dentes", PT)).toEqual({ quantity: 3, min: 2, rest: "dentes" });
+		expect(parseLeadingQuantity("1/2 a 1 1/2 c. sopa", PT)).toEqual({ quantity: 1.5, min: 0.5, rest: "c. sopa" });
+		expect(parseLeadingQuantity("½ a 1 limão", PT)).toEqual({ quantity: 1, min: 0.5, rest: "limão" });
+		expect(parseLeadingQuantity("0,5 a 1,5 kg", PT)).toEqual({ quantity: 1.5, min: 0.5, rest: "kg" });
+	});
+
+	it("leaves \"a\" alone without a number after it, without spaces, or before a smaller number", () => {
+		expect(parseLeadingQuantity("2 a gosto", PT)).toEqual({ quantity: 2, rest: "a gosto" });
+		expect(parseLeadingQuantity("2a 3 dentes", PT)).toEqual({ quantity: 2, rest: "a 3 dentes" });
+		expect(parseLeadingQuantity("2 a3 folhas", PT)).toEqual({ quantity: 2, rest: "a3 folhas" });
+		expect(parseLeadingQuantity("5 a 1 coisa", PT)).toEqual({ quantity: 5, rest: "a 1 coisa" });
+		expect(parseLeadingQuantity("2 à 3 dentes", PT)).toEqual({ quantity: 2, rest: "à 3 dentes" });
+	});
+
+	it("does not make a range from spelled-out numbers", () => {
+		expect(parseLeadingQuantity("dois a 3 dentes", PT).min).toBeUndefined();
+		expect(parseLeadingQuantity("2 a três dentes", PT).min).toBeUndefined();
+	});
+
+	it("does not read \"a\" as a range in English", () => {
+		expect(parseLeadingQuantity("2 a 3 cloves", EN)).toEqual({ quantity: 2, rest: "a 3 cloves" });
 	});
 });

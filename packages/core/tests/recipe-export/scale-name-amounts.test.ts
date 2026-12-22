@@ -15,6 +15,7 @@ describe("scaleNameAmounts", () => {
 		["sal e 2 folhas de louro", 2, "sal e 4 folhas de louro"],
 		["farinha + 1 c. sopa de fermento", 0.5, "farinha + 1/2 c. sopa de fermento"],
 		["ovos + 2-3 gemas", 2, "ovos + 4-6 gemas"],
+		["ovos + 2 a 3 gemas", 2, "ovos + 4-6 gemas"],
 		["ovos + 2 gemas + 1 clara", 2, "ovos + 4 gemas + 2 clara"],
 		["ovos+2 gemas", 2, "ovos+4 gemas"],
 	])("pt-PT: %j × %d → %j", (name, multiplier, expected) => {

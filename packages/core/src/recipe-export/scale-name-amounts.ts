@@ -51,7 +51,7 @@ function findAmounts(text: string, locale: string): NameAmount[] {
 		const start = match.index + match[0].length;
 		// The tail starts with a digit; the parse trims its end ("\r" of a CRLF line).
 		const tail = text.slice(start).trimEnd();
-		const q = parseLeadingQuantity(tail, undefined);
+		const q = parseLeadingQuantity(tail, { numerals: undefined, locale });
 		if (q.quantity === null) continue;
 		// The number's text is what the parse consumed, without the space after it.
 		const consumed = tail.slice(0, tail.length - q.rest.length).trimEnd();
