@@ -13,6 +13,7 @@
  *   `recipes/` or still in the trash). An erased note names an image when its
  *   text has the file name as a whole word, in any letter case, plain or
  *   URL-encoded; another note keeps it when its text has the name anywhere.
+ *   When one of the other notes cannot be read, no image is deleted.
  *   Files beside the notes in `recipes/` are never deleted.
  *
  * Each note runs in the per-note queue (`NoteLocks`) under its trash id; a
@@ -26,7 +27,7 @@ import { TRASH_STAMP, trashStampTime, type TrashEntry, type TrashRestored, type 
 import { imageExtension } from './attachments.ts';
 import type { GroceryStore } from './grocery-store.ts';
 import type { NoteLocks } from './note-locks.ts';
-import type { RecipeIndex } from './recipe-index.ts';
+import type { Logger, RecipeIndex } from './recipe-index.ts';
 import { titleFromPath } from './recipe-parse.ts';
 import { checkRecipePath, listFiles, RecipePathError, type RecipeStore } from './recipe-store.ts';
 
@@ -103,7 +104,8 @@ export class TrashStore {
 		private readonly index: RecipeIndex,
 		private readonly store: RecipeStore,
 		private readonly grocery: GroceryStore,
-		private readonly dirs: TrashDirs
+		private readonly dirs: TrashDirs,
+		private readonly log: Logger
 	) {}
 
 	/** Every note in the trash, newest deletion first. Files Dishdown could not restore are left out. */
@@ -220,16 +222,13 @@ export class TrashStore {
 			.filter((c) => erasedTexts.some((t) => namesStrictly(t, c.forms)));
 		if (candidates.length === 0) return [];
 
-		// Every note that is left, in recipes/ and in the trash.
-		const kept: string[] = [];
-		for (const root of [this.dirs.recipesDir, this.dirs.trashDir]) {
-			for (const f of await listFiles(root, (p) => p.toLowerCase().endsWith('.md'))) {
-				try {
-					kept.push((await readFile(join(root, ...f.path.split('/')), 'utf8')).normalize('NFC').toLowerCase());
-				} catch {
-					// Gone since the listing: it names nothing.
-				}
-			}
+		let kept: string[];
+		try {
+			kept = await this.keptTexts();
+		} catch (e) {
+			// A note that is there but cannot be read may name any of them.
+			this.log.warn(`No image was deleted with the trash: a note cannot be read (${e instanceof Error ? e.message : String(e)}).`);
+			return [];
 		}
 
 		const deleted: string[] = [];
@@ -244,6 +243,22 @@ export class TrashStore {
 		}
 		if (deleted.length > 0) await this.index.sync(); // the attachment scan forgets the files
 		return deleted;
+	}
+
+	/** The text of every note that is left, in recipes/ and in the trash. Throws when one cannot be read. */
+	private async keptTexts(): Promise<string[]> {
+		const texts: string[] = [];
+		for (const root of [this.dirs.recipesDir, this.dirs.trashDir]) {
+			for (const f of await listFiles(root, (p) => p.toLowerCase().endsWith('.md'), true)) {
+				try {
+					texts.push((await readFile(join(root, ...f.path.split('/')), 'utf8')).normalize('NFC').toLowerCase());
+				} catch (e) {
+					// Gone since the listing: it names nothing.
+					if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+				}
+			}
+		}
+		return texts;
 	}
 
 	private lockKey(id: string): string {

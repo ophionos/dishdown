@@ -53,7 +53,7 @@ export async function deleteUnusedUploads(dirs: UploadCleanupDirs): Promise<stri
 
 	const texts: string[] = [];
 	for (const root of [dirs.recipesDir, dirs.trashDir]) {
-		for (const f of await listFiles(root, (p) => p.toLowerCase().endsWith('.md'))) {
+		for (const f of await listFiles(root, (p) => p.toLowerCase().endsWith('.md'), true)) {
 			texts.push((await readFile(join(root, ...f.path.split('/')), 'utf8')).toLowerCase());
 		}
 	}

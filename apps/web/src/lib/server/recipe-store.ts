@@ -71,8 +71,12 @@ export function toPosixRelative(root: string, absolute: string): string {
 	return relative(root, absolute).split(sep).join('/');
 }
 
-/** Files below `root` (recursive), as "/"-separated relative paths. [] when `root` is absent. */
-export async function listFiles(root: string, accept: (relPath: string) => boolean): Promise<RecipeFileInfo[]> {
+/**
+ * Files below `root` (recursive), as "/"-separated relative paths. [] when `root` is absent.
+ * `strict` throws when a file is there but cannot be examined, instead of leaving it out:
+ * for a caller that deletes what no listed file needs.
+ */
+export async function listFiles(root: string, accept: (relPath: string) => boolean, strict = false): Promise<RecipeFileInfo[]> {
 	let entries;
 	try {
 		entries = await readdir(root, { recursive: true, withFileTypes: true });
@@ -89,8 +93,9 @@ export async function listFiles(root: string, accept: (relPath: string) => boole
 		try {
 			const info = await stat(absolute);
 			files.push({ path: relPath, mtimeMs: info.mtimeMs, size: info.size });
-		} catch {
+		} catch (e) {
 			// Deleted between readdir and stat: it is simply not there.
+			if (strict && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
 		}
 	}
 	return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
