@@ -508,7 +508,11 @@ export class NutritionStore {
 		return mapping ? { mapping, invalid: false } : { mapping: EMPTY_MAPPING(), invalid: true };
 	}
 
-	/** Confirms `id` of `source` for the key; replaces the key's earlier food of that source. */
+	/**
+	 * Confirms `id` of `source` for the key; replaces the key's earlier food of
+	 * that source, and its foods of the enabled sources before it (#225): a match
+	 * takes the first source with a food, so the chosen one would not count.
+	 */
 	async map(key: string, source: string, id: string): Promise<void> {
 		const loaded = await this.loaded(source);
 		if (!loaded) throw unknownSource(source);
@@ -516,8 +520,10 @@ export class NutritionStore {
 			throw new NutritionError('nutritionFoodUnknown', `The table "${source}" has no food ${id}.`, 400, { source, id });
 		}
 		const k = nutritionKey(key);
+		const order = this.wanted(await this.candidates());
+		const replaced = new Set([source, ...order.slice(0, Math.max(0, order.indexOf(source)))]);
 		await this.change((m) => {
-			m.foods[k] = [...(m.foods[k] ?? []).filter((e) => e.source !== source), { source, id }];
+			m.foods[k] = [...(m.foods[k] ?? []).filter((e) => !replaced.has(e.source)), { source, id }];
 		});
 	}
 

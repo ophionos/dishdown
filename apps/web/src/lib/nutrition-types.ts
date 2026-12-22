@@ -27,7 +27,7 @@ export type NutritionOp =
 	| { op: 'estimate'; path: string }
 	/** Up to 20 foods of one source whose names match the query. */
 	| { op: 'search'; source: string; query: string }
-	/** Confirms a food for the key in that source (one per key and source). */
+	/** Confirms a food for the key in that source (one per key and source), in place of the foods of the enabled sources before it. */
 	| { op: 'map'; key: string; source: string; id: string }
 	| { op: 'unmap'; key: string; source: string }
 	/** Grams per piece (`unit` ""), per that unit, or per ml (`unit` "ml"). `grams` null removes it. */

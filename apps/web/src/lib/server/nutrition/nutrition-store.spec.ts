@@ -342,8 +342,8 @@ describe('NutritionStore: match resolution', () => {
 
 	it('takes the first enabled source that has a food for the key', async () => {
 		const s = store();
-		await s.map('arroz', 'test-a', 'a1');
 		await s.map('arroz', 'test-b', 'b1');
+		await s.map('arroz', 'test-a', 'a1');
 		await s.map('rice', 'test-b', 'b1');
 		await s.setOrder(['test-a', 'test-b']);
 		let m = await s.matcher();
@@ -360,10 +360,32 @@ describe('NutritionStore: match resolution', () => {
 		expect((await s.matcher()).match('rice')).toBeNull();
 	});
 
-	it('skips a mapped food id that the table no longer has', async () => {
+	it('uses the food chosen last, also from a later source (#225)', async () => {
 		const s = store();
+		await s.setOrder(['test-a', 'test-b']);
 		await s.map('arroz', 'test-a', 'a1');
 		await s.map('arroz', 'test-b', 'b1');
+		expect((await s.matcher()).match('arroz')).toMatchObject({ source: 'test-b', food: { id: 'b1' } });
+		// A match of a later source stays, for when the first one is removed or turned off.
+		await s.map('arroz', 'test-a', 'a1');
+		expect((await s.matcher()).match('arroz')).toMatchObject({ source: 'test-a', food: { id: 'a1' } });
+		await s.unmap('arroz', 'test-a');
+		expect((await s.matcher()).match('arroz')).toMatchObject({ source: 'test-b', food: { id: 'b1' } });
+	});
+
+	it('keeps the match of a source that is off when a food is chosen (#225)', async () => {
+		const s = store();
+		await s.map('arroz', 'test-a', 'a1');
+		await s.setOrder(['test-b']);
+		await s.map('arroz', 'test-b', 'b1');
+		await s.setOrder(['test-a', 'test-b']);
+		expect((await s.matcher()).match('arroz')).toMatchObject({ source: 'test-a' });
+	});
+
+	it('skips a mapped food id that the table no longer has', async () => {
+		const s = store();
+		await s.map('arroz', 'test-b', 'b1');
+		await s.map('arroz', 'test-a', 'a1');
 		await put('test-a', table('test-a', [food('a9', 'Outro')]));
 		expect((await s.matcher()).match('arroz')).toMatchObject({ source: 'test-b', food: { id: 'b1' } });
 	});
