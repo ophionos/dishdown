@@ -38,6 +38,12 @@ describe("readSavedNutrition", () => {
 		expect(readSavedNutrition({ calories: "250", protein: "12.5" }, settings)).toMatchObject({ calories: 250, protein: 12.5 });
 	});
 
+	it("reads a decimal comma and a thousands comma (#226)", () => {
+		const fm = { calories: "1,200", protein: "12,5", fat: "0,125 g", carbs: "1.234,5" };
+		expect(readSavedNutrition(fm, settings)).toEqual({ calories: 1200, protein: 12.5, fat: 0.125, carbs: 1234.5 });
+		expect(readSavedNutrition({ nutrition: { protein: "12,5 g" } }, settings).protein).toBe(12.5);
+	});
+
 	it("gives null for missing values", () => {
 		expect(readSavedNutrition({}, settings)).toEqual({ calories: null, protein: null, fat: null, carbs: null });
 		expect(readSavedNutrition({ calories: "n/a", nutrition: [1] }, settings).calories).toBeNull();

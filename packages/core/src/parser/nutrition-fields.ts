@@ -5,6 +5,7 @@
  * only what the editor needs came over (not the display scaling).
  */
 import type { RecipeBoxSettings } from "../settings/settings-types";
+import { withDotDecimals } from "./number-commas";
 
 type FM = Record<string, unknown>;
 
@@ -29,7 +30,7 @@ export function fmNum(fm: FM, keys: string[]): number | null {
 		const v = fm[key];
 		if (typeof v === "number" && isFinite(v)) return v;
 		if (typeof v === "string") {
-			const n = parseFloat(v);
+			const n = parseFloat(withDotDecimals(v));
 			if (isFinite(n)) return n;
 		}
 	}
