@@ -258,6 +258,20 @@ describe('handleMcp', () => {
 		expect((await rpc('tools/call', { name: 'get_meal_plan', arguments: { from: 'ontem' } })).result.isError).toBe(true);
 	});
 
+	it('refuses a plan date that is not text, instead of answering the default range (#227)', async () => {
+		const plan = (args: unknown) => rpc('tools/call', { name: 'get_meal_plan', arguments: args }).then((a) => a.result);
+		for (const from of [20261224, 0, false, ['2026-12-24'], {}]) {
+			const r = await plan({ from });
+			expect(r.isError).toBe(true);
+			expect(r.content[0].text).toContain('"from"');
+		}
+		const to = await plan({ from: '2026-12-24', to: 20261225 });
+		expect(to.isError).toBe(true);
+		expect(to.content[0].text).toContain('"to"');
+		// Absent, null and empty still mean the default.
+		for (const args of [{}, { from: null, to: null }, { from: '' }]) expect((await plan(args)).isError).toBeUndefined();
+	});
+
 	it('marks the recipe tools as read-only and keeps them with every feature off, for a read token', async () => {
 		ctx.canWrite = false;
 		ctx.features = { ...allFeaturesOn(), list: false, plan: false, pantry: false };

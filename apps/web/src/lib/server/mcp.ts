@@ -179,13 +179,7 @@ export const MCP_TOOLS: readonly Tool[] = [
 			additionalProperties: false
 		},
 		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-		run: (args, ctx) =>
-			apiPlan(
-				ctx.plan,
-				{ from: typeof args.from === 'string' ? args.from : null, to: typeof args.to === 'string' ? args.to : null },
-				ctx.origin,
-				ctx.today
-			)
+		run: (args, ctx) => apiPlan(ctx.plan, { from: args.from, to: args.to }, ctx.origin, ctx.today)
 	},
 	{
 		name: 'add_meal',

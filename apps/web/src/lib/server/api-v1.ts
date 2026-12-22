@@ -293,14 +293,16 @@ function clock(minutes: number): string {
  */
 export function apiPlan(
 	plan: PlanStore,
-	params: { from?: string | null; to?: string | null },
+	/** Not checked yet: MCP arguments can have any type. Absent, null and '' mean the default. */
+	params: { from?: unknown; to?: unknown },
 	origin: string,
 	today: string = todayPlanDate()
 ): ApiPlan {
-	const from = params.from || today;
-	if (!isPlanDate(from)) throw new ApiError(400, '"from" must be a date, YYYY-MM-DD.');
-	const to = params.to || addDays(from, DEFAULT_PLAN_DAYS - 1);
-	if (!isPlanDate(to)) throw new ApiError(400, '"to" must be a date, YYYY-MM-DD.');
+	const absent = (v: unknown): boolean => v === undefined || v === null || v === '';
+	const from = absent(params.from) ? today : params.from;
+	if (typeof from !== 'string' || !isPlanDate(from)) throw new ApiError(400, '"from" must be a date, YYYY-MM-DD.');
+	const to = absent(params.to) ? addDays(from, DEFAULT_PLAN_DAYS - 1) : params.to;
+	if (typeof to !== 'string' || !isPlanDate(to)) throw new ApiError(400, '"to" must be a date, YYYY-MM-DD.');
 	if (to < from) throw new ApiError(400, '"to" must not be before "from".');
 	if (to > addDays(from, MAX_PLAN_DAYS - 1)) throw new ApiError(400, `A range has at most ${MAX_PLAN_DAYS} days.`);
 
