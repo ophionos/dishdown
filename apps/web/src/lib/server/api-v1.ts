@@ -655,7 +655,7 @@ export async function apiPantry(pantry: PantryStore, locale: string): Promise<Ap
 async function applyPantry(pantry: PantryStore, grocery: GroceryStore, op: Parameters<PantryStore['applyPage']>[0]): Promise<void> {
 	let changed: boolean;
 	try {
-		changed = await pantry.applyPage(op);
+		changed = await pantry.applyPage(op, undefined, true);
 	} catch (e) {
 		if (e instanceof PantryWriteError) {
 			throw new ApiError(e.code === 'conflict' ? 409 : 400, e.code === 'conflict' ? PANTRY_CHANGED_MESSAGE : e.message);

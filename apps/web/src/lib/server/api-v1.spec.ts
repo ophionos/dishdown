@@ -571,6 +571,19 @@ describe('pantry (#125)', () => {
 		});
 	});
 
+	it.each([
+		['LF', LF],
+		['CRLF', LF.replace(/\r?\n/g, '\r\n')]
+	])('refuses a line that moved, also when its text is elsewhere in the note (#200, %s)', async (_eol, text) => {
+		await start(text);
+		for (const line of [0, 3, 5, 7, 99]) {
+			expect(await refused(() => remove({ line, text: '- *500 g* arroz' }))).toMatchObject({ status: 409 });
+		}
+		expect(await readFile(file, 'utf8')).toBe(text);
+		await remove({ line: 6, text: '- *500 g* arroz' });
+		expect(await readFile(file, 'utf8')).not.toContain('arroz');
+	});
+
 	it('reads a missing pantry.md as empty, and the first add creates it', async () => {
 		ctx = await startNotesApp({ 'Nota.md': note(['- *1* ovo']) });
 		file = join(ctx.dir, 'pantry.md');
