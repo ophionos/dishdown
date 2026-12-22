@@ -19,8 +19,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `goto(url, { shallow: true, replace: true })`. After a shallow change, `page.url` can
   keep the old URL: browser-only handlers read `location`. `afterNavigate` re-reads URL
   state for same-route links and skips shallow navigations.
-- TypeScript 7 is blocked by peer ranges (kit 3 accepts `^6.0.0`). Check with
+- TypeScript stays at 6. Peer ranges no longer block 7 (kit 3.6 and `svelte-check` 4.8
+  accept `^7.1.0`), but the change has not been tried (#220). Check with
   `npm view <pkg> peerDependencies` before you raise it.
+- `domhandler` stays at the major that `cheerio` depends on (5 for `cheerio` 1.2).
 
 ## Map
 
