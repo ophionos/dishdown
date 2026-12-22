@@ -83,7 +83,9 @@ export function planPantryUse(
 			holds.set(m.index, left);
 			rows.push({ ...row, take, left });
 			const taken = convertQuantity(take, m.parsed.unit, l.unit, density) ?? 0;
-			rest = take >= wanted ? 0 : rest - taken;
+			// #222: a line that holds the amount, up to rounding, leaves no rest. `take` is
+			// rounded, so comparing it with `wanted` passed 0.07 g on to the next line.
+			rest = roundQuantity(wanted) <= holds0 ? 0 : rest - taken;
 		}
 	}
 	return rows;
