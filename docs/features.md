@@ -86,7 +86,8 @@ The README has the short list. This page describes each part as it works today.
   has that name by then, the note comes back as "Name (2)", with its `# Title` heading
   renamed too; meals and list items then stay with the other recipe. "Delete forever"
   (one note) and "Empty trash" erase the notes after a second click, with the images in
-  `images/` that only those notes used. Files next to the notes in `recipes/` stay.
+  `images/` that only those notes used. Files next to the notes in `recipes/` stay. When
+  a note cannot be deleted (no permission, or locked), the page says how many are left.
 - "New recipe" on the gallery creates a note in a folder, in RecipeMD format by default.
   It has the same tag field as the edit form, and adds no tags of its own. The note gets
   the household's shape: only the fields that have a value, a `created:` date and time,

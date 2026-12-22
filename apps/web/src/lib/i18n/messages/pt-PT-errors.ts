@@ -54,6 +54,11 @@ const area: typeof en = {
 		tokenGone: 'Este endereço já não existe.',
 		readOnlyUser: 'Entrou só com permissão de leitura. Só as marcações na lista são guardadas.',
 		trashEntryGone: 'Esta nota já não está no lixo.',
+		trashNotErased: (p: { count: number }) =>
+			p.count === 1
+				? 'Não foi possível eliminar uma nota, que continua no lixo. Verifique as permissões do ficheiro.'
+				: `Não foi possível eliminar ${p.count} notas, que continuam no lixo. Verifique as permissões dos ficheiros.`,
+		trashNotRestored: 'Não foi possível ler a nota, por isso não foi recuperada. Verifique as permissões do ficheiro.',
 		nutritionSourceUnknown: (p: { source: string }) => `Não existe a tabela nutricional "${p.source}". Recarregue a página.`,
 		nutritionFoodUnknown: (p: { source: string; id: string }) => `A tabela "${p.source}" não tem o alimento ${p.id}. Recarregue a página.`,
 		nutritionMappingInvalid: 'O ficheiro nutrition/mapping.json da pasta de dados não é válido, por isso não foi alterado. Corrija-o ou remova-o.',
