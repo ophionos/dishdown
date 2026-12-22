@@ -71,34 +71,74 @@ export function toPosixRelative(root: string, absolute: string): string {
 	return relative(root, absolute).split(sep).join('/');
 }
 
+/** How often a listing is made when something disappears during it, and the pause between two. */
+const LIST_ATTEMPTS = 3;
+const LIST_RETRY_MS = 50;
+
+function isGone(e: unknown): boolean {
+	const code = (e as NodeJS.ErrnoException).code;
+	return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
 /**
  * Files below `root` (recursive), as "/"-separated relative paths. [] when `root` is absent.
- * `strict` throws when a file is there but cannot be examined, instead of leaving it out:
- * for a caller that deletes what no listed file needs.
+ * A listing during which a file or folder disappears is made again, because a file that
+ * moved can be missing from it (#212). `strict` throws when the listing stays incomplete or
+ * a file cannot be examined, instead of leaving it out: for a caller that deletes what no
+ * listed file needs. A folder that is there but cannot be read always throws.
  */
 export async function listFiles(root: string, accept: (relPath: string) => boolean, strict = false): Promise<RecipeFileInfo[]> {
-	let entries;
-	try {
-		entries = await readdir(root, { recursive: true, withFileTypes: true });
-	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
-		throw e;
+	for (let attempt = 1; ; attempt++) {
+		const { files, problem } = await listOnce(root, accept, strict);
+		if (problem === null) return files;
+		if (attempt === LIST_ATTEMPTS) {
+			if (strict || !isGone(problem)) throw problem;
+			return files;
+		}
+		await new Promise((r) => setTimeout(r, LIST_RETRY_MS));
 	}
+}
+
+/** One walk. `problem` is the error that made it incomplete, or null. */
+async function listOnce(
+	root: string,
+	accept: (relPath: string) => boolean,
+	strict: boolean
+): Promise<{ files: RecipeFileInfo[]; problem: unknown }> {
 	const files: RecipeFileInfo[] = [];
-	for (const entry of entries) {
-		if (!entry.isFile()) continue;
-		const absolute = join(entry.parentPath, entry.name);
-		const relPath = toPosixRelative(root, absolute);
-		if (isHidden(relPath) || !accept(relPath)) continue;
+	let problem: unknown = null;
+	// Folder by folder: a recursive readdir rejects as a whole when one subfolder disappears.
+	const folders = [root];
+	for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+		let entries;
 		try {
-			const info = await stat(absolute);
-			files.push({ path: relPath, mtimeMs: info.mtimeMs, size: info.size });
+			entries = await readdir(folder, { withFileTypes: true });
 		} catch (e) {
-			// Deleted between readdir and stat: it is simply not there.
-			if (strict && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+			if (folder === root) {
+				if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { files: [], problem: null };
+				throw e;
+			}
+			// An error other than "gone" is the one to report.
+			if (problem === null || !isGone(e)) problem = e;
+			continue;
+		}
+		for (const entry of entries) {
+			const absolute = join(folder, entry.name);
+			const relPath = toPosixRelative(root, absolute);
+			if (isHidden(relPath)) continue;
+			if (entry.isDirectory()) folders.push(absolute);
+			if (!entry.isFile() || !accept(relPath)) continue;
+			try {
+				const info = await stat(absolute);
+				files.push({ path: relPath, mtimeMs: info.mtimeMs, size: info.size });
+			} catch (e) {
+				if (isGone(e)) problem ??= e;
+				else if (strict) throw e;
+			}
 		}
 	}
-	return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	return { files, problem };
 }
 
 export class FsRecipeStore implements RecipeStore {

@@ -116,6 +116,23 @@ describe('sync (deterministic, no fs.watch)', () => {
 		read.mockRestore();
 	});
 
+	it('indexes a new note completely when the image scan fails, logs it once, and scans again', async () => {
+		const { index } = await start(false);
+		const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+		const scan = vi.spyOn(index.attachments!, 'scan').mockRejectedValueOnce(denied).mockRejectedValueOnce(denied);
+		const synced = vi.fn();
+		index.onSynced(synced);
+		await writeFile(join(recipes, 'Novo.md'), RECIPE('Asse 20 minutos.'));
+		await writeFile(join(dir, 'images', 'novo.png'), 'img');
+		expect((await index.sync()).added).toEqual(['Novo.md']);
+		expect(index.bySlug('novo')?.title).toBe('Novo');
+		expect(synced).toHaveBeenCalledTimes(1);
+		await index.sync();
+		expect(log.messages.filter((m) => m.includes('Could not list the images'))).toHaveLength(1);
+		expect((await index.sync()).attachmentsChanged).toBe(true);
+		scan.mockRestore();
+	});
+
 	it('gives an empty index and a warning when the recipes folder is missing', async () => {
 		await rm(recipes, { recursive: true });
 		const { index } = await start(false);
