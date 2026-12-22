@@ -203,6 +203,61 @@ describe('GroceryStore: undo', () => {
 		expect(app.grocery.list().items.find((i) => i.key === CEBOLA)?.checked).toBe(false);
 	});
 
+	describe('"buy anyway" and the shop (#199)', () => {
+		/** The stored choices, with who made them and when. */
+		function choices(): unknown {
+			const db = (app.grocery as unknown as { db: DatabaseSync }).db;
+			return {
+				buyAnyway: db.prepare('SELECT * FROM grocery_buy_anyway ORDER BY key').all(),
+				shops: db.prepare('SELECT * FROM grocery_shop ORDER BY key').all()
+			};
+		}
+
+		/** The household's shops come from the aisle file, so the row is written directly. */
+		function moveToShop(key: string, shop: string): void {
+			const db = (app.grocery as unknown as { db: DatabaseSync }).db;
+			db.prepare("INSERT INTO grocery_shop (key, shop, set_at, set_by) VALUES (?, ?, 'x', 'ana')").run(key, shop);
+		}
+
+		const NONE = { buyAnyway: [], shops: [] };
+
+		it.each<[string, GroceryOp]>([
+			['remove', { op: 'remove', key: BATATAS }],
+			['removeChecked', { op: 'removeChecked' }],
+			['clear', { op: 'clear' }]
+		])('come back after %s', (_name, op) => {
+			apply({ op: 'add', text: '2 kg batatas' });
+			apply({ op: 'check', key: BATATAS, checked: true });
+			apply({ op: 'buyAnyway', key: BATATAS, on: true }, 'bruno');
+			moveToShop(BATATAS, 'Mercado');
+			const before = choices();
+			const id = undoOf(op);
+			expect(choices()).toEqual(NONE);
+			apply({ op: 'undo', id }, 'carla');
+			expect(choices()).toEqual(before);
+		});
+
+		it('stay as they are for an item that is on the list again', () => {
+			apply({ op: 'add', text: '1 cebola' });
+			apply({ op: 'buyAnyway', key: CEBOLA, on: true });
+			moveToShop(CEBOLA, 'Mercado');
+			const id = undoOf({ op: 'clear' });
+			apply({ op: 'add', text: '1 cebola' });
+			apply({ op: 'undo', id });
+			expect(choices()).toEqual(NONE);
+		});
+
+		it('do not come back for a key that other rows kept on the list', () => {
+			apply({ op: 'add', text: '1 cebola' });
+			apply({ op: 'setRecipe', slug: SOPA, scale: 1, keys: [CEBOLA] });
+			apply({ op: 'buyAnyway', key: CEBOLA, on: true });
+			const id = undoOf({ op: 'removeRecipe', path: app.index.bySlug(SOPA)!.path });
+			apply({ op: 'buyAnyway', key: CEBOLA, on: false });
+			apply({ op: 'undo', id });
+			expect(choices()).toEqual(NONE);
+		});
+	});
+
 	it('accepts an undo before 30 s and refuses it after', () => {
 		apply({ op: 'add', text: '1 cebola' });
 		const fresh = undoOf({ op: 'clear' });
