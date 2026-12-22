@@ -13,8 +13,8 @@
  * start a second index and a second watcher each time.
  */
 import type { EventEmitter } from 'node:events';
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { DEFAULT_SETTINGS, ingredientParserOptions, notesHeadingFor, type GramWeight, type RecipeBoxSettings } from '@dishdown/core';
 import { parseConfig, type DishdownConfig } from './config.ts';
 import { FsRecipeStore } from './recipe-store.ts';
@@ -26,7 +26,7 @@ import { ShareStore } from './share-store.ts';
 import { AccessTokenStore } from './access-token-store.ts';
 import { AttachmentIndex } from './attachments.ts';
 import { RecipeIndex, consoleLogger, type Logger, type SyncResult } from './recipe-index.ts';
-import { watchFolders, type WatchHandle } from './watcher.ts';
+import { folderIdentity, watchFolders, type WatchHandle } from './watcher.ts';
 import { openDatabase, transaction } from './db.ts';
 import { requestClaims, type RequestClaims } from './op-request.ts';
 import { weekRecipePaths } from './shared-pages.ts';
@@ -131,8 +131,7 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 			` (locale ${config.locale}${result.failed.length ? `, ${result.failed.length} failed` : ''}).`
 	);
 
-	const watchDirs = [config.recipesDir, config.imagesDir].filter((dir) => existsSync(dir));
-	const watcher = options.watch === false ? null : watchFolders(watchDirs, () => index.sync(), { log });
+	const watcher = options.watch === false ? null : watchFolders([config.recipesDir, config.imagesDir], () => index.sync(), { log });
 	const db = openDatabase(options.database ?? config.dbPath);
 	const locks = new NoteLocks();
 	const pantry = new PantryStore(config.dataDir, ingredientParserOptions(settings), config.locale, locks);
@@ -186,9 +185,11 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 				config.dataDir,
 				async () => {
 					watchMapping();
+					// recipes/ and images/ can appear or be made again too (#213).
+					watcher?.refresh();
 					await reloadDataNotes();
 				},
-				{ log, files: [PANTRY_FILE, AISLES_FILE, NUTRITION_DIR] }
+				{ log, files: [PANTRY_FILE, AISLES_FILE, NUTRITION_DIR, basename(config.recipesDir), basename(config.imagesDir)] }
 			)
 		: null;
 	const plan = new PlanStore(db, settings, index, grocery);
@@ -317,19 +318,6 @@ export async function startApp(options: StartOptions = {}): Promise<AppState> {
 			db.close();
 		}
 	};
-}
-
-/**
- * Which folder is at `path` now: null when there is none. A folder that was removed and
- * made again has another inode (or creation time), so its old watch is replaced (#184).
- */
-function folderIdentity(path: string): string | null {
-	try {
-		const stats = statSync(path);
-		return stats.isDirectory() ? `${stats.dev}:${stats.ino}:${stats.birthtimeMs}` : null;
-	} catch {
-		return null;
-	}
 }
 
 const KEY = Symbol.for('dishdown.app-state');
