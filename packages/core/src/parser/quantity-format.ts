@@ -4,7 +4,7 @@
  * common fractions as "1 1/2" rather than "1.5". Metric units are the exception:
  * nobody measures "41 2/3 g", so they get plain decimals instead.
  */
-import { parseLeadingQuantity } from "./quantity-parse";
+import { parseLeadingQuantity, THOUSANDS_UNITS } from "./quantity-parse";
 
 const DENOMINATORS = [2, 3, 4, 6, 8];
 const SNAP_TOLERANCE = 0.02;
@@ -76,13 +76,15 @@ const STORED_TOLERANCE = 0.0007;
 /**
  * Dishdown (#196): a quantity as text that is stored and read again. The display
  * text when it reads back as the same number ("1 1/2", "0.7"), else up to three
- * decimals: `formatQuantity` rounds 11.96 kg to "12" and 0.008 lb to "0".
+ * decimals: `formatQuantity` rounds 11.96 kg to "12" and 0.008 lb to "0". From 1 g,
+ * 1 mg or 1 ml it is two: with three, "1.125 g" would read back as 1125 g in pt-PT (#197).
  */
 export function formatStoredQuantity(qty: number | null, unit = ""): string {
 	const text = formatQuantity(qty, unit);
 	if (qty === null || !text) return text;
 	// The app's own text: no words, and a point for the decimals, as in English.
-	const read = parseLeadingQuantity(text, { numerals: undefined, locale: "en" }).quantity;
+	const read = parseLeadingQuantity(text, { numerals: undefined, locale: "en", unitAfter: () => "" }).quantity;
 	if (read !== null && Math.abs(read - qty) <= STORED_TOLERANCE) return text;
-	return String(Math.round(qty * 1000) / 1000);
+	const step = THOUSANDS_UNITS.has(unit) && Math.abs(qty) >= 1 ? 100 : 1000;
+	return String(Math.round(qty * step) / step);
 }
