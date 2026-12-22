@@ -63,7 +63,8 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   deleted rows and their checks in memory and `apply` returns an undo id (`POST /api/list`
   answers it as `undo`). The `undo` op takes the entry out of the map, so a second undo
   throws `undoExpired` (410). Entries last 30 s, at most 50, and are lost on a restart.
-  Plan rows whose entry is gone are not restored.
+  Plan rows whose entry is gone are not restored, nor a line that its recipe or meal has on
+  the list again (by key, #195).
   A manual `add` also counts its name (key without a unit) in `grocery_history`. The list
   page load (not `list()`) carries `frequentItems()` for the add field's suggestions.
   `list()` keeps its answer (#170) while `revision`, `index.generation`, `pantryOn()` and

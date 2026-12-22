@@ -573,8 +573,17 @@ export class GroceryStore {
 		);
 		const idTaken = this.stmt('SELECT 1 FROM grocery_contribution WHERE id = ?');
 		const entryExists = this.stmt('SELECT 1 FROM plan_entry WHERE id = ?');
-		let restored = 0;
-		for (const r of entry.rows) {
+		// #195: the same recipe or meal can be back on the list since the removal. A line it
+		// has there again is not added a second time. By key, not by recipe: after the removal
+		// of one item, the recipe's other rows never left.
+		const recipeHas = this.stmt("SELECT 1 FROM grocery_contribution WHERE source_kind = 'recipe' AND recipe_path = ? AND key = ?");
+		const entryHas = this.stmt("SELECT 1 FROM grocery_contribution WHERE source_kind = 'plan' AND plan_entry_id = ? AND key = ?");
+		const isBack = (r: UndoEntry['rows'][number]): boolean =>
+			(r.source_kind === 'recipe' && recipeHas.get(r.recipe_path, r.key) !== undefined) ||
+			(r.source_kind === 'plan' && entryHas.get(r.plan_entry_id, r.key) !== undefined);
+		const missing = entry.rows.filter((r) => !isBack(r));
+		const restoredKeys = new Set<string>();
+		for (const r of missing) {
 			if (r.source_kind === 'plan' && (r.plan_entry_id === null || entryExists.get(r.plan_entry_id) === undefined)) continue;
 			// The old id keeps the order of the rows; a new row that took it meanwhile
 			// sends this one to the end (null: SQLite picks the id).
@@ -593,14 +602,12 @@ export class GroceryStore {
 				r.created_at,
 				r.created_by
 			);
-			restored++;
+			restoredKeys.add(r.key);
 		}
-		// A check comes back only for a key that is on the list again.
-		const putCheck = this.stmt(
-			'INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM grocery_contribution WHERE key = ?)'
-		);
-		for (const c of entry.checks) putCheck.run(c.key, c.checked_by, c.checked_at, c.key);
-		return restored > 0;
+		// A check comes back only with a row of its key.
+		const putCheck = this.stmt('INSERT OR IGNORE INTO grocery_check (key, checked_by, checked_at) VALUES (?, ?, ?)');
+		for (const c of entry.checks) if (restoredKeys.has(c.key)) putCheck.run(c.key, c.checked_by, c.checked_at);
+		return restoredKeys.size > 0;
 	}
 
 	// Helpers for the PlanStore. They run inside the caller's transaction (they
