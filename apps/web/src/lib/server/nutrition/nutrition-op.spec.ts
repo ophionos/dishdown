@@ -80,8 +80,8 @@ async function codeOf(op: NutritionOp): Promise<string> {
 /** The confirmed matches the specs share. */
 async function mapCommon(): Promise<void> {
 	await run({ op: 'map', key: 'arroz carolino', source: 'test-a', id: 'a-arroz' });
-	await run({ op: 'map', key: 'tomate pelado', source: 'test-a', id: 'a-tomate' });
 	await run({ op: 'map', key: 'tomate pelado', source: 'test-b', id: 'b-tomato' });
+	await run({ op: 'map', key: 'tomate pelado', source: 'test-a', id: 'a-tomate' });
 	await run({ op: 'map', key: 'cebola', source: 'test-b', id: 'b-onion' });
 	await run({ op: 'map', key: 'ovos', source: 'test-a', id: 'a-ovo' });
 	await run({ op: 'map', key: 'água a ferver', source: 'test-b', id: 'b-agua' });

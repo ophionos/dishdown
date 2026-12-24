@@ -414,7 +414,9 @@ Issue #44. Core: `packages/core/src/nutrition/`. Converter: `npm run nutrition:c
 - **Match resolution.** A key uses the first enabled source, in order, for which
   mapping.json has a food for that key and the table still has that food id. Nothing is
   matched without the user: the estimate proposes candidates by name, and the user
-  confirms one. The estimate is never written to a note; the edit form's normal save
+  confirms one. Confirming a food removes the key's foods of the enabled sources before
+  it, so the food chosen last is the one that counts (#225); foods of later sources and of
+  sources that are off stay. The estimate is never written to a note; the edit form's normal save
   writes the values the user takes.
 - **The plan totals read only saved values** (#133). Each day's line and the week's
   daily average add the per-serving `calories`, `protein`, `fat` and `carbs` from the
