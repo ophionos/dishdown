@@ -4,7 +4,7 @@
 	import { pantryItemText, type PantryGroup, type PantryItemView, type PantryLineRef } from '@dishdown/core';
 	import { ListRequestError, postOp } from '#lib/client/grocery-client.ts';
 	import { errorText } from '#lib/client/error-text.ts';
-	import { filterPantryGroups, moveTargets, setAmountOp } from '#lib/client/pantry-page.ts';
+	import { filterPantryGroups, lineKeys, moveTargets, sameLine, setAmountOp } from '#lib/client/pantry-page.ts';
 	import {
 		QUEUE_STORAGE_KEYS,
 		currentQueue,
@@ -58,10 +58,12 @@
 	let filter = $state('');
 
 	// Forms. Plain `$state`, reset by hand after a change the server took.
-	let addAmount = $state<string[]>([]);
-	let addName = $state<string[]>([]);
-	let editing = $state<{ index: number; amount: string } | null>(null);
-	let renaming = $state<{ index: number; name: string } | null>(null);
+	// Each belongs to a line or group of the note, not to a position: the note can change
+	// while a form is open (#223). The add fields are by group key.
+	let addAmount = $state<Record<string, string>>({});
+	let addName = $state<Record<string, string>>({});
+	let editing = $state<{ line: PantryLineRef; amount: string } | null>(null);
+	let renaming = $state<{ line: PantryLineRef; name: string } | null>(null);
 	let newGroup = $state('');
 
 	// The Markdown editor. `mdBase` is the SHA-256 from the moment the editor opened and
@@ -78,6 +80,10 @@
 	const visible = $derived(
 		filtering ? shown : shown.filter((g) => g.heading !== null || g.items.length > 0 || pantry.groups.length <= 1)
 	);
+
+	const groupKeys = $derived(lineKeys(pantry.groups.map((g) => g.heading?.text ?? '')));
+	const editingRow = $derived(sameLine(rows.flatMap((g) => g.items), editing?.line ?? null));
+	const renamingHeading = $derived(sameLine(pantry.groups.flatMap((g) => g.heading ?? []), renaming?.line ?? null));
 
 	function ref(line: PantryLineRef | null): PantryLineRef | null {
 		return line ? { index: line.index, text: line.text } : null;
@@ -202,22 +208,22 @@
 	// One request id per add, kept for its retries (#lib/request-id.ts).
 	const addKey = retryKey();
 
-	async function addItem(g: PantryGroup, gi: number, event: SubmitEvent): Promise<void> {
+	async function addItem(g: PantryGroup, key: string, event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		const name = (addName[gi] ?? '').trim();
+		const name = (addName[key] ?? '').trim();
 		if (!name) return;
 		const group = ref(g.heading);
-		const item = pantryItemText(addAmount[gi] ?? '', name);
+		const item = pantryItemText(addAmount[key] ?? '', name);
 		const requestId = addKey.idFor(JSON.stringify(['add', group, item]));
 		const ok = await run({ op: 'add', group, item, requestId }, addKey);
 		if (ok) {
-			addAmount[gi] = '';
-			addName[gi] = '';
+			addAmount[key] = '';
+			addName[key] = '';
 		}
 	}
 
 	function startEdit(item: PantryItemView): void {
-		editing = { index: item.index, amount: item.amount ?? '' };
+		editing = { line: { index: item.index, text: item.text }, amount: item.amount ?? '' };
 	}
 
 	async function saveAmount(item: PantryItemView, event: SubmitEvent): Promise<void> {
@@ -234,13 +240,25 @@
 	}
 
 	function startRename(g: PantryGroup): void {
-		if (g.heading) renaming = { index: g.heading.index, name: g.heading.title };
+		if (g.heading) renaming = { line: { index: g.heading.index, text: g.heading.text }, name: g.heading.title };
 	}
 
 	async function saveRename(g: PantryGroup, event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (!g.heading || !renaming || !renaming.name.trim()) return;
-		if (await run({ op: 'renameGroup', group: ref(g.heading)!, name: renaming.name.trim() })) renaming = null;
+		const name = renaming.name.trim();
+		const at = position(g);
+		const before = groupKeys[at] ?? '';
+		// The group gets a new key: keep what is typed in its add fields.
+		const heading = `${/^#+/.exec(g.heading.text)?.[0] ?? ''} ${name}`;
+		const after = lineKeys(pantry.groups.map((x, i) => (i === at ? heading : (x.heading?.text ?? ''))))[at] ?? '';
+		if (!(await run({ op: 'renameGroup', group: ref(g.heading)!, name }))) return;
+		renaming = null;
+		if (after === before) return;
+		addAmount[after] = addAmount[before] ?? '';
+		addName[after] = addName[before] ?? '';
+		delete addAmount[before];
+		delete addName[before];
 	}
 
 	async function addGroup(event: SubmitEvent): Promise<void> {
@@ -370,11 +388,13 @@
 			<input type="search" class="filter" aria-label={t().pantry.search} placeholder={t().pantry.search} bind:value={filter} />
 		{/if}
 
-		{#each visible as g, vi (vi)}
+		{#each visible as g (groupKeys[position(g)])}
 			{@const gi = position(g)}
+			{@const key = groupKeys[gi] ?? ''}
+			{@const itemKeys = lineKeys(g.items.map((i) => i.text))}
 			<section class="group" aria-label={titleOf(g)}>
 				<div class="group-head">
-					{#if g.heading && renaming && renaming.index === g.heading.index}
+					{#if g.heading && renaming && renamingHeading?.index === g.heading.index}
 						<form class="row" onsubmit={(e) => saveRename(g, e)}>
 							<input class="small" aria-label={t().pantry.groupName} bind:value={renaming.name} />
 							<button type="submit" class="btn small primary" disabled={busy}>{t().pantry.save}</button>
@@ -391,7 +411,7 @@
 				</div>
 
 				<ul class="items">
-					{#each g.items as item (item.index)}
+					{#each g.items as item, ii (itemKeys[ii])}
 						<li class="item" class:queued={item.pending !== undefined} class:removing={item.pending === 'remove'}>
 							{#if item.pending}
 								<span class="amount-text">{item.amount ?? ''}</span>
@@ -408,7 +428,7 @@
 										{item.pending === 'remove' ? t().pantry.keep : t().pantry.cancel}
 									</button>
 								</span>
-							{:else if editing && editing.index === item.index}
+							{:else if editing && editingRow?.index === item.index}
 								<form class="row" onsubmit={(e) => saveAmount(item, e)}>
 									<span class="name">{item.name}</span>
 									<input class="small amount" aria-label={t().pantry.amountOf(item.name)} placeholder={t().pantry.amountHint} bind:value={editing.amount} />
@@ -452,10 +472,10 @@
 				</ul>
 
 				{#if !filtering && can.change}
-					<form class="row add" onsubmit={(e) => addItem(g, gi, e)} aria-label={t().pantry.addTo(titleOf(g))}>
-						<input class="small amount" aria-label={t().pantry.amount} placeholder={t().pantry.amount} bind:value={addAmount[gi]} />
-						<input class="small grow" aria-label={t().pantry.name} placeholder={t().pantry.name} bind:value={addName[gi]} />
-						<button type="submit" class="btn small" disabled={busy || !(addName[gi] ?? '').trim()}>
+					<form class="row add" onsubmit={(e) => addItem(g, key, e)} aria-label={t().pantry.addTo(titleOf(g))}>
+						<input class="small amount" aria-label={t().pantry.amount} placeholder={t().pantry.amount} bind:value={addAmount[key]} />
+						<input class="small grow" aria-label={t().pantry.name} placeholder={t().pantry.name} bind:value={addName[key]} />
+						<button type="submit" class="btn small" disabled={busy || !(addName[key] ?? '').trim()}>
 							<Icon name="plus" />
 							{t().pantry.add}
 						</button>

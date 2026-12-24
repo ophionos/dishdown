@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PantryGroup, PantryItemView } from '@dishdown/core';
-import { filterPantryGroups, moveTargets, setAmountOp } from './pantry-page.ts';
+import { filterPantryGroups, lineKeys, moveTargets, sameLine, setAmountOp } from './pantry-page.ts';
 
 const item = (index: number, amount: string | null, name: string): PantryItemView => ({
 	index,
@@ -61,5 +61,38 @@ describe('moveTargets', () => {
 	it('leaves out the group the item is in', () => {
 		expect(moveTargets(groups, 1).map((g) => g.heading?.title ?? null)).toEqual([null, 'Armário']);
 		expect(moveTargets(groups, 0).map((g) => g.heading?.title ?? null)).toEqual(['Congelador', 'Armário']);
+	});
+});
+
+describe('sameLine (#223)', () => {
+	const arroz = { index: 1, text: '- *1 kg* arroz' };
+
+	it('follows a line that moved', () => {
+		const lines = [item(0, '1 kg', 'arroz'), item(1, null, 'massa')];
+		expect(sameLine(lines, arroz)).toBe(lines[0]);
+	});
+
+	it('takes the nearest of two equal lines', () => {
+		const lines = [item(0, null, 'sal'), item(2, '1 kg', 'arroz'), item(9, '1 kg', 'arroz')];
+		expect(sameLine(lines, arroz)).toBe(lines[1]);
+		expect(sameLine(lines, { ...arroz, index: 8 })).toBe(lines[2]);
+	});
+
+	it('is null when the line is gone, or changed, or nothing is open', () => {
+		expect(sameLine([item(1, '2 kg', 'arroz')], arroz)).toBeNull();
+		expect(sameLine([], arroz)).toBeNull();
+		expect(sameLine([item(1, '1 kg', 'arroz')], null)).toBeNull();
+	});
+
+	it('leaves out a line that is not in the note yet', () => {
+		expect(sameLine([{ ...item(-1, '1 kg', 'arroz'), pending: 'add' }], arroz)).toBeNull();
+	});
+});
+
+describe('lineKeys (#223)', () => {
+	it('gives a line the same key when lines before it come or go', () => {
+		const before = lineKeys(['## A', '## B', '## B']);
+		expect(new Set(before).size).toBe(3);
+		expect(lineKeys(['## Novo', '## A', '## B', '## B']).slice(1)).toEqual(before);
 	});
 });
