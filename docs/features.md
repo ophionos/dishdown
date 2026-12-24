@@ -132,7 +132,7 @@ The README has the short list. This page describes each part as it works today.
 - From pasted text, with English or Portuguese section words.
 - The form shows the result to check before the note is created. The image is saved
   into `images/`. Import reads only public addresses (no local network), with limits of
-  5 MB and 15 s.
+  5 MB and 15 s. A page or text that takes over 10 s to read is refused as too complex.
 - From files: `/import` (linked from New recipe) reads schema.org JSON files and Mealie
   recipe exports (`.json`, or a `.zip` with its image) in the browser. It shows how many
   recipes it found, then creates them one by one in a folder you choose. A taken name is

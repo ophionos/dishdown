@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { BAD_REQUEST, errorProps } from '#lib/error-codes.ts';
 import { readJson } from '#lib/server/read-json.ts';
 import { getApp } from '#lib/server/app-state.ts';
-import { ImportError } from '#lib/server/import/import-service.ts';
+import { ImportError } from '#lib/server/import/import-read.ts';
 import { parseImportRequest, type ImportResponse } from '#lib/import-types.ts';
 import type { RequestHandler } from './$types';
 
@@ -26,7 +26,7 @@ export const POST: RequestHandler = async ({ request }) => {
 					? await importer.withAi({ kind: 'photo', image: req.image })
 					: req.ai
 						? await importer.withAi({ kind: 'text', text: req.text, title: req.title })
-						: importer.fromText(req.text, req.title);
+						: await importer.fromText(req.text, req.title);
 		return json(result, { headers: { 'cache-control': 'no-store' } });
 	} catch (e) {
 		if (e instanceof ImportError) error(e.status, e.message, errorProps(e));

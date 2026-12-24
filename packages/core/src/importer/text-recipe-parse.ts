@@ -5,11 +5,11 @@
  */
 import type { ExtractedRecipe, ImportedGroup } from "./recipe-extract-types";
 import { decodeHtmlEntities } from "./html-entity-decode";
+import { stripTags } from "./strip-tags";
 import { createSectionMatcher, buildLabelAlternation, buildLabelPattern } from "./text-recipe-detect";
 import { BASE_IMPORT_LABELS, type ResolvedImportLabels } from "./import-labels";
 import { stripAccents } from "../parser/phrase-normalise";
 
-const HTML_TAG_RE = /<[^>]+>/g;
 const EXCESS_BLANK_RE = /\n{3,}/g;
 const MD_HEADING_RE = /^#{1,6}\s+(.+)/;
 const LIST_ITEM_RE = /^(?:[-*+•]|\d+\.|[¼-¾⅐-⅞])\s/;
@@ -48,8 +48,7 @@ function extractLooseNumber(text: string, words: readonly string[]): number | nu
 // --- Text cleaning ---
 
 function cleanText(raw: string): string {
-	return raw
-		.replace(HTML_TAG_RE, "")
+	return stripTags(raw, "")
 		.replace(/\r\n/g, "\n")
 		.replace(/\r/g, "\n")
 		.replace(EXCESS_BLANK_RE, "\n\n");

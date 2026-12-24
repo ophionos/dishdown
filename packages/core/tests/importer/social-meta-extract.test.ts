@@ -33,6 +33,11 @@ describe("extractSocialMeta", () => {
 		expect(extractSocialMeta(html)).toEqual({ title: "Mom's Pasta", description: "Salt & Pepper" });
 	});
 
+	it("reads other attributes, line ends, and a quote or > inside the content", () => {
+		const html = `<meta data-rh="true"\r\n  property='og:title'\r\n  content='A "good" soup' />\n<META NAME=description CONTENT="Salt > pepper, the cook's way">`;
+		expect(extractSocialMeta(html)).toEqual({ title: 'A "good" soup', description: "Salt > pepper, the cook's way" });
+	});
+
 	it("returns empty strings when nothing is found", () => {
 		expect(extractSocialMeta("<html></html>")).toEqual({ title: "", description: "" });
 	});

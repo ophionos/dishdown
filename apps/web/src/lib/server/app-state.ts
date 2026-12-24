@@ -35,7 +35,8 @@ import { PANTRY_FILE, PantryStore, watchPantry, type PantryWatchHandle } from '.
 import { AISLES_FILE, AisleStore } from './aisle-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { RecipeRelinker } from './recipe-relink.ts';
-import { importFromText, importFromUrl, ImportError, saveImportedImage, type Fetcher, type ImportResult } from './import/import-service.ts';
+import { importFromText, importFromUrl, saveImportedImage, type Fetcher } from './import/import-service.ts';
+import { ImportError, type ImportResult } from './import/import-read.ts';
 import { importWithAi, type AiFetch, type AiInput } from './import/ai-import.ts';
 import { fetchPublic } from './import/safe-fetch.ts';
 import { Authenticator, parseAuthConfig } from './auth.ts';
@@ -80,7 +81,7 @@ export interface AppState {
 	/** Recipe import into the New recipe form (no write). */
 	importer: {
 		fromUrl(url: string): Promise<ImportResult>;
-		fromText(text: string, title: string): ImportResult;
+		fromText(text: string, title: string): Promise<ImportResult>;
 		/** True when DISHDOWN_AI_URL is set (#43). The only AI setting that page data may carry. */
 		aiAvailable: boolean;
 		/** Reads a photo or a text with the configured AI endpoint; `aiOff` (404) when none is set. */

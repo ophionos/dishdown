@@ -653,6 +653,10 @@ safe. The list's own kinds are in "Efficiency and offline".
 - **The import fetch is guarded:** `http` and `https` only, no loopback, private or
   link-local address (also after a redirect, and no 6to4 or NAT64 address that can embed
   one), 15 s and 5 MB.
+- **A page or a pasted text is read in a process of its own** with a limit of 10 s and
+  256 MB of heap, one at a time. A worker thread's memory limit did not hold when measured. Reading is synchronous, and a hostile page of a few hundred KB can hold
+  `cheerio` for minutes: on the main thread that stopped the server for everyone. The
+  limit is what protects the server, not a list of known bad pages.
 - **Dishdown does not write the plugin's `## Cook History` body section.** When a note
   has frontmatter history, the page hides that section. The file keeps it.
 

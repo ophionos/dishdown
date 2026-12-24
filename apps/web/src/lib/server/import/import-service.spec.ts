@@ -8,7 +8,8 @@ import { parseCreateRequest, type CreateRequest } from '#lib/recipe-edit-types.t
 import { startApp, type AppState } from '../app-state.ts';
 import { recipePageView } from '../recipe-view.ts';
 import { capturingLogger, EXAMPLES_DATA_DIR } from '../test-helpers.ts';
-import { importFromText, importFromUrl, ImportError, saveImportedImage, type Fetcher } from './import-service.ts';
+import { ImportError } from './import-read.ts';
+import { importFromText, importFromUrl, saveImportedImage, type Fetcher } from './import-service.ts';
 import { FetchError, type FetchResult } from './safe-fetch.ts';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -82,7 +83,7 @@ describe('importFromUrl', () => {
 		};
 		const status = await importError(importFromUrl('https://a.pt/x', 'pt-PT', fetchFailed));
 		expect([status.status, status.code, status.params]).toEqual([422, 'fetchStatus', { status: 404 }]);
-		expect(() => importFromText('  ', '', 'pt-PT')).toThrow(expect.objectContaining({ code: 'importTextMissing' }));
+		expect((await importError(importFromText('  ', '', 'pt-PT'))).code).toBe('importTextMissing');
 	});
 
 	it('reads a page without recipe data as text, with a warning and the share image', async () => {
@@ -147,16 +148,16 @@ describe('importFromUrl', () => {
 });
 
 describe('importFromText', () => {
-	it('reads Portuguese section headings and the given title', () => {
-		const { recipe, warning } = importFromText('Ingredientes\n200 g de farinha\nPreparação\nMisture tudo.', 'Bolo', 'pt-PT');
+	it('reads Portuguese section headings and the given title', async () => {
+		const { recipe, warning } = await importFromText('Ingredientes\n200 g de farinha\nPreparação\nMisture tudo.', 'Bolo', 'pt-PT');
 		expect(recipe.title).toBe('Bolo');
 		expect(recipe.ingredientGroups[0]!.items).toEqual(['200 g de farinha']);
 		expect(recipe.instructionGroups[0]!.items).toEqual(['Misture tudo.']);
 		expect(warning).toBeNull();
 	});
 
-	it('refuses empty text', () => {
-		expect(() => importFromText('  ', '', 'pt-PT')).toThrow('Paste the recipe text first.');
+	it('refuses empty text', async () => {
+		await expect(importFromText('  ', '', 'pt-PT')).rejects.toThrow('Paste the recipe text first.');
 	});
 });
 
@@ -175,7 +176,7 @@ describe('parseImportRequest', () => {
 		expect(parseImportRequest({ kind: 'text', text: 'x', ai: 'yes' })).toBe('The AI choice is not valid.');
 	});
 
-	it('checks the data URI of a photo (#43)', () => {
+	it('checks the data URI of a photo (#43)', async () => {
 		const png = `data:image/png;base64,${Buffer.from('a photo').toString('base64')}`;
 		expect(parseImportRequest({ kind: 'photo', image: png })).toEqual({ kind: 'photo', image: png });
 		const jpeg = `data:image/jpeg;base64,${Buffer.alloc(MAX_AI_IMAGE_BYTES, 1).toString('base64')}`;

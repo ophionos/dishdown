@@ -75,6 +75,7 @@ export const ERROR_CODES = [
 	'importNotWebPage',
 	'importNoMeta',
 	'importNoRecipe',
+	'importTooComplex',
 	'fetchNotUrl',
 	'fetchHttpOnly',
 	'fetchNotPublic',

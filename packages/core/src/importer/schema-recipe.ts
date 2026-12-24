@@ -9,6 +9,7 @@
 import type { ExtractedRecipe, ImportedGroup } from "./recipe-extract-types";
 import { parseImportDuration } from "./parse-import-duration";
 import { parseNutrient } from "./nutrient-parse";
+import { stripTags } from "./strip-tags";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -75,7 +76,7 @@ export function cleanSchemaText(value: unknown): string {
 	if (typeof value === "number" && Number.isFinite(value)) return String(value);
 	if (typeof value !== "string") return "";
 	// Entities first: some sites encode their tags ("&lt;p&gt;").
-	return decodeEntities(decodeEntities(value).replace(/<[^>]*>/g, " "))
+	return decodeEntities(stripTags(decodeEntities(value), " "))
 		.replace(/\s+/g, " ")
 		.trim();
 }

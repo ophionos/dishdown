@@ -2,7 +2,8 @@
  * Dishdown (#226): commas in the numbers of nutrition values, from a note
  * (`protein: 12,5` is text in YAML) or an imported page ("1,200 kcal").
  */
-const NUMBER_WITH_MARKS_RE = /\d+(?:[.,]\d+)+/g;
+// The lookbehind: a long run of digits is tried once, not again from each digit.
+const NUMBER_WITH_MARKS_RE = /(?<!\d)\d+(?:[.,]\d+)+/g;
 const THOUSANDS_RE = /^[1-9]\d{0,2}(?:,\d{3})+$/;
 const GRAMS_AFTER_RE = /^\s*g\b/i;
 
