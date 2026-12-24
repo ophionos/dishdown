@@ -103,10 +103,14 @@
 	async function remove(): Promise<void> {
 		if (await run({ op: 'removeEntry', id: e.id })) onedit(null);
 	}
+
+	// A derived, not `can.change` in the template: that reads `page.data`, so each load remade
+	// the attachment, and its cleanup ended the drag (#239).
+	const canDrag = $derived(can.change);
 </script>
 
-<!-- Getters, so a new entry object or busy value does not remake the attachment mid-drag. -->
-<li class={['entry', { leftovers: e.leftoversOf !== null }]} {@attach can.change ? drag(() => e, () => busy) : undefined}>
+<!-- Getters and canDrag, so a new entry object, busy value or page load does not remake the attachment mid-drag. -->
+<li class={['entry', { leftovers: e.leftoversOf !== null }]} {@attach canDrag ? drag(() => e, () => busy) : undefined}>
 	<div class="entry-main">
 		<span class="entry-title" lang={locale}>
 			{#if href}<a {href}>{entryTitle(e)}</a>{:else}{entryTitle(e)}{/if}
