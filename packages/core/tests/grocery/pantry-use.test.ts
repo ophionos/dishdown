@@ -63,6 +63,16 @@ describe("planPantryUse", () => {
 		]);
 	});
 
+	it("passes no rounding remainder to the next line when a line holds enough (#222)", () => {
+		const lb = plan("- 2 lb farinha\n- 1000 g farinha\n", [line("farinha", 250, "g")]);
+		expect(lb.map((r) => [r.line.index, r.take, r.left])).toEqual([[0, 0.551, 1.449]]);
+		const kg = plan("- 2 kg farinha\r\n- 1000 g farinha\r\n", [line("farinha", 333.333, "g")]);
+		expect(kg.map((r) => [r.line.index, r.take, r.left])).toEqual([[0, 0.333, 1.667]]);
+		// The whole line, up to rounding.
+		const whole = plan("- 0,551 lb farinha\n- 1000 g farinha\n", [line("farinha", 250, "g")]);
+		expect(whole.map((r) => [r.line.index, r.take, r.left])).toEqual([[0, 0.551, 0]]);
+	});
+
 	it("does not take more than a line holds", () => {
 		const rows = plan(NOTE, [line("arroz", 1.5, "kg")]);
 		expect(rows.map((r) => [r.take, r.left])).toEqual([[1, 0]]);
