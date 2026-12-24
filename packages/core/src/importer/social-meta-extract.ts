@@ -10,21 +10,40 @@ export interface SocialMeta {
 	description: string;
 }
 
-// Matches <meta> tags with either attribute order (property/content or content/property)
-const OG_TAG_RE =
-	/<meta\s+(?:[^>]*?\s)?(?:property|name)=["']([^"']+)["'][^>]*?\s+content=["']([^"']*?)["'][^>]*?>|<meta\s+(?:[^>]*?\s)?content=["']([^"']*?)["'][^>]*?\s+(?:property|name)=["']([^"']+)["'][^>]*?>/gi;
+// Dishdown: one tag at a time, and one attribute after the other. One pattern for the
+// whole tag took minutes on a page of a few KB with unclosed tags. The limits are far
+// over a real page: a head has some tens of <meta> tags.
+const META_START_RE = /<meta(?=\s)/gi;
+const ATTRIBUTE_RE = /[\s/]*([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/y;
+const MAX_META_TAGS = 1000;
+const MAX_META_LENGTH = 20_000;
 
-const TITLE_TAG_RE = /<title[^>]*>([^<]*)<\/title>/i;
-const YOUTUBE_SUFFIX_RE = /\s*-\s*YouTube\s*$/i;
+const TITLE_TAG_RE = /<title[^<>]*>([^<]*)<\/title>/i;
+const YOUTUBE_SUFFIX_RE = /(?<!\s)\s*-\s*YouTube\s*$/i;
+
+/** The key (property or name, the first of them) and the content of one tag's attributes. */
+function readMetaTag(attributes: string): { key: string; content: string } | null {
+	let key: string | null = null;
+	let content: string | null = null;
+	ATTRIBUTE_RE.lastIndex = 0;
+	let m: RegExpExecArray | null;
+	while ((m = ATTRIBUTE_RE.exec(attributes)) !== null) {
+		const name = m[1]!.toLowerCase();
+		const value = m[2] ?? m[3] ?? m[4] ?? "";
+		if (name === "property" || name === "name") key ??= value;
+		else if (name === "content") content ??= value;
+	}
+	return key && content !== null ? { key: key.toLowerCase(), content } : null;
+}
 
 function extractMeta(html: string): Map<string, string> {
 	const map = new Map<string, string>();
-	let m: RegExpExecArray | null;
-	OG_TAG_RE.lastIndex = 0;
-	while ((m = OG_TAG_RE.exec(html)) !== null) {
-		const key = (m[1] ?? m[4] ?? "").toLowerCase();
-		const value = m[2] ?? m[3] ?? "";
-		if (key && !map.has(key)) map.set(key, value);
+	let count = 0;
+	for (const m of html.matchAll(META_START_RE)) {
+		if (++count > MAX_META_TAGS) break;
+		const start = m.index + m[0].length;
+		const tag = readMetaTag(html.slice(start, start + MAX_META_LENGTH));
+		if (tag && !map.has(tag.key)) map.set(tag.key, tag.content);
 	}
 	return map;
 }

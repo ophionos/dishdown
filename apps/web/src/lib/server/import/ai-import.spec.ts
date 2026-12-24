@@ -7,7 +7,7 @@ import type { AiConfig } from '../config.ts';
 import { startApp } from '../app-state.ts';
 import { capturingLogger } from '../test-helpers.ts';
 import { AI_MAX_TOKENS, importWithAi, type AiFetch } from './ai-import.ts';
-import { ImportError } from './import-service.ts';
+import { ImportError } from './import-read.ts';
 
 const KEY = 'sk-test-0123456789';
 const AI: AiConfig = { url: 'http://192.168.1.20:1234/v1', model: 'google/gemma-4-12b-qat', key: null };

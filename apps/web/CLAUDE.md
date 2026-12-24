@@ -202,6 +202,12 @@ TypeScript 7. The rules this code must keep are in `docs/architecture.md`.
 - `html-recipe.ts` reads JSON-LD, then microdata, with `cheerio/slim`. `site-rules.ts`: one
   rule per host or subdomain, never a substring. Only pescanova runs before the schema.org
   reader; all run before the text fallback.
+- `import-read.ts` reads a fetched page or a pasted text. Never call it, or `cheerio`, on
+  the server's main thread: `runImport` (`import-runner.ts`) runs it in a child process with a
+  time and a memory limit (`importTooComplex`). It must not use the file system, the network, the
+  environment or the app state.
+- The program of that process is text (`virtual:dishdown-import-child`, `importChild()` in
+  `vite.config.ts`), so dev, the specs and the build start it the same way.
 - Specs cannot import from loopback, by design. `startApp({ fetcher })` and the `isBlocked`
   option of `fetchPublic` replace the network.
 - Import and a create with an image use a 45 s client time limit: the server's fetch alone

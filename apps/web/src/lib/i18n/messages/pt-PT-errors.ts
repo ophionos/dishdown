@@ -68,6 +68,7 @@ const area: typeof en = {
 		importInstagram: 'Não é possível ler páginas do Instagram. Copie a legenda e use "Ler texto".',
 		importNotWebPage: 'Esse endereço não é uma página web.',
 		importNoMeta: 'A página não tem título nem descrição para ler.',
+		importTooComplex: 'Esta página ou texto é demasiado complexo para ler. Copie só o texto da receita e use "Ler texto".',
 		importNoRecipe: 'O Dishdown não encontrou uma receita nesta página. Copie o texto da receita e use "Ler texto".',
 		fetchNotUrl: 'Isso não é um endereço web.',
 		fetchHttpOnly: 'A importação só lê endereços http e https.',

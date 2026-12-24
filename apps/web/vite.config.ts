@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
+import { build, type Rolldown } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -40,6 +41,35 @@ function shippedNutrition(): Plugin {
 	};
 }
 
+/**
+ * The program of the import process (`src/lib/server/import/import-child.ts`) as
+ * text: one CommonJS file with core and cheerio in it, which `import-runner.ts`
+ * gives to Node on stdin. Text works the same in dev, in the specs and in the
+ * build, with no extra file to find at run time.
+ */
+function importChild(): Plugin {
+	const id = 'virtual:dishdown-import-child';
+	const entry = join(import.meta.dirname, 'src/lib/server/import/import-child.ts');
+	return {
+		name: 'dishdown-import-child',
+		resolveId: (source) => (source === id ? `\0${id}` : null),
+		async load(loaded) {
+			if (loaded !== `\0${id}`) return null;
+			const out = (await build({
+				configFile: false,
+				root: import.meta.dirname,
+				logLevel: 'warn',
+				ssr: { noExternal: true },
+				build: { ssr: entry, write: false, copyPublicDir: false, rolldownOptions: { output: { format: 'cjs', codeSplitting: false } } }
+			})) as Rolldown.RolldownOutput;
+			const chunk = out.output[0];
+			// In dev, a change in any of its modules makes the program again.
+			for (const file of chunk.moduleIds) if (!file.startsWith('\0')) this.addWatchFile(file);
+			return `export default ${JSON.stringify(chunk.code)};`;
+		}
+	};
+}
+
 // SvelteKit 3 takes its config as options of the sveltekit() plugin and no longer
 // supports svelte.config.js. Do not create one.
 export default defineConfig({
@@ -50,6 +80,7 @@ export default defineConfig({
 	},
 	plugins: [
 		shippedNutrition(),
+		importChild(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.

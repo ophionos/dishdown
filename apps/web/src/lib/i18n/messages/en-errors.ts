@@ -69,6 +69,7 @@ const area = {
 		importInstagram: 'Instagram pages cannot be read. Copy the caption and use "Read text".',
 		importNotWebPage: 'That address is not a web page.',
 		importNoMeta: 'The page has no title or description to read.',
+		importTooComplex: 'This page or text is too complex to read. Copy only the recipe text and use "Read text".',
 		importNoRecipe: 'Dishdown could not find a recipe on this page. Copy the recipe text and use "Read text".',
 		fetchNotUrl: 'That is not a web address.',
 		fetchHttpOnly: 'Import reads only http and https addresses.',

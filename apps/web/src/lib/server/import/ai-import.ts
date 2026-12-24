@@ -18,7 +18,7 @@
  */
 import type { ExtractedRecipe, ImportedGroup } from '@dishdown/core';
 import type { AiConfig } from '../config.ts';
-import { fitExtracted, ImportError, MAX_IMPORT_TEXT, type ImportResult } from './import-service.ts';
+import { fitExtracted, ImportError, MAX_IMPORT_TEXT, type ImportResult } from './import-read.ts';
 
 /** A vision model on a CPU is slow. The page waits a little longer (150 s). */
 export const AI_TIMEOUT_MS = 120_000;
