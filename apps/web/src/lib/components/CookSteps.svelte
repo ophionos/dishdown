@@ -21,6 +21,7 @@
 	import { durationSpansToButtons } from '#lib/client/duration-buttons.ts';
 	import { readCookStep, writeCookStep } from '#lib/client/session-store.ts';
 	import { ingredientsForStep, stepText } from '#lib/client/step-ingredients.ts';
+	import { timerStore } from '#lib/client/timers.svelte.ts';
 	import { t, currentLanguage } from '#lib/i18n/use.svelte.ts';
 
 	/**
@@ -62,6 +63,25 @@
 		if (loaded) writeCookStep(slug, next);
 	}
 
+	let area: HTMLElement | undefined = $state();
+	let bar: HTMLElement | undefined = $state();
+
+	// Shows the step when this view opens and when a timer starts (#248): on a phone the
+	// step bar, moved up by the timer tray, can cover it. A step in full view does not move.
+	$effect(() => {
+		void timerStore.lastStarted;
+		// Two frames: the tray appears in the first, and sets --tray-space from its height after it.
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => {
+				if (!area || !bar) return;
+				const { top, bottom } = area.getBoundingClientRect();
+				// The bar is sticky on a phone. On a wide screen it can be below the window's edge.
+				if (top < 0 || bottom > Math.min(bar.getBoundingClientRect().top, window.innerHeight)) area.scrollIntoView({ block: 'start' });
+			});
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
 	function typing(target: EventTarget | null): boolean {
 		if (!(target instanceof HTMLElement)) return false;
 		return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
@@ -98,7 +118,7 @@
 
 {#if step}
 	<div class="cook-steps" lang={currentLanguage()}>
-		<div class="step-area" role="group" aria-label={t().recipe.stepByStep} onpointerdown={onPointerDown} onpointerup={onPointerUp} onpointercancel={() => (start = null)}>
+		<div class="step-area" bind:this={area} role="group" aria-label={t().recipe.stepByStep} onpointerdown={onPointerDown} onpointerup={onPointerUp} onpointercancel={() => (start = null)}>
 			<div class="step-head" aria-live="polite" aria-atomic="true">
 				<h2 class="step-title">{t().recipe.stepOf(step.number, steps.length)}</h2>
 				{#if step.heading}<p class="step-group" lang={locale}>{step.heading}</p>{/if}
@@ -124,7 +144,7 @@
 			{/if}
 		</div>
 
-		<div class="step-bar">
+		<div class="step-bar" bind:this={bar}>
 			<button type="button" class="btn" disabled={current === 0} onclick={() => go(-1)}>{t().recipe.previousStep}</button>
 			<button type="button" class="btn" disabled={current >= steps.length - 1} onclick={() => go(1)}>{t().recipe.nextStep}</button>
 		</div>
@@ -141,6 +161,7 @@
 	/* pan-y keeps vertical scrolling; the pointer handlers only read horizontal moves. */
 	.step-area {
 		touch-action: pan-y;
+		scroll-margin-top: 0.75rem;
 		min-height: 40vh;
 		padding: 1.25rem;
 		border: 1px solid var(--border);
