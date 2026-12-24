@@ -41,7 +41,8 @@
 
 	// The last POST's answer, kept with the load data it was made on. The data has no
 	// revision, so a new load (a different object) replaces the answer.
-	let posted = $state<{ on: PantryPageData; value: PantryPageData } | null>(null);
+	// `$state.raw`: a deep `$state` makes `on` a proxy, which never equals the load data (#233).
+	let posted = $state.raw<{ on: PantryPageData; value: PantryPageData } | null>(null);
 	const pantry = $derived(posted && posted.on === data.pantry ? posted.value : data.pantry);
 	// Added and removed lines that are not on the server yet (#136) load after mount
 	// (hydration); the page shows the server's lines with them on top.
