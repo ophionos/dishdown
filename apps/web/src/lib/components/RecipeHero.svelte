@@ -53,7 +53,7 @@
 	const externalImage = $derived(recipe.image !== null && /^https?:\/\//i.test(recipe.image));
 </script>
 
-<header class="hero" class:has-image={!!recipe.image}>
+<header class={['hero', { 'has-image': !!recipe.image }]}>
 	{#if recipe.image}
 		<figure class="hero-image">
 			<img

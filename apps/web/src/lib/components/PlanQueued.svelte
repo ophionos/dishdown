@@ -75,7 +75,7 @@
 	<p class="help">{t().plan.notSentYetHelp}</p>
 	<ul>
 		{#each ops as p (p.id)}
-			{@const text = describe(p)}
+			{const text = $derived(describe(p))}
 			<li>
 				<span class="text">
 					<span class="name">{text}</span>

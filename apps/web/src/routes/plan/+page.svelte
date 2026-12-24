@@ -468,7 +468,7 @@
 {/snippet}
 
 {#snippet addForm(date: string | null, mealTypeId: number | null)}
-	{@const key = slotKey(date, mealTypeId)}
+	{const key = $derived(slotKey(date, mealTypeId))}
 	{#if addSlot === key}
 		<PlanAddForm
 			{date}
@@ -509,7 +509,7 @@
 
 <svelte:window onkeydown={pageKeydown} />
 
-<div class="page" class:copying={copied !== null}>
+<div class={['page', { copying: copied !== null }]}>
 	<header class="head">
 		<div>
 			<h1>{t().plan.pageTitle}</h1>
@@ -892,20 +892,20 @@
 	}
 
 	/* Drag and drop of meals (#134). lib/client/plan-drag-dom.ts sets these
-	   classes; global, because the rows are in other components and the
+	   attributes; global, because the rows are in other components and the
 	   floating title is on <body>. */
-	:global(.plan-drag-pending) {
+	:global([data-plan-drag-pending]) {
 		-webkit-user-select: none;
 		user-select: none;
 		-webkit-touch-callout: none;
 	}
 
-	:global(.plan-drag-source) {
+	:global([data-plan-drag-source]) {
 		opacity: 0.4;
 	}
 
 	/* A dashed outline, not only a colour: the eInk theme has no colours. */
-	:global(.plan-drop-target) {
+	:global([data-plan-drop-target]) {
 		outline: 2px dashed var(--accent);
 		outline-offset: -4px;
 	}

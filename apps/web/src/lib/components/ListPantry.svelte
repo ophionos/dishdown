@@ -34,7 +34,7 @@
 <details class="group pantry">
 	<summary>{t().list.inPantryGroup(items.length)}</summary>
 	{#if ask}
-		{@const current = ask}
+		{const current = $derived(ask)}
 		<div class="pantry-ask" role="group" aria-labelledby="pantry-ask-title">
 			<p id="pantry-ask-title">{t().list.pantryWhich(capitalizeFirst(current.name))}</p>
 			<ul>
@@ -51,10 +51,10 @@
 	{/if}
 	<ul>
 		{#each items as item (item.key)}
-			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale, {
+			{const amount = $derived(formatGroceryAmount(item.quantity, item.unit, locale, {
 				system: currentUnits(),
 				density: densities[item.key] ?? null
-			})}
+			}))}
 			<li class="pantry-row">
 				<span class="text">
 					<span class="name" lang={locale}>{capitalizeFirst(item.name)}</span>

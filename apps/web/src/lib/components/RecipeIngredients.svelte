@@ -70,12 +70,12 @@
 		{#if group.lines.length > 0}
 			<ul class="ingredient-list">
 				{#each group.lines as line, li (li)}
-					{@const id = `${gi}-${li}`}
-					{@const parts = scaledLineParts(line.parsed, effective, line.joiner, recipe.locale, {
+					{const id = $derived(`${gi}-${li}`)}
+					{const parts = $derived(scaledLineParts(line.parsed, effective, line.joiner, recipe.locale, {
 						system: currentUnits(),
 						density: line.parsed ? (densities[line.parsed.name] ?? null) : null
-					})}
-					<li class:checked={checked[id]}>
+					}))}
+					<li class={{ checked: checked[id] }}>
 						<label>
 							<input
 								type="checkbox"

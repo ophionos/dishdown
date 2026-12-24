@@ -182,7 +182,7 @@
 	const scalable = $derived(recipe.ingredientGroups.some((g) => g.lines.some((l) => l.parsed?.quantity != null)));
 </script>
 
-<article class="recipe" class:cook-mode={cookMode} lang={recipe.locale} {@attach timerButtons}>
+<article class={['recipe', { 'cook-mode': cookMode }]} lang={recipe.locale} {@attach timerButtons}>
 	{#if !shared}
 		<div class="top-links">
 			<a class="back" href="/"><Icon name="back" /> {t().recipe.allRecipes}</a>
@@ -227,7 +227,7 @@
 	{/if}
 
 	{#if showJumpBar}
-		<nav class="jump" class:steps-hidden={showSteps} aria-label={t().recipe.sections} lang={currentLanguage()}>
+		<nav class={['jump', { 'steps-hidden': showSteps }]} aria-label={t().recipe.sections} lang={currentLanguage()}>
 			<a href="#ingredients">{t().recipe.ingredients}</a>
 			<a href="#method">{t().recipe.method}</a>
 			{#if notesHeading}<a href="#notes" lang={noteHeadingFromNote ? recipe.locale : currentLanguage()}>{notesHeading}</a>{/if}
@@ -235,7 +235,7 @@
 		</nav>
 	{/if}
 
-	<div class="layout" class:steps-hidden={showSteps} class:single={!hasIngredients || !hasMethod}>
+	<div class={['layout', { 'steps-hidden': showSteps, single: !hasIngredients || !hasMethod }]}>
 		{#if hasIngredients}
 			<RecipeIngredients {recipe} {scale} {effective} {onList} {shared} {densities} />
 		{/if}

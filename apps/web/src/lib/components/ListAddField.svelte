@@ -118,7 +118,7 @@
 						id={`new-item-opt-${i}`}
 						role="option"
 						aria-selected={i === suggestActive}
-						class:active={i === suggestActive}
+						class={{ active: i === suggestActive }}
 						onmousedown={(event) => {
 							event.preventDefault();
 							pickSuggestion(name);

@@ -3,9 +3,11 @@
  * title, the classes on the source row and the drop target, auto-scroll and
  * the click that follows a drop. The rules are in `plan-drag.ts`.
  *
- * Classes (styled by the plan page): `plan-drag-pending` on a pressed row,
- * `plan-drag-source` on the dragged row, `plan-drop-target` on the slot or
- * queue under the pointer, `plan-drag-ghost` on the floating title.
+ * Attributes (styled by the plan page): `data-plan-drag-pending` on a pressed
+ * row, `data-plan-drag-source` on the dragged row, `data-plan-drop-target` on
+ * the slot or queue under the pointer. Not classes: Svelte rewrites the whole
+ * `class` of its elements when a value in it changes. The floating title, made
+ * here, has the class `plan-drag-ghost`.
  */
 import type { Attachment } from 'svelte/attachments';
 import type { PlanEntryView } from '#lib/plan-types.ts';
@@ -61,15 +63,15 @@ export function createPlanDrag(ondrop: (op: MoveEntryOp) => void): PlanDragAttac
 
 	function setZone(next: Element | null): void {
 		if (next === zone) return;
-		zone?.classList.remove('plan-drop-target');
-		next?.classList.add('plan-drop-target');
+		zone?.removeAttribute('data-plan-drop-target');
+		next?.setAttribute('data-plan-drop-target', '');
 		zone = next;
 	}
 
 	function begin(): void {
 		if (state.phase !== 'dragging' || source === null) return;
 		clearTimeout(timer);
-		source.classList.add('plan-drag-source');
+		source.setAttribute('data-plan-drag-source', '');
 		try {
 			source.setPointerCapture(state.pointerId);
 		} catch {
@@ -101,7 +103,8 @@ export function createPlanDrag(ondrop: (op: MoveEntryOp) => void): PlanDragAttac
 		setZone(null);
 		ghost?.remove();
 		ghost = null;
-		source?.classList.remove('plan-drag-pending', 'plan-drag-source');
+		source?.removeAttribute('data-plan-drag-pending');
+		source?.removeAttribute('data-plan-drag-source');
 		source = null;
 		unlisten();
 		if (dropped) swallowClick();
@@ -185,7 +188,7 @@ export function createPlanDrag(ondrop: (op: MoveEntryOp) => void): PlanDragAttac
 			if (pressed.phase !== 'pending') return;
 			source = node;
 			title = entryTitle(entry);
-			node.classList.add('plan-drag-pending');
+			node.setAttribute('data-plan-drag-pending', '');
 			listen();
 			if (pressed.touch) {
 				const { pointerId, startX, startY } = pressed;

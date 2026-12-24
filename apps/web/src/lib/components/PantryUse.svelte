@@ -122,9 +122,9 @@
 		{#if plan}
 			<ul>
 				{#each plan.rows as row, i (i)}
-					{@const matches = row.take !== null}
+					{const matches = $derived(row.take !== null)}
 					<li>
-						<label class:disabled={!matches}>
+						<label class={{ disabled: !matches }}>
 							<input type="checkbox" bind:checked={checked[i]} disabled={!matches} />
 							<span class="name" lang={plan.locale}>{capitalizeFirst(row.name)}</span>
 							<span class="amount" lang={plan.locale}>{amountChange(row, plan.locale, t().pantryUse.removed)}</span>

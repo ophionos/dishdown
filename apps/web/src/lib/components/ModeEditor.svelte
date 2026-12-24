@@ -102,7 +102,7 @@
 	<fieldset>
 		<legend>{t().modes.filters} <span class="hint">{t().modes.filtersHint}</span></legend>
 		{#each filters as f, i (i)}
-			{@const type = fieldType(f.field, fields)}
+			{const type = $derived(fieldType(f.field, fields))}
 			<div class="line">
 				<select aria-label={t().modes.field} value={f.field} onchange={(e) => setField(i, e.currentTarget.value)}>
 					<option value="" disabled>{t().modes.chooseField}</option>

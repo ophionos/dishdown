@@ -106,7 +106,7 @@
 </script>
 
 <!-- Getters, so a new entry object or busy value does not remake the attachment mid-drag. -->
-<li class="entry" class:leftovers={e.leftoversOf !== null} {@attach can.change ? drag(() => e, () => busy) : undefined}>
+<li class={['entry', { leftovers: e.leftoversOf !== null }]} {@attach can.change ? drag(() => e, () => busy) : undefined}>
 	<div class="entry-main">
 		<span class="entry-title" lang={locale}>
 			{#if href}<a {href}>{entryTitle(e)}</a>{:else}{entryTitle(e)}{/if}
@@ -131,7 +131,7 @@
 			{#if queued}<span class="tag queued">{t().list.waitingToSend}</span>{/if}
 			{#if e.onList}<span class="tag on-list">{t().plan.onList}</span>{/if}
 			{#if e.leftoversOf === null && e.recipe?.totalTime}
-				<span class="tag time" class:too-long={fit === 'too-long'}>
+				<span class={['tag time', { 'too-long': fit === 'too-long' }]}>
 					<Icon name="clock" />
 					{formatMealMinutes(e.recipe.totalTime)}
 				</span>
@@ -150,8 +150,7 @@
 		</button>
 		<button
 			type="button"
-			class="icon-btn edit"
-			class:open={editing}
+			class={['icon-btn edit', { open: editing }]}
 			aria-expanded={editing}
 			aria-label={editing ? t().plan.closeEditor(entryTitle(e)) : t().plan.changeEntry(entryTitle(e))}
 			title={editing ? t().plan.closeEditorShort : t().plan.change}
@@ -179,7 +178,7 @@
 					</label>
 					<button type="button" class="btn small" disabled={busy} onclick={saveScale}>{t().plan.setScale}</button>
 					{#if e.recipe.servings}
-						{@const base = e.recipe.servings * e.recipe.multiplier}
+						{const base = $derived(e.recipe.servings * e.recipe.multiplier)}
 						<span class="hint">
 							<Icon name="users" />
 							{isScaleInRange(editScale) && editScale !== 1
@@ -204,7 +203,7 @@
 					<button type="button" class="btn small" disabled={busy} onclick={saveRedom}>{t().plan.save}</button>
 				</div>
 				{#if e.recipe && editRedom && isScaleInRange(editScale) && editPortions > 0 && editPortions <= 100}
-					{@const split = mealPortions(e.recipe.servings, e.recipe.multiplier, editScale, editPortions)}
+					{const split = $derived(mealPortions(e.recipe.servings, e.recipe.multiplier, editScale, editPortions))}
 					<p class="hint">
 						{#if split}
 							{t().plan.redomSplit(

@@ -87,11 +87,11 @@
 			</h2>
 			<ul>
 				{#each group.items as item (item.key)}
-					{@const amount = formatGroceryAmount(item.quantity, item.unit, list.locale, {
+					{const amount = $derived(formatGroceryAmount(item.quantity, item.unit, list.locale, {
 						system: currentUnits(),
 						density: list.densities[item.key] ?? null
-					})}
-					<li class:checked={item.checked}>
+					}))}
+					<li class={{ checked: item.checked }}>
 						<label>
 							<input type="checkbox" checked={item.checked} onchange={(e) => setChecked(item.key, e.currentTarget.checked)} />
 							<span class="text">
