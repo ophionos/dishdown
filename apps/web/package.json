@@ -26,6 +26,7 @@
 		"@dishdown/core": "*",
 		"@sveltejs/adapter-node": "^6.0.8",
 		"@sveltejs/kit": "^3.6.0",
+		"@sveltejs/ts-content-mapper": "^0.2.2",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@types/node": "^26.6.12",
 		"cheerio": "^1.2.0",
@@ -35,7 +36,7 @@
 		"markdown-it": "^15.2.0",
 		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.2",
-		"typescript": "^6.0.3",
+		"typescript": "^7.1.2",
 		"vite": "^8.3.6",
 		"vitest": "^5.1.2"
 	}
