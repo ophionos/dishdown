@@ -64,6 +64,16 @@ describe("pantryGroups", () => {
 		expect(groups[1]!.items).toEqual([{ index: 4, text: "- Leite", amount: null, name: "Leite" }]);
 	});
 
+	it("leaves a checkbox out of the amount and the name (#224)", () => {
+		const text = "- [ ] 1 kg arroz\r\n- [x] sal\r\n- [ ] *500 g* massa\r\n";
+		const items = pantryGroups(text, PT)[0]!.items;
+		expect(items).toEqual([
+			{ index: 0, text: "- [ ] 1 kg arroz", amount: "1 kg", name: "arroz" },
+			{ index: 1, text: "- [x] sal", amount: null, name: "sal" },
+			{ index: 2, text: "- [ ] *500 g* massa", amount: "500 g", name: "massa" },
+		]);
+	});
+
 	it("has one empty group without headings for an empty note", () => {
 		expect(pantryGroups("", PT)).toEqual([{ heading: null, items: [] }]);
 	});
@@ -89,6 +99,12 @@ describe("setPantryItem", () => {
 		expect(setPantryItem(crlf(NOTE), { index: 6, text: "- *1 kg* arroz" }, "*500 g* arroz")).toBe(
 			crlf(NOTE.replace("*1 kg* arroz", "*500 g* arroz")),
 		);
+	});
+
+	it("keeps a checkbox after the marker (#224)", () => {
+		const text = "- [ ] 1 kg arroz\r\n- [x] sal\r\n";
+		expect(setPantryItem(text, { index: 0, text: "- [ ] 1 kg arroz" }, "*2 kg* arroz")).toBe("- [ ] *2 kg* arroz\r\n- [x] sal\r\n");
+		expect(setPantryItem(text, { index: 1, text: "- [x] sal" }, "*1 kg* sal")).toBe("- [ ] 1 kg arroz\r\n- [x] *1 kg* sal\r\n");
 	});
 
 	it("refuses a changed line, a fenced line and a text of several lines", () => {

@@ -103,6 +103,11 @@ function isHeading(p: Parsed, i: number): boolean {
 	return i >= p.start && !p.fenced[i] && headingLevel(p.lines[i]!) >= 1;
 }
 
+/** The checkbox at the start of an item, with its space ("[ ] "), or "". It belongs to the marker (#224). */
+function checkboxOf(content: string): string {
+	return CHECKBOX_RE.exec(content)?.[0] ?? "";
+}
+
 /** `- *1 kg* arroz` → amount "1 kg", name "arroz". Without emphasis, the amount is what comes before the parsed name. */
 function splitItem(content: string, parsedName: string | null): { amount: string | null; name: string } {
 	const em = EMPHASIS_AMOUNT_RE.exec(content);
@@ -140,7 +145,7 @@ export function pantryGroups(text: string, options: IngredientParserOptions): Pa
 		const m = LIST_ITEM_RE.exec(line);
 		if (!item || !m) continue;
 		const quantityName = item.quantity === null ? null : item.name;
-		current.items.push({ index: i, text: line, ...splitItem(m[2]!, quantityName) });
+		current.items.push({ index: i, text: line, ...splitItem(m[2]!.slice(checkboxOf(m[2]!).length), quantityName) });
 	}
 	return groups;
 }
@@ -152,7 +157,7 @@ export function pantryItemText(amount: string | null, name: string): string {
 	return a ? `*${a}* ${n}` : n;
 }
 
-/** Replaces the item of list line `ref` (after its marker) with `item`. */
+/** Replaces the item of list line `ref` (after its marker and its checkbox) with `item`. */
 export function setPantryItem(text: string, ref: PantryLineRef, item: string): string {
 	const p = read(text);
 	checkRef(p, ref);
@@ -160,7 +165,7 @@ export function setPantryItem(text: string, ref: PantryLineRef, item: string): s
 	if (!m || ref.index < p.start) throw new PantryWriteError("invalid", "That line is not a pantry item.");
 	const value = oneLine(item, "A pantry item");
 	const part = p.parts[ref.index]!;
-	p.parts[ref.index] = `${m[1]}${value}${part.slice(withoutBreak(part).length)}`;
+	p.parts[ref.index] = `${m[1]}${checkboxOf(m[2]!)}${value}${part.slice(withoutBreak(part).length)}`;
 	return p.parts.join("");
 }
 
@@ -243,8 +248,7 @@ export function takeFromPantry(text: string, edits: readonly PantryAmountEdit[],
 			next.push({ index: e.line.index, item: null });
 			continue;
 		}
-		// A checkbox belongs to the marker: "- [ ] 1 kg arroz".
-		const box = CHECKBOX_RE.exec(m[2]!)?.[0] ?? "";
+		const box = checkboxOf(m[2]!);
 		const content = m[2]!.slice(box.length);
 		const { amount, name } = splitItem(content, parsed.name);
 		if (amount === null) throw new PantryWriteError("invalid", "The amount of that line cannot be found.");
