@@ -1,7 +1,7 @@
 # apps/web
 
 The SvelteKit app: `@sveltejs/kit` 3, `adapter-node` 6, Svelte 5, Vite 8, Vitest 5,
-TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
+TypeScript 7. The rules this code must keep are in `docs/architecture.md`.
 
 ## SvelteKit 3 specifics
 
@@ -19,9 +19,11 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
   `goto(url, { shallow: true, replace: true })`. After a shallow change, `page.url` can
   keep the old URL: browser-only handlers read `location`. `afterNavigate` re-reads URL
   state for same-route links and skips shallow navigations.
-- TypeScript stays at 6. Peer ranges no longer block 7 (kit 3.6 and `svelte-check` 4.8
-  accept `^7.1.0`), but the change has not been tried (#220). Check with
-  `npm view <pkg> peerDependencies` before you raise it.
+- TypeScript 7 (#244) checks `.svelte` files through `@sveltejs/ts-content-mapper`, set in
+  `tsconfig.json` (`contentMappers`). `svelte-check` calls this support experimental.
+- Give each export of a route file or `hooks.server.ts` an explicit type (`export const load:
+  PageServerLoad = …`). TypeScript 7 does not add one: without it, `params` and the like are
+  not checked.
 - No `{@const}`, `class:` or `use:` (deprecated in Svelte 5.63): write `{const x = $derived(…)}`,
   `class={["a", { b: cond }]}` and `{@attach fn}`. Such a `class` is rewritten as a whole when a
   value in it changes, so code outside the template marks an element with a `data-` attribute,
