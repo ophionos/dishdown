@@ -12,6 +12,12 @@ describe("parseNutrient", () => {
 		expect(parseNutrient("12.4g")).toBe(12);
 	});
 
+	it("reads a thousands comma and a decimal comma (#226)", () => {
+		expect(parseNutrient("1,200 kcal")).toBe(1200);
+		expect(parseNutrient("12,5 g")).toBe(13);
+		expect(parseNutrient("about 12,4 g")).toBe(12);
+	});
+
 	it("returns null when there is no leading number", () => {
 		expect(parseNutrient("n/a")).toBeNull();
 		expect(parseNutrient("")).toBeNull();
