@@ -130,7 +130,7 @@
 	}
 </script>
 
-<li class="day" class:today={day.date === today} aria-current={day.date === today ? 'date' : undefined}>
+<li class={['day', { today: day.date === today }]} aria-current={day.date === today ? 'date' : undefined}>
 	<h2>
 		{formatPlanDate(day.date, currentLanguage(), 'long')}
 		{#if day.date === today}<span class="today-tag">{t().plan.today}</span>{/if}
@@ -147,11 +147,10 @@
 		</p>
 	{/if}
 	{#each mealTypes as mt (mt.id)}
-		{@const window = windowOf(day, mt.id)}
-		{@const key = slotKey(day.date, mt.id)}
+		{const window = $derived(windowOf(day, mt.id))}
+		{const key = $derived(slotKey(day.date, mt.id))}
 		<section
-			class="slot"
-			class:away={window?.kind === 'away'}
+			class={['slot', { away: window?.kind === 'away' }]}
 			data-plan-drop={slotDropValue(day.date, mt.id)}
 			aria-label={t().plan.slotLabel(mt.name, formatPlanDate(day.date, currentLanguage()))}
 		>
@@ -160,9 +159,7 @@
 				{#if can.change}
 				<button
 					type="button"
-					class="window"
-					class:set={window !== null}
-					class:inherited={isInherited(day, mt.id)}
+					class={['window', { set: window !== null, inherited: isInherited(day, mt.id) }]}
 					aria-expanded={windowSlot === key}
 					title={isInherited(day, mt.id) ? t().plan.defaultTimeFor(mt.name) : t().plan.windowHint}
 					onclick={() => (windowSlot === key ? onwindowslot(null) : openWindow(day.date, mt.id, window))}
@@ -170,7 +167,7 @@
 					{#if window?.kind === 'away'}{t().plan.notAtHome}{:else if window}{formatTimeWindow(window, clockFormat)}{:else}{t().plan.setTime}{/if}
 				</button>
 				{:else if window}
-					<span class="window set" class:inherited={isInherited(day, mt.id)}>
+					<span class={['window set', { inherited: isInherited(day, mt.id) }]}>
 						{#if window.kind === 'away'}{t().plan.notAtHome}{:else}{formatTimeWindow(window, clockFormat)}{/if}
 					</span>
 				{/if}
@@ -188,8 +185,7 @@
 				{#if can.change}
 				<button
 					type="button"
-					class="icon-btn add-btn"
-					class:after-paste={copied !== null}
+					class={['icon-btn add-btn', { 'after-paste': copied !== null }]}
 					aria-label={t().plan.addMealFor(mt.name, formatPlanDate(day.date, currentLanguage()))}
 					title={t().plan.addMeal}
 					onclick={() => onadd(day.date, mt.id)}

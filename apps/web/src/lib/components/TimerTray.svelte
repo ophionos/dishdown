@@ -61,7 +61,7 @@
 <div class="visually-hidden" aria-live="assertive">{timerStore.lastFinished.length > 0 ? text().timers.finished(timerStore.lastFinished) : ''}</div>
 
 {#if timers.length > 0}
-	<section class="tray" class:collapsed aria-label={text().timers.title} bind:offsetHeight={trayHeight}>
+	<section class={['tray', { collapsed }]} aria-label={text().timers.title} bind:offsetHeight={trayHeight}>
 		<header class="tray-head">
 			<h2 class="tray-title">
 				<Icon name="timer" />
@@ -86,7 +86,7 @@
 					onclick={toggle}
 				>
 					<span class="visually-hidden">{collapsed ? text().timers.show : text().timers.hide}</span>
-					<svg viewBox="0 0 24 24" aria-hidden="true" class="chevron" class:up={collapsed}>
+					<svg viewBox="0 0 24 24" aria-hidden="true" class={['chevron', { up: collapsed }]}>
 						<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 					</svg>
 				</button>
@@ -95,8 +95,8 @@
 
 		<ul id="timer-list" class="timer-list" hidden={collapsed}>
 			{#each timers as t (t.id)}
-				{@const secs = seconds(t)}
-				<li class="timer" class:is-done={t.status === 'done'} class:is-paused={t.status === 'paused'}>
+				{const secs = $derived(seconds(t))}
+				<li class={['timer', { 'is-done': t.status === 'done', 'is-paused': t.status === 'paused' }]}>
 					<div class="timer-main">
 						<span class="time" role="timer" aria-label={text().timers.timeLeft(formatTime(secs), statusText(t))}>
 							{t.status === 'done' ? '00:00' : formatTime(secs)}

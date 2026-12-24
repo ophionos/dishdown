@@ -116,7 +116,7 @@
 
 {#if lines.length > 0}
 	<div class="add-to-list">
-		<button type="button" class="btn" class:on-list={onList !== null} onclick={open}>
+		<button type="button" class={['btn', { 'on-list': onList !== null }]} onclick={open}>
 			<Icon name={onList ? 'check' : 'cart'} />
 			{onList ? t().addToList.onList : t().addToList.add}
 		</button>
@@ -156,10 +156,10 @@
 
 			<ul>
 				{#each lines as line (line.key)}
-					{@const amount = formatGroceryAmount(line.quantity, line.unit, recipe.locale, {
+					{const amount = $derived(formatGroceryAmount(line.quantity, line.unit, recipe.locale, {
 						system: currentUnits(),
 						density: densityByKey.get(line.key) ?? null
-					})}
+					}))}
 					<li>
 						<label>
 							<input type="checkbox" bind:checked={selected[line.key]} />

@@ -221,7 +221,7 @@
 		<p class="notice" role="alert" onkeydown={(e) => e.key === 'Escape' && stay()}>
 			{t().recipeForm.unsavedChanges}
 			<button type="button" class="btn small" onclick={leaveAnyway}>{t().recipeForm.leaveWithoutSaving}</button>
-			<button type="button" class="btn small" onclick={stay} use:focusOnMount>{t().recipeForm.stay}</button>
+			<button type="button" class="btn small" onclick={stay} {@attach focusOnMount}>{t().recipeForm.stay}</button>
 		</p>
 	{/if}
 

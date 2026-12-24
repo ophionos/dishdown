@@ -20,12 +20,12 @@
 
 	<ol class="days">
 		{#each data.days as day (day.date)}
-			{@const other = day.meals.filter((m) => m.mealTypeId === null || !data.mealTypes.some((mt) => mt.id === m.mealTypeId))}
+			{const other = $derived(day.meals.filter((m) => m.mealTypeId === null || !data.mealTypes.some((mt) => mt.id === m.mealTypeId)))}
 			<li class="day">
 				<h2>{formatPlanDate(day.date, lang, 'long')}</h2>
 				{#each data.mealTypes as mt (mt.id)}
-					{@const meals = day.meals.filter((m) => m.mealTypeId === mt.id)}
-					{@const window = day.windows.find((w) => w.mealTypeId === mt.id)?.window ?? null}
+					{const meals = $derived(day.meals.filter((m) => m.mealTypeId === mt.id))}
+					{const window = $derived(day.windows.find((w) => w.mealTypeId === mt.id)?.window ?? null)}
 					{#if meals.length > 0 || window !== null}
 						<section class="slot" aria-label={mt.name}>
 							<h3>

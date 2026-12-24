@@ -49,10 +49,7 @@
 <!-- The input sits inside the label: a click or Enter on the button opens the
      browser's file dialog, and screen readers name the input by the label. -->
 <label
-	class="picker"
-	class:droppable
-	class:over
-	class:disabled
+	class={['picker', { droppable, over, disabled }]}
 	lang={currentLanguage()}
 	ondragover={droppable
 		? (e) => {

@@ -200,8 +200,8 @@
 			{#if viewMode === 'list'}
 				<ul class="rows" lang={data.locale}>
 					{#each results as recipe (recipe.slug)}
-						{@const time = cardTime(recipe.meta.times)}
-						{@const shownTags = recipe.tags.slice(0, MAX_ROW_TAGS)}
+						{const time = $derived(cardTime(recipe.meta.times))}
+						{const shownTags = $derived(recipe.tags.slice(0, MAX_ROW_TAGS))}
 						<li>
 							<a class="row" href={recipe.href}>
 								<span class="row-title">

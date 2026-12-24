@@ -149,7 +149,7 @@
 			<legend>{t().settings.theme}</legend>
 			<p class="intro">{t().settings.themeIntro}</p>
 			{#each THEMES as value (value)}
-				{@const hint = themeHint(value)}
+				{const hint = $derived(themeHint(value))}
 				<label class="theme-option">
 					<input type="radio" name="theme" {value} checked={theme === value} onchange={() => applyTheme(value)} />
 					<span>{t().settings.themes[value]}</span>
@@ -201,8 +201,8 @@
 		<p class="intro">{t().settings.featuresIntro}</p>
 		<div class="features">
 			{#each FEATURES as feature (feature)}
-				{@const reason = featureReason(feature)}
-				<label class="theme-option feature-option" class:disabled={reason !== null}>
+				{const reason = $derived(featureReason(feature))}
+				<label class={['theme-option feature-option', { disabled: reason !== null }]}>
 					<input
 						type="checkbox"
 						checked={data.ownFeatures[feature]}
@@ -229,7 +229,7 @@
 
 			<ol class="modes">
 				{#each suggester.modes as m, i (m.id)}
-					{@const shownName = modeName(m, t().modes.builtinNames)}
+					{const shownName = $derived(modeName(m, t().modes.builtinNames))}
 					<li class="mode">
 						<div class="head">
 							<div class="title">

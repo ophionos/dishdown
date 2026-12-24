@@ -22,6 +22,10 @@ TypeScript 6. The rules this code must keep are in `docs/architecture.md`.
 - TypeScript stays at 6. Peer ranges no longer block 7 (kit 3.6 and `svelte-check` 4.8
   accept `^7.1.0`), but the change has not been tried (#220). Check with
   `npm view <pkg> peerDependencies` before you raise it.
+- No `{@const}`, `class:` or `use:` (deprecated in Svelte 5.63): write `{const x = $derived(…)}`,
+  `class={["a", { b: cond }]}` and `{@attach fn}`. Such a `class` is rewritten as a whole when a
+  value in it changes, so code outside the template marks an element with a `data-` attribute,
+  not with `classList`.
 - `domhandler` stays at the major that `cheerio` depends on (5 for `cheerio` 1.2).
 
 ## Map

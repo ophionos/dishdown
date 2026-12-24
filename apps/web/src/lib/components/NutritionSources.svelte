@@ -53,8 +53,8 @@
 {:else}
 	<ol class="sources">
 		{#each view.sources as s (s.id)}
-			{@const at = enabled.indexOf(s.id)}
-			<li class="source" class:off={!s.enabled}>
+			{const at = $derived(enabled.indexOf(s.id))}
+			<li class={['source', { off: !s.enabled }]}>
 				<label class="enable">
 					<input type="checkbox" checked={s.enabled} disabled={busy} onchange={(e) => toggle(s.id, e.currentTarget.checked)} />
 					<span class="visually-hidden">{t().nutritionSources.enable(s.title)}</span>

@@ -390,9 +390,9 @@
 		{/if}
 
 		{#each visible as g (groupKeys[position(g)])}
-			{@const gi = position(g)}
-			{@const key = groupKeys[gi] ?? ''}
-			{@const itemKeys = lineKeys(g.items.map((i) => i.text))}
+			{const gi = $derived(position(g))}
+			{const key = $derived(groupKeys[gi] ?? '')}
+			{const itemKeys = $derived(lineKeys(g.items.map((i) => i.text)))}
 			<section class="group" aria-label={titleOf(g)}>
 				<div class="group-head">
 					{#if g.heading && renaming && renamingHeading?.index === g.heading.index}
@@ -413,7 +413,7 @@
 
 				<ul class="items">
 					{#each g.items as item, ii (itemKeys[ii])}
-						<li class="item" class:queued={item.pending !== undefined} class:removing={item.pending === 'remove'}>
+						<li class={['item', { queued: item.pending !== undefined, removing: item.pending === 'remove' }]}>
 							{#if item.pending}
 								<span class="amount-text">{item.amount ?? ''}</span>
 								<span class="name">{item.name}</span>

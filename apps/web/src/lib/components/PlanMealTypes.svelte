@@ -112,8 +112,7 @@
 				</label>
 				<button
 					type="button"
-					class="window"
-					class:set={mt.defaultWindow !== null}
+					class={['window', { set: mt.defaultWindow !== null }]}
 					aria-expanded={defaultType === mt.id}
 					aria-label={`${t().plan.defaultTimeFor(mt.name)}: ${mt.defaultWindow ? formatTimeWindow(mt.defaultWindow, clockFormat) : '–'}`}
 					onclick={() => (defaultType === mt.id ? (defaultType = null) : openDefault(mt.id, mt.defaultWindow))}

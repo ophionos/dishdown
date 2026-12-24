@@ -160,7 +160,7 @@
 						id={`${id}-opt-${i}`}
 						role="option"
 						aria-selected={i === active}
-						class:active={i === active}
+						class={{ active: i === active }}
 						onmousedown={(event) => {
 							event.preventDefault();
 							pick(tag);

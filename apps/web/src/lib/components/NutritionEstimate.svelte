@@ -179,7 +179,7 @@
 			<p class="basis">{shown.perServing && answer.servings !== null ? t().nutrition.perServing(answer.servings) : t().nutrition.total}</p>
 			<dl class="values">
 				{#each NUTRIENTS as key (key)}
-					{@const partial = answer.incomplete.includes(key)}
+					{const partial = $derived(answer.incomplete.includes(key))}
 					<div>
 						<dt>{t().nutrition.labels[key]}</dt>
 						<dd>
@@ -290,7 +290,7 @@
 								<button type="button" class="btn small" onclick={closeLine}>{t().nutrition.close}</button>
 							</span>
 							{#if results}
-								{@const found = results}
+								{const found = $derived(results)}
 								{#if found.foods.length === 0}
 									<span class="hint">{t().nutrition.noResults}</span>
 								{:else}

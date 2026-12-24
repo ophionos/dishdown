@@ -79,7 +79,7 @@
 		{#if grouping === 'recipe' && name === ''}
 			<span lang={currentLanguage()}>{t().list.addedByHand}</span>
 		{:else}
-			{@const href = grouping === 'recipe' ? groupHref(name, items, recipeSlugs) : null}
+			{const href = $derived(grouping === 'recipe' ? groupHref(name, items, recipeSlugs) : null)}
 			{#if href}
 				<a {href} target="_blank" rel="noopener" lang={locale} title={t().list.opensInNewTab}>{name}</a>
 			{:else}
@@ -90,11 +90,11 @@
 	</h2>
 	<ul>
 		{#each items as item (item.key)}
-			{@const amount = formatGroceryAmount(item.quantity, item.unit, locale, {
+			{const amount = $derived(formatGroceryAmount(item.quantity, item.unit, locale, {
 				system: currentUnits(),
 				density: densities[item.key] ?? null
-			})}
-			<li class:checked={item.checked}>
+			}))}
+			<li class={{ checked: item.checked }}>
 				<label>
 					<input
 						type="checkbox"
